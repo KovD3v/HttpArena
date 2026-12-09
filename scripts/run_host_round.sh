@@ -110,7 +110,7 @@ for fw in "${FWS[@]}"; do
         timeout "$RUN_TIMEOUT" scripts/benchmark.sh "$fw" --save >>"$log" 2>&1
         rc=$?
         [ -n "${sampler:-}" ] && kill "$sampler" 2>/dev/null; sampler=""
-        saved=$(grep -c "^\[info\] saved results/" "$log")
+        saved=$(grep -c "^\[info\] saved results" "$log")
         failed=$(grep -c "did not come up" "$log")
         # Live bits 0x2 (capped), 0x4 (throttled), 0x8 (soft temp limit).
         throttled=$(python3 -c '
