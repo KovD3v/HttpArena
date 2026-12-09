@@ -1,4 +1,4 @@
-FROM gradle:9.5.1-jdk25-corretto AS build
+FROM gradle:9.5.1-jdk25 AS build
 WORKDIR /app
 COPY settings.gradle.kts build.gradle.kts ./
 RUN gradle dependencies --no-daemon -q > /dev/null 2>&1 || true

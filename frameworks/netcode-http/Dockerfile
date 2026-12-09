@@ -23,7 +23,7 @@ COPY src ./src
 RUN set -eu; \
     case "${TARGETARCH:-amd64}" in \
         amd64) ZIG_TARGET=x86_64-linux-musl; ZIG_CPU="x86_64_v3+aes+pclmul" ;; \
-        arm64) ZIG_TARGET=aarch64-linux-musl; ZIG_CPU="generic+aes+sha2" ;; \
+        arm64) ZIG_TARGET=aarch64-linux-musl; ZIG_CPU=baseline ;; \
     esac; \
     zig build -Dtarget="${ZIG_TARGET}" -Dcpu="${ZIG_CPU}" --release=fast --summary failures
 
