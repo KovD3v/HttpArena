@@ -63,8 +63,8 @@ JSON_SEED="${JSON_SEED:-2026}"
 JSON_CHECK_MIN="${JSON_CHECK_MIN:-20}"
 
 # uneven-cost: uneven-con's connections, windows and skew, at a fixed rate of
-# UNEVEN_COST_PER_CONN requests a second on each (gcannon >= 0.16.0,
-# --skew-cost, --no-catch-up). Every connection sends the baseline GET but UNEVEN_ACTIVE of
+# UNEVEN_COST_PER_CONN requests a second on each (gcannon >= 0.16.1,
+# --skew-cost, --no-catch-up, and readings that send the GET alone). Every connection sends the baseline GET but UNEVEN_ACTIVE of
 # them, which send GET /spin/5000 (requests/uneven-cost-spin.raw), 5 ms of
 # the server's CPU: spread over the server's CPUs in the first
 # window, and in the second on two of them, every other connection back on the
@@ -73,9 +73,10 @@ JSON_CHECK_MIN="${JSON_CHECK_MIN:-20}"
 UNEVEN_COST_PER_CONN="${UNEVEN_COST_PER_CONN:-4}"
 # The wait before uneven-cost's second window, longer than uneven-con's: a server
 # that moves connections by how busy its threads are has about ten CPUs' worth to
-# move off each of two, and each connection it moves arrives behind its schedule,
-# sending what it owes at once.
-UNEVEN_COST_SKEW_SETTLE="${UNEVEN_COST_SKEW_SETTLE:-25}"
+# move off each of two, and may take a while to settle where it puts them. The
+# window measures after that, so its latencies are the ones once the server has
+# rebalanced, not the move itself.
+UNEVEN_COST_SKEW_SETTLE="${UNEVEN_COST_SKEW_SETTLE:-60}"
 
 # ── Build arguments ─────────────────────────────────────────────────────────
 
@@ -372,7 +373,8 @@ PY
 # offered and its p99 - for the GET (get_*) and /spin (spin_*), with the
 # skewed window's offered rate and the share of it delivered. Fails without
 # the cost block, which a gcannon older than 0.16.0 doesn't print: before
-# 0.14.0 it has none, and before 0.16.0 it refuses --no-catch-up.
+# 0.14.0 it has none, and before 0.16.0 it refuses --no-catch-up. Before 0.16.1
+# the readings could leave a server's connections unplaced, and the run fail.
 _gcannon_skew_parse() {
     python3 - "$1" "${2:-uneven-con}" <<'PY'
 import json, sys
@@ -387,7 +389,7 @@ cost = (k or {}).get("cost")
 if not k or (profile == "uneven-cost" and not cost):
     lines = [l for l in raw.splitlines() if l.strip()]
     sys.stderr.write("[gcannon] no skew report in the output (%s needs gcannon >= %s): %s\n"
-                     % (profile, "0.16.0" if profile == "uneven-cost" else "0.13.2",
+                     % (profile, "0.16.1" if profile == "uneven-cost" else "0.13.2",
                         lines[0][:300] if lines else "<empty>"))
     sys.exit(1)
 lat = d.get("latency_us") or {}

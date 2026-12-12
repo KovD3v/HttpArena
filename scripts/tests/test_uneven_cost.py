@@ -75,18 +75,18 @@ class UnevenCostTests(unittest.TestCase):
         # the GET on every connection but --skew-active's, which send /spin
         for want in ("--raw /req/get.raw,/req/uneven-cost-spin.raw", "--rate 256000", "--no-catch-up", "--skew-cost",
                      "-c 64000", "-t 64", "-d 10s", "-p 1", "--settle 5s", "--skew-keep 2",
-                     "--skew-active 1024", "--skew-settle 25s", "--json", "--skew-cpus 0-31,64-95",
+                     "--skew-active 1024", "--skew-settle 60s", "--json", "--skew-cpus 0-31,64-95",
                      "--connect-limit 64", "--warmup-max 60s"):
             self.assertIn(want, line)
         self.assertNotIn(" -r ", line)
 
     def test_its_run_waits_longer(self):
-        # uneven-con's limit with uneven-cost's 25 s wait before the second window, not 10 s
+        # uneven-con's limit with uneven-cost's 60 s wait before the second window, not 10 s
         script = ('timeout() { echo "LIMIT $1"; }\nGCANNON_MODE=native GCANNON_CPUS=0 GCANNON=gcannon\n'
                   'gcannon_run http://localhost:8080 -c 8 --skew-keep 2 --skew-cost\n'
                   'gcannon_run http://localhost:8080 -c 8 --skew-keep 2\n')
         r = adapter(script)
-        self.assertEqual(r.stdout.split(), ["LIMIT", "170", "LIMIT", "155"], r.stderr)
+        self.assertEqual(r.stdout.split(), ["LIMIT", "205", "LIMIT", "155"], r.stderr)
 
     def test_uneven_con_takes_none_of_it(self):
         r = adapter('nproc() { echo 128; }\nPROF_CPU=0-31,64-95 PORT=8080 THREADS=64 REQUESTS_DIR=/req '
@@ -95,6 +95,12 @@ class UnevenCostTests(unittest.TestCase):
         for unwanted in ("--raw", "--rate", "--no-catch-up", "--skew-cost"):
             self.assertNotIn(unwanted, r.stdout)
         self.assertIn("--skew-settle\n10s", r.stdout)
+
+    def test_a_warm_up_round_goes_first(self):
+        # one round of the same load, not kept, so a JIT or a GC heap is measured warm
+        text = (ROOT / "scripts/lib/profiles.sh").read_text()
+        block = text[text.index("declare -A PROFILE_WARMUP=("):]
+        self.assertIn("[uneven-cost]=1", block[:block.index(")")])
 
     def test_the_spin_request(self):
         self.assertEqual(SPIN_RAW.read_bytes(), b"GET /spin/5000 HTTP/1.1\r\nHost: localhost:8080\r\n\r\n")
@@ -124,7 +130,7 @@ class UnevenCostTests(unittest.TestCase):
         old = REPORT.replace('"cost":', '"old_cost":')
         r = adapter('gcannon_parse uneven-cost "$OUT"', OUT=old)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("uneven-cost needs gcannon >= 0.16.0", r.stderr)
+        self.assertIn("uneven-cost needs gcannon >= 0.16.1", r.stderr)
         self.assertNotIn("rps=", r.stdout)
 
     def test_uneven_con_parses_without_it(self):
