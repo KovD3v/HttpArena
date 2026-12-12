@@ -16,6 +16,10 @@ RUN set -eu; \
 ENV PATH="/opt/zig:${PATH}"
 
 COPY build.zig build.zig.zon ./
+# Fetch every dependency, lazy ones included, before the build: on a slow host (a Raspberry Pi)
+# the build runner compiles for ~9 minutes before it asks for the lazy ones, by which time
+# zig's pooled connection to github.com has gone stale (HttpConnectionClosing).
+RUN zig build --fetch=all
 COPY src ./src
 COPY proto ./proto
 

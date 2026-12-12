@@ -12,7 +12,10 @@ RUN git init . \
     && git fetch --depth 1 origin ${CINATRA_REF} \
     && git checkout --detach FETCH_HEAD \
     && git submodule update --init --depth 1 iguana
-RUN cmake -S benchmark/httparena -B build -G Ninja \
+# picotls TLS 1.3 is x86-64 only (its AES-GCM is built with -mavx2/-mvaes and the
+# benchmark CMake refuses other targets); elsewhere (an arm64 host) TLS stays on OpenSSL.
+RUN picotls=OFF; [ "$(uname -m)" = x86_64 ] && picotls=ON; \
+    cmake -S benchmark/httparena -B build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_COMPILER=g++-14 \
         -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
@@ -20,7 +23,7 @@ RUN cmake -S benchmark/httparena -B build -G Ninja \
         -DHTTPARENA_FILE_IO_URING=ON \
         -DHTTPARENA_LIBDEFLATE=ON \
         -DHTTPARENA_OPENSSL_SOCKET_BIO=ON \
-        -DHTTPARENA_PICOTLS_TLS=ON \
+        -DHTTPARENA_PICOTLS_TLS=${picotls} \
         -DHTTPARENA_TLS_BUFFERING=OFF \
     && cmake --build build -j$(nproc) \
     && strip build/bin/httparena_server
