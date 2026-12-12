@@ -27,8 +27,7 @@ public static class Project
                         .Add("pipeline", Content.From(Resource.FromString("ok")))
                         .AddService<Baseline>("baseline11")
                         .AddService<Baseline>("baseline2")
-                        // uneven-cost experiment: /spin runs on the thread pool, every other route inline as before
-                        .Add("spin", ServiceResource.From<Spin>().Add(new ThreadPoolDispatchBuilder()))
+                        .AddService<Spin>("spin")
                         .AddService<Echo>("echo")
                         .AddService<Spec>("spec")
                         .Add("json", ServiceResource.From<Json>().Add(CompressedContent.Default()))
