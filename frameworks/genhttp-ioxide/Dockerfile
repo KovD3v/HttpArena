@@ -8,34 +8,13 @@ RUN git init -q /genhttp \
  && git -C /genhttp fetch -q --depth 1 https://github.com/Kaliumhexacyanoferrat/GenHTTP.git "$GENHTTP_COMMIT" \
  && git -C /genhttp checkout -q FETCH_HEAD
 
-# TEMPORARY, for one uneven-cost, uneven-con and baseline run, then reverted: ioxide's engine
-# package rebuilt from MDA2AV/ioxide#796 (the rebalancer around the fleet's average).
-# #796 sits on 0.37.764 with no other library change, so
-# it is packed as 0.37.764 and restored into the package cache first: every reference
-# to ioxide 0.37.764, GenHTTP's and that of ioxide's own packages (http2, pg, timer...),
-# then resolves to it. Packed from / so that ioxide's global.json pins no SDK.
-ARG IOXIDE_COMMIT=7fd63b5cc15b1f803b618e04899be20809e7ba53
-RUN git init -q /ioxide \
- && git -C /ioxide fetch -q --depth 1 https://github.com/MDA2AV/ioxide.git "$IOXIDE_COMMIT" \
- && git -C /ioxide checkout -q FETCH_HEAD \
- && cd / \
- && dotnet pack /ioxide/src/ioxide/ioxide.csproj -c Release -o /ioxide-feed \
- && mkdir /ioxide-seed \
- && printf '%s\n' '<Project Sdk="Microsoft.NET.Sdk">' \
-      '<PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>' \
-      '<ItemGroup><PackageReference Include="ioxide" Version="0.37.764" /></ItemGroup>' \
-      '</Project>' > /ioxide-seed/seed.csproj \
- && dotnet restore /ioxide-seed/seed.csproj --source /ioxide-feed
-
 WORKDIR /src/app
 
 COPY genhttp.csproj ./
 RUN dotnet restore
 
 COPY . .
-# The grep fails the build if the ioxide published is not #796's head (GiveFrom is new there).
-RUN dotnet publish genhttp.csproj -c Release --no-self-contained -o /app \
- && grep -q GiveFrom /app/ioxide.dll
+RUN dotnet publish genhttp.csproj -c Release --no-self-contained -o /app
 
 FROM mcr.microsoft.com/dotnet/runtime:11.0
 WORKDIR /app
