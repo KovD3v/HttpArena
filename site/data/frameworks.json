@@ -345,11 +345,12 @@
   },
   "boring": {
     "dir": "boring",
-    "description": "Boring.Http, a small HTTP/1.1 framework on Boring: an epoll TCP engine for .NET whose reactors only wait and accept, while every request runs on the .NET thread pool, so a handler that blocks or computes holds only its own thread. Routes with path parameters, middleware, the request parsed by Glyph11 with its body buffered and chunked bodies decoded, answers built and framed by the framework, System.Text.Json, Brotli and gzip compression middleware, and TLS on BoringSSL. Built to be boring: resilient and predictable rather than fast.",
-    "repo": "https://github.com/MDA2AV/Boring",
-    "type": "experimental",
-    "engine": "epoll",
+    "description": "GenHTTP, the modular C# web server, running on Boring: an epoll engine for Linux whose reactor threads only wait and accept, while every request runs on the .NET thread pool, so a handler that blocks holds only its own thread. Boring plugs in as GenHTTP's server engine in place of the default socket engine; GenHTTP provides routing, serialization and its modules, and Boring owns the connections and TLS, on BoringSSL.",
+    "repo": "https://github.com/genhttp/genhttp",
+    "type": "emerging",
+    "engine": "boring",
     "mode": "standard",
+    "website": "https://genhttp.org/",
     "completeness": {
       "routing": true,
       "middleware": true,
