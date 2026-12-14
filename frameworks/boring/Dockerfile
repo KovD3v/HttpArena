@@ -5,7 +5,7 @@ ARG DOTNET_RUNTIME_TAG=11.0.0
 # Boring is not on NuGet: its source at a pinned commit, with the BoringSSL it links. To build a tree that is not
 # pushed, replace the boring-src stage with a directory holding the same paths: --build-context boring-src=<dir>
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_SDK_TAG} AS boring-fetch
-ARG BORING_COMMIT=7b058022962c5d95a685e70ae5636bd2a01c912a
+ARG BORING_COMMIT=6c122aae7dbe2e7758124fa2b44aaff3f41f3b8c
 WORKDIR /boring
 RUN git init -q \
  && git remote add origin https://github.com/MDA2AV/Boring.git \
