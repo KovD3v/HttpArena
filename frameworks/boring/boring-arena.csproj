@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <RootNamespace>BoringArena</RootNamespace>
+        <AssemblyName>boring-arena</AssemblyName>
+        <ServerGarbageCollection>true</ServerGarbageCollection>
+        <InvariantGlobalization>true</InvariantGlobalization>
+
+        <!-- Boring is not on NuGet, so it is built from its source, which the Dockerfile puts here. To build outside
+             Docker, point it at a checkout: -p:BoringSource=<Boring> -->
+        <BoringSource Condition="'$(BoringSource)' == ''">/boring</BoringSource>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="$(BoringSource)/src/Boring.Http/Boring.Http.csproj" />
+    </ItemGroup>
+
+</Project>
