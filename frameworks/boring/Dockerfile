@@ -1,33 +1,24 @@
-# Pinned rather than floating: SDK and runtime version their tags differently, 11.0.1xx vs 11.0.0.
-ARG DOTNET_SDK_TAG=11.0.100
-ARG DOTNET_RUNTIME_TAG=11.0.0
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 
-# Boring is not on NuGet: its source at a pinned commit, with the BoringSSL it links. To build a tree that is not
-# pushed, replace the boring-src stage with a directory holding the same paths: --build-context boring-src=<dir>
-FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_SDK_TAG} AS boring-fetch
-ARG BORING_COMMIT=6c122aae7dbe2e7758124fa2b44aaff3f41f3b8c
-WORKDIR /boring
-RUN git init -q \
- && git remote add origin https://github.com/MDA2AV/Boring.git \
- && git fetch -q --depth 1 origin "${BORING_COMMIT}" \
- && git checkout -q FETCH_HEAD -- Directory.Build.props src/Boring src/Boring.Http \
- && rm -rf .git
+# GenHTTP built from source: the branch of genhttp/genhttp#1005 (boring-engine), which adds the Boring
+# engine, rather than the 11.3.0 release. Pinned to one commit, because a build on cached layers would
+# otherwise keep whichever it cloned first.
+ARG GENHTTP_COMMIT=2cdec59693eacf04572c6e61c5da40c48121adee
+RUN git init -q /genhttp \
+ && git -C /genhttp fetch -q --depth 1 https://github.com/genhttp/genhttp.git "$GENHTTP_COMMIT" \
+ && git -C /genhttp checkout -q FETCH_HEAD
 
-FROM scratch AS boring-src
-COPY --from=boring-fetch /boring /
+WORKDIR /src/app
 
-FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_SDK_TAG} AS build
-COPY --from=boring-src / /boring
-WORKDIR /source
-COPY boring-arena.csproj ./
+COPY genhttp.csproj ./
 RUN dotnet restore
-COPY . .
-RUN dotnet publish -c Release --no-self-contained -o /app/out
 
-# epoll through direct libc calls: no io_uring, and no seccomp opening needed.
-ARG DOTNET_RUNTIME_TAG
-FROM mcr.microsoft.com/dotnet/runtime:${DOTNET_RUNTIME_TAG}
+COPY . .
+RUN dotnet publish genhttp.csproj -c Release --no-self-contained -o /app
+
+FROM mcr.microsoft.com/dotnet/runtime:11.0
 WORKDIR /app
-COPY --from=build /app/out ./
-EXPOSE 8080 8081
-ENTRYPOINT ["dotnet", "boring-arena.dll"]
+COPY --from=build /app .
+
+EXPOSE 8080 8081 8443
+ENTRYPOINT ["dotnet", "genhttp.dll"]
