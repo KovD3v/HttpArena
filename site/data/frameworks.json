@@ -343,6 +343,20 @@
       "response": true
     }
   },
+  "boring": {
+    "dir": "boring",
+    "description": "Boring.Http, a small HTTP/1.1 framework on Boring: an epoll TCP engine for .NET whose reactors only wait and accept, while every request runs on the .NET thread pool, so a handler that blocks or computes holds only its own thread. Routes with path parameters, middleware, the request parsed by Glyph11 with its body buffered and chunked bodies decoded, answers built and framed by the framework, System.Text.Json, Brotli and gzip compression middleware, and TLS on BoringSSL. Built to be boring: resilient and predictable rather than fast.",
+    "repo": "https://github.com/MDA2AV/Boring",
+    "type": "experimental",
+    "engine": "epoll",
+    "mode": "standard",
+    "completeness": {
+      "routing": true,
+      "middleware": true,
+      "request": true,
+      "response": true
+    }
+  },
   "bottle": {
     "dir": "bottle",
     "description": "Fast, simple and lightweight WSGI micro web-framework for Python",
