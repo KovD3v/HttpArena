@@ -7,11 +7,6 @@
     <Nullable>enable</Nullable>
     <Features>$(Features);runtime-async=on</Features>
     <ServerGarbageCollection>true</ServerGarbageCollection>
-    <!-- Server GC without DATAS, which .NET turns on with Server GC by default and which trades
-         throughput for a smaller heap. Holding the async profile's 32000 requests across their
-         waits, it cost 2-3% throughput and a worse p99 locally. Documented setting:
-         https://learn.microsoft.com/dotnet/core/runtime-config/garbage-collector#dynamic-adaptation-to-application-sizes-datas -->
-    <GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>
   </PropertyGroup>
 
   <!-- GenHTTP from source, cloned by the Dockerfile into GenHttpSource (see there). Its GenHTTP.Engine.Boring
