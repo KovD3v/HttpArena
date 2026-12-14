@@ -23,6 +23,7 @@
     "baseline-h2",
     "baseline-h3",
     "limited-conn",
+    "json",
     "json-comp",
     "json-tls",
     "8gbit",

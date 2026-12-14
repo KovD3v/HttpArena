@@ -22,6 +22,7 @@
     "latency-1m",
     "latency-10k",
     "limited-conn",
+    "json",
     "json-comp",
     "json-tls",
     "static-tls",
