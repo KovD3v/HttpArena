@@ -268,10 +268,11 @@ class CheckerTests(unittest.TestCase):
         self.assertGreater(v["wrong"], 5)
         self.assertIn("with k=", v["first_wrong"])
 
-    def test_an_answer_too_deep_to_read_is_wrong_and_the_checks_go_on(self):
+    def test_an_answer_nested_too_deep_is_wrong_and_the_checks_go_on(self):
+        # 20,000 deep: a RecursionError in Python's parser where its limit is
+        # lower (it is one wrong answer), a wrong document where it isn't
         v = self.run_checker(honest=True, deep=True)
-        self.assertEqual(v["wrong"], 1)
-        self.assertIn("RecursionError", v["first_wrong"])
+        self.assertEqual((v["wrong"], v["errors"]), (1, 0))
         self.assertGreater(v["checked"], 25)
 
     def test_one_template_a_connection_as_gcannon_sends(self):
