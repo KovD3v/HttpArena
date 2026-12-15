@@ -1,9 +1,9 @@
 package main
 
-// reorderArrays is the json profile's change to the document: every array in
-// it, at every depth, reversed and then rotated right by k places (k modulo
-// its length). With k = 1, [a, b, c, d] becomes [a, d, c, b]. Objects keep
-// their members.
+// reorderArrays is the json profile's change to the document: every object's
+// member "k" set to k (added, or over the value there), and every array, at
+// every depth, reversed and then rotated right by k places (k modulo its
+// length). With k = 1, [a, b, c, d] becomes [a, d, c, b].
 func reorderArrays(v any, k int64) any {
 	switch t := v.(type) {
 	case []any:
@@ -26,6 +26,7 @@ func reorderArrays(v any, k int64) any {
 		for key, x := range t {
 			t[key] = reorderArrays(x, k)
 		}
+		t["k"] = k
 	}
 	return v
 }

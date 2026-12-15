@@ -1,7 +1,6 @@
 """The json profile: its corpus (scripts/json_bodies.py), the contract it
-shares with validation and the load-time check (apply_patch, transform,
-expected, fill, split), the patches it draws, the check itself
-(scripts/json_checker.py), and how the gcannon adapter
+shares with validation and the load-time check (transform, fill, split), the
+check itself (scripts/json_checker.py), and how the gcannon adapter
 (scripts/lib/tools/gcannon.sh) runs and reads it."""
 
 import importlib.util
@@ -49,7 +48,7 @@ class CorpusTests(unittest.TestCase):
         # the whole corpus is checked against CORPUS_FINGERPRINT when it is
         # written; its first 64 requests here, which take a second
         self.assertEqual(bodies.fingerprint(bodies.request(i) for i in range(64)),
-                         "e1ef47b82066d993e0e73bde6edf0a2efa14ea660fd5833823a1936a100e15ef")
+                         "83189a71c2c55b8e5b53b3cb33e196d28c6c38d2a88e33ad67d01a58cfecec54")
 
     def test_a_request(self):
         for i in (0, 1, 22, 23, 100):
@@ -58,15 +57,11 @@ class CorpusTests(unittest.TestCase):
             self.assertTrue(head.startswith(b"POST /json?k={RAND:100000000:999999999} HTTP/1.1\r\n"))
             # the placeholders are filled with numbers as wide as the ones they
             # stood for in the document, so Content-Length is the filled body's
-            k, doc, ops, filled = bodies.split(bodies.fill(t, bodies.Rng(i)))
+            k, doc, filled = bodies.split(bodies.fill(t, bodies.Rng(i)))
             self.assertIn(b"Content-Length: %d" % len(filled), head)
-            self.assertTrue(filled.startswith(b'{"doc":'))
-            kib = bodies.SIZES[i % len(bodies.SIZES)]
-            self.assertEqual(len(bodies.encode(doc, ascii=i % 3 == 0)), kib * 1024)
-            self.assertTrue(4 + kib // 2 <= len(ops) <= 8 + kib // 2)
+            self.assertEqual(len(filled), bodies.SIZES[i % len(bodies.SIZES)] * 1024)
             self.assertTrue(100000000 <= k <= 999999999)
             self.assertLessEqual(bodies.depth(doc), bodies.MAX_DEPTH)
-            self.assertLessEqual(bodies.depth(bodies.apply_patch(doc, ops)), bodies.MAX_DEPTH)
             self.assertIsInstance(doc, (dict, list))
 
     def test_no_two_fills_are_the_same_bytes(self):
@@ -100,88 +95,6 @@ class CorpusTests(unittest.TestCase):
                 bodies.CORPUS_SIZE, bodies.CORPUS_FINGERPRINT = old
 
 
-class PatchTests(unittest.TestCase):
-    def test_add_remove_replace(self):
-        doc = {"o": {"a": 1}, "l": [10, 20, 30]}
-        bodies.apply_patch(doc, [
-            {"op": "add", "path": "/o/b", "value": [1]},        # a new member
-            {"op": "add", "path": "/o/a", "value": 2},          # add over a member replaces it
-            {"op": "add", "path": "/l/0", "value": 5},          # put in, the rest move up
-            {"op": "add", "path": "/l/4", "value": 40},         # at the end, by index
-            {"op": "add", "path": "/l/-", "value": 50},         # at the end, by "-"
-            {"op": "remove", "path": "/l/1"},                   # the rest move down
-            {"op": "replace", "path": "/l/1", "value": {"x": None}},
-            {"op": "remove", "path": "/o/b"}])
-        self.assertEqual(doc, {"o": {"a": 2}, "l": [5, {"x": None}, 30, 40, 50]})
-
-    def test_each_operation_reads_what_the_last_left(self):
-        doc = {"l": [0, 1, 2, 3]}
-        bodies.apply_patch(doc, [{"op": "remove", "path": "/l/0"}, {"op": "remove", "path": "/l/0"},
-                                 {"op": "add", "path": "/m", "value": {}}, {"op": "add", "path": "/m/n", "value": []},
-                                 {"op": "add", "path": "/m/n/-", "value": 1}])
-        self.assertEqual(doc, {"l": [2, 3], "m": {"n": [1]}})
-
-    def test_pointers(self):
-        doc = {"a/b": 0, "m~n": 0, "~1": 0, "": {"": 0}, "-": [], "0": {"1": 0}}
-        bodies.apply_patch(doc, [{"op": "replace", "path": "/a~1b", "value": 1},
-                                 {"op": "replace", "path": "/m~0n", "value": 2},
-                                 {"op": "replace", "path": "/~01", "value": 3},     # "~1", not "/"
-                                 {"op": "replace", "path": "//", "value": 4},
-                                 {"op": "add", "path": "/-/-", "value": 5},         # a key, then the end
-                                 {"op": "replace", "path": "/0/1", "value": 6}])
-        self.assertEqual(doc, {"a/b": 1, "m~n": 2, "~1": 3, "": {"": 4}, "-": [5], "0": {"1": 6}})
-        self.assertEqual(bodies.pointer(["a/b", "~1", "", 3]), "/a~1b/~01//3")
-
-    def test_what_does_not_apply(self):
-        for op in ({"op": "remove", "path": "/missing"}, {"op": "replace", "path": "/missing", "value": 1},
-                   {"op": "add", "path": "/l/3", "value": 1}, {"op": "remove", "path": "/l/2"},
-                   {"op": "remove", "path": "/l/01"}, {"op": "add", "path": "/l/-1", "value": 1},
-                   {"op": "add", "path": "", "value": 1}, {"op": "add", "path": "/n/x", "value": 1},
-                   {"op": "move", "from": "/n", "path": "/m"}, {"op": "add", "path": "/m"}, ["add", "/m", 1]):
-            with self.assertRaises(ValueError, msg=op):
-                bodies.apply_patch({"l": [1, 2], "n": 5}, [op])
-
-    def test_values_are_copied(self):
-        value = {"in": [1, 2]}
-        doc = bodies.apply_patch({}, [{"op": "add", "path": "/a", "value": value},
-                                      {"op": "add", "path": "/a/in/-", "value": 3}])
-        self.assertEqual((doc, value), ({"a": {"in": [1, 2, 3]}}, {"in": [1, 2]}))
-
-    def test_expected_patches_then_reorders(self):
-        doc = {"l": [1, 2, 3]}
-        self.assertEqual(bodies.expected(doc, [{"op": "add", "path": "/l/0", "value": 0}], 1), {"l": [0, 3, 2, 1]})
-        self.assertEqual(doc, {"l": [1, 2, 3]})
-
-    def test_drawn_patches(self):
-        r = bodies.Rng(11)
-        seen = set()
-        for n in range(60):
-            doc = bodies.document(r, size=r.randint(2_000, 24_000))
-            before = json.dumps(doc)
-            ops = bodies.patch(r, doc, 20)
-            self.assertEqual(json.dumps(doc), before)             # the document is left as it was
-            self.assertEqual(len(ops), 20)
-            out = json.loads(before)
-            for op in ops:                                        # every operation applies, in order
-                self.assertIn(op["op"], ("add", "remove", "replace"))
-                self.assertNotEqual(op["path"], "")
-                parent = out
-                for t in op["path"][1:].split("/")[:-1]:
-                    parent = bodies._child(parent, t.replace("~1", "/").replace("~0", "~"))
-                last = op["path"].rsplit("/", 1)[1]
-                into = "key" if isinstance(parent, dict) else "-" if last == "-" else "index"
-                seen.add((op["op"], into))
-                bodies.apply_patch(out, [op])
-            self.assertLessEqual(bodies.depth(out), bodies.MAX_DEPTH)
-        for want in (("add", "key"), ("add", "index"), ("add", "-"), ("remove", "key"), ("remove", "index"),
-                     ("replace", "key"), ("replace", "index")):
-            self.assertIn(want, seen)
-
-    def test_the_same_patches_everywhere(self):
-        self.assertEqual(bodies.patch(bodies.Rng(3), {"a": [1, 2, 3], "b": {}}, 6),
-                         bodies.patch(bodies.Rng(3), {"a": [1, 2, 3], "b": {}}, 6))
-
-
 class TransformTests(unittest.TestCase):
     def test_reversed_then_rotated(self):
         abcd = ["a", "b", "c", "d"]
@@ -192,12 +105,18 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(bodies.transform([], 3), [])
         self.assertEqual(bodies.transform([9], 3), [9])
 
-    def test_every_depth_objects_kept(self):
+    def test_every_depth_and_k_in_every_object(self):
         doc = {"version": 4, "tags": ["a", "b", "c", "d"],
                "orders": [{"uid": 482913077, "lines": [1, 2, 3]}, {"uid": 731004512, "lines": []}]}
         self.assertEqual(bodies.transform(doc, 2),
-                         {"version": 4, "tags": ["b", "a", "d", "c"],
-                          "orders": [{"uid": 731004512, "lines": []}, {"uid": 482913077, "lines": [2, 1, 3]}]})
+                         {"version": 4, "tags": ["b", "a", "d", "c"], "k": 2,
+                          "orders": [{"uid": 731004512, "lines": [], "k": 2},
+                                     {"uid": 482913077, "lines": [2, 1, 3], "k": 2}]})
+
+    def test_k_replaced_whatever_it_held(self):
+        self.assertEqual(bodies.transform({"k": {"k": [1, {"k": 2}]}, "K": 1, "kk": {}}, 5),
+                         {"k": 5, "K": 1, "kk": {"k": 5}})
+        self.assertEqual(bodies.transform([{}, [{"k": None}]], 0), [[{"k": 0}], {"k": 0}])
 
     def test_types_count(self):
         self.assertIsNone(bodies.differs([1, 2.5, "x", None, True], [1, 2.5, "x", None, True]))
@@ -225,13 +144,10 @@ class _Server(BaseHTTPRequestHandler):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers["Content-Length"]))
         k = int(parse_qs(urlparse(self.path).query)["k"][0])
-        sent = json.loads(raw)
         if self.lengths is not None:
             self.lengths.setdefault(self.connection_no, []).append(len(raw))
-        # a dishonest server leaves the patch out, as a document that can't be
-        # changed would; a deep one answers once too deep for Python to read
-        out = json.dumps(bodies.expected(sent["doc"], sent["patch"] if self.honest else [], k)).encode()
-        if self.deep:
+        out = json.dumps(bodies.transform(json.loads(raw), k if self.honest else 0)).encode()
+        if self.deep:                 # one answer nested deeper than Python's parser may go
             type(self).deep = False
             out = b"[" * 20000 + b"]" * 20000
         self.send_response(200)

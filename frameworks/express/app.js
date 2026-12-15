@@ -23,7 +23,6 @@ if (cluster.isPrimary) {
     const path = require('node:path');
     const compression = require('compression');
     const jsonArrays = require('./json-arrays');
-    const jsonPatch = require('./json-patch');
     const { engine } = require('express-handlebars');
     const Database = require('better-sqlite3');
 
@@ -189,29 +188,17 @@ if (cluster.isPrimary) {
     // parser would try to parse it as JSON.
     const jsonBody = express.json();
 
-    // POST /json?k=<k> (the json profile): express.json() parses the body,
-    // {"doc": <a JSON document of any structure>, "patch": <its JSON Patch>},
-    // into plain objects and arrays, the patch's operations are applied to the
-    // document in order (json-patch.js), every array in it is reordered by k
-    // (json-arrays.js), and res.json() writes it back. The parser's limit is
-    // raised from its 100 KB default to the 1 MiB the profile asks an entry to
-    // take; a body that is not JSON, an empty one included, or a patch that
-    // doesn't apply, is its 400.
+    // POST /json?k=<k> (the json profile): express.json() parses a JSON
+    // document of any structure into plain objects and arrays, it is changed
+    // by k (json-arrays.js: every object's k set, every array reordered), and
+    // res.json() writes it back. The
+    // parser's limit is raised from its 100 KB default to the 1 MiB the profile
+    // asks an entry to take; a body that is not JSON, an empty one included,
+    // is its 400.
     app.post('/json', express.json({ limit: '1mb', verify: jsonArrays.notEmpty }), (req, res) => {
         const k = Number(req.query.k);
         if (!Number.isInteger(k) || k < 0) return res.status(400).end();
-        const body = req.body;
-        if (body === null || typeof body !== 'object' || body.doc === null || typeof body.doc !== 'object') {
-            return res.status(400).end();
-        }
-        let doc;
-        try {
-            doc = jsonPatch.applyPatch(body.doc, body.patch);
-        } catch (e) {
-            if (e instanceof jsonPatch.PatchError) return res.status(400).end();
-            throw e;
-        }
-        res.set(SERVER_HDR).json(jsonArrays.reorder(doc, k));
+        res.set(SERVER_HDR).json(jsonArrays.reorder(req.body, k));
     });
 
     app.get('/crud/items', async (req, res) => {

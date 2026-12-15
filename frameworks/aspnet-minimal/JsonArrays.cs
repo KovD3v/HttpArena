@@ -1,8 +1,9 @@
 using System.Text.Json.Nodes;
 
-// The json profile's change to the document: every array in it, at every
-// depth, reversed and then rotated right by k places (k modulo its length).
-// With k = 1, [a, b, c, d] becomes [a, d, c, b]. Objects keep their members.
+// The json profile's change to the document: every object's member "k" set to
+// k (added, or over the value there), and every array, at every depth,
+// reversed and then rotated right by k places (k modulo its length). With
+// k = 1, [a, b, c, d] becomes [a, d, c, b].
 static class JsonArrays
 {
     public static void Reorder(JsonNode? node, long k)
@@ -35,6 +36,7 @@ static class JsonArrays
                 {
                     Reorder(value, k);
                 }
+                obj["k"] = k;
                 break;
         }
     }

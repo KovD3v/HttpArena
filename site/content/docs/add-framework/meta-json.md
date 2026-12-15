@@ -52,7 +52,7 @@ Create a `meta.json` file in your framework directory:
 | `latency-1m` | HTTP/1.1 | `/baseline11` (fixed 1M req/s) |
 | `latency-10k` | HTTP/1.1 | `/baseline11` (fixed 10K req/s) |
 | `connections-1m` | HTTP/1.1 | `/baseline11` (CON-1M: connections held on a ramp from 1,024 to 1M, one request per connection every 4 s, scored on how many it holds with p99 within 1 s; needs a listener on `0.0.0.0` or `[::]` and an idle timeout of 5 s or more) |
-| `json` | HTTP/1.1 | `POST /json?k=<k>` (parse a JSON document of any structure, apply the JSON Patch that comes with it, reorder its arrays by `k` and send it back; bodies up to 1 MiB) |
+| `json` | HTTP/1.1 | `POST /json?k=<k>` (parse a JSON document of any structure, set every object's `k` and reorder its arrays by `k`, and send it back; bodies up to 1 MiB) |
 | `json-comp` | HTTP/1.1 | `/json/{count}?m=N` (must honor `Accept-Encoding: gzip, br`) |
 | `json-tls` | HTTP/1.1 + TLS | `/json/{count}?m=N` (port 8081, ALPN `http/1.1`) |
 | `8gbit` | HTTP/1.1 + TLS | `POST /echo` on port 8081 (10 KB echoed verbatim) |

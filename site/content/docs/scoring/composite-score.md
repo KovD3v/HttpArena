@@ -94,7 +94,7 @@ The tables below show whether a profile counts for framework entries. Engines an
 | Latency-10K | Yes | 0.5 | Fixed 10K req/s; scored on CPU cost and latency (0-100 score, see above) |
 | Latency-1M | Yes | 0.5 | Fixed 1M req/s; scored on CPU cost and latency (0-100 score, see above) |
 | CON-1M | Yes | 1 | Connections held on a ramp to a million (from 1,024, 100K more a step, one request per connection every 4 s), stopped by failing connections or a p99 over 1 s; scored on the share of the million held times CPU per request, memory per connection, p50 and p99 ([held-connection score](/docs/test-profiles/h1/connections/implementation/#scoring)) |
-| JSON | Yes | 0 (new: weight 0 for its first week) | Any JSON document of unknown structure posted with a JSON Patch, parsed into a dynamic tree, patched and sent back |
+| JSON | Yes | 0 (new: weight 0 for its first week) | Any JSON document of unknown structure posted, parsed into a dynamic tree, changed and sent back |
 | JSON Compressed | Yes | 0.5 | JSON with `Accept-Encoding: gzip, br` and multiplier `?m=N` |
 | JSON TLS | Yes | 0.5 | JSON workload over HTTP/1.1 + TLS on port 8081 |
 | 8Gbit | Yes | 1 | 10 KB echoed over TLS at a fixed 50K req/s; scored on CPU cost and latency (0-100 score, see above) |

@@ -106,7 +106,7 @@
     },
     {
       "name": "JSON Round Trip",
-      "description": "A JSON document of any structure posted over HTTP/1.1 with a JSON Patch for it, parsed into a dynamic tree, patched, its arrays reordered by k, and sent back (json profile). Scored, with weight 0 for its first week.",
+      "description": "A JSON document of any structure posted over HTTP/1.1, parsed into a dynamic tree, every object's k set and every array reordered by k, and sent back (json profile). Scored, with weight 0 for its first week.",
       "externalDocs": {
         "description": "JSON Round Trip",
         "url": "https://http-arena.com/docs/test-profiles/h1/json/"
@@ -405,8 +405,8 @@
         "tags": [
           "JSON Round Trip"
         ],
-        "summary": "Apply a JSON Patch to a posted JSON document of any structure, reorder its arrays by k, and send it back",
-        "description": "Used by **json** (port 8080, HTTP/1.1). The body is `{\"doc\": <document>, \"patch\": <JSON Patch>}`: a JSON object or array whose structure the server does not know in advance, and an RFC 6902 JSON Patch for it. The server parses the body into its dynamic JSON type (a document model: no class of its own fits), applies the patch's `add`, `remove` and `replace` operations to the document in order (each path a JSON Pointer, read on the document the operations before it left), reverses every array in the document and rotates it right by `k`, and sends the document back. Key order, whitespace and number notation are free; nothing else may change.\n\nThe benchmark posts 4,096 requests made from a fixed seed (`scripts/json_bodies.py`): documents of 2 to 24 KiB with thousands of structures, each with a patch of 5 to 20 operations, and `k` and every record's id a random 9-digit number on every request. 25 requests a connection at 4096 connections: one 15 s warm-up round, then three 15 s runs, the best kept, with answers checked while the load runs. An entry must not assume any key, type or shape. What every document keeps to: an object or array at the root, nesting up to 32 levels before and after the patch, any string as a key (case matters: `Name` and `name` are two keys), integers written without a fraction or exponent and within 2^53 - 1, every other number with a fraction (never whole), strings of any content, and bodies up to 1 MiB. Every operation of a patch applies. Integers come back as integers, fractions as the same doubles, and `true`, `false`, `null`, `{}` and `[]` as they were. A body that is not JSON gets a 4xx.\n\nValidation draws its documents and patches at random on every run and compares every value, with its type, against the document sent, patched and reordered.\n\n**Standard:** Must read the body with the framework's own request binding or its standard JSON library into that library's document model, apply the patch to that document (in the entry's own code, or with a JSON Patch library that changes that model), and write the response with the framework's standard JSON serializer. Parsed and serialized on every request: no caches of parsed bodies or responses, and nothing copied from the request's bytes.\n\n**Tuned:** Any JSON library. The whole body must still be parsed into a data structure, the patch applied to it and the response serialized from it on every request: no caches, nothing copied or spliced from the request's bytes.",
+        "summary": "Parse a posted JSON document of any structure, set k in every object, reorder its arrays by k, and send it back",
+        "description": "Used by **json** (port 8080, HTTP/1.1). The body is a JSON object or array whose structure the server does not know in advance: every body has a shape of its own. The server parses it into its dynamic JSON type (a document model: no class of its own fits), sets the member `k` of every object in it, at every depth, the root included, to the request's `k` (added where there is none, the value replaced where there is one), reverses every array in it and rotates it right by `k`, and sends the document back. Key order, whitespace and number notation are free; nothing else may change.\n\nThe benchmark posts 4,096 requests made from a fixed seed (`scripts/json_bodies.py`): documents of 2 to 24 KiB with thousands of structures, `k` and every record's id a random 9-digit number on every request. 25 requests a connection at 4096 connections: one 15 s warm-up round, then three 15 s runs, the best kept, with answers checked while the load runs. An entry must not assume any key, type or shape. What every document keeps to: an object or array at the root, nesting up to 32 levels, any string but `__proto__` as a key (case matters: `Name` and `name` are two keys), integers written without a fraction or exponent and within 2^53 - 1, every other number with a fraction (never whole), strings of any content, and bodies up to 1 MiB. Integers come back as integers, fractions as the same doubles, `true`, `false`, `null` and `[]` as they were, and `{}` as `{\"k\": k}`. A body that is not JSON gets a 4xx.\n\nValidation draws its documents at random on every run and compares every value, with its type, against the document sent, changed by `k`.\n\n**Standard:** Must read the body with the framework's own request binding or its standard JSON library into that library's document model, set every object's `k` and reorder the arrays in that document, and write the response with the framework's standard JSON serializer. Parsed and serialized on every request: no caches of parsed bodies or responses, and nothing copied from the request's bytes.\n\n**Tuned:** Any JSON library. The whole body must still be parsed into a data structure, changed there and the response serialized from it on every request: no caches, nothing copied or spliced from the request's bytes.",
         "operationId": "jsonPost",
         "externalDocs": {
           "description": "Implementation Guidelines",
@@ -417,7 +417,7 @@
             "name": "k",
             "in": "query",
             "required": true,
-            "description": "Every array of the patched document is reversed, then rotated right by `k` places (`k` modulo its length).",
+            "description": "Set as the member `k` of every object, and every array reversed, then rotated right by `k` places (`k` modulo its length).",
             "schema": {
               "type": "integer",
               "format": "int64",
@@ -432,51 +432,28 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/JsonPatchRequest"
+                "$ref": "#/components/schemas/JsonDocument"
               },
               "example": {
-                "doc": {
-                  "version": 4,
-                  "tags": [
-                    "a",
-                    "b",
-                    "c",
-                    "d"
-                  ],
-                  "orders": [
-                    {
-                      "uid": 482913077,
-                      "lines": [
-                        1,
-                        2,
-                        3
-                      ]
-                    },
-                    {
-                      "uid": 731004512,
-                      "lines": []
-                    }
-                  ]
-                },
-                "patch": [
+                "version": 4,
+                "tags": [
+                  "a",
+                  "b",
+                  "c",
+                  "d"
+                ],
+                "orders": [
                   {
-                    "op": "add",
-                    "path": "/tags/1",
-                    "value": "x"
+                    "uid": 482913077,
+                    "lines": [
+                      1,
+                      2,
+                      3
+                    ]
                   },
                   {
-                    "op": "remove",
-                    "path": "/tags/3"
-                  },
-                  {
-                    "op": "replace",
-                    "path": "/version",
-                    "value": 5
-                  },
-                  {
-                    "op": "add",
-                    "path": "/orders/1/paid",
-                    "value": true
+                    "uid": 731004512,
+                    "lines": []
                   }
                 ]
               }
@@ -485,25 +462,25 @@
         },
         "responses": {
           "200": {
-            "description": "The document, the patch applied and then every array reordered by `k`.",
+            "description": "The document, every object's `k` set and every array reordered by `k`.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JsonDocument"
                 },
                 "example": {
-                  "version": 5,
+                  "version": 4,
                   "tags": [
-                    "x",
+                    "b",
                     "a",
                     "d",
-                    "b"
+                    "c"
                   ],
                   "orders": [
                     {
                       "uid": 731004512,
                       "lines": [],
-                      "paid": true
+                      "k": 2
                     },
                     {
                       "uid": 482913077,
@@ -511,9 +488,11 @@
                         2,
                         1,
                         3
-                      ]
+                      ],
+                      "k": 2
                     }
-                  ]
+                  ],
+                  "k": 2
                 }
               }
             }
@@ -1650,51 +1629,6 @@
             "items": {}
           }
         ]
-      },
-      "JsonPatchRequest": {
-        "description": "The json profile's body: a document of any structure, and an RFC 6902 JSON Patch for it.",
-        "type": "object",
-        "required": [
-          "doc",
-          "patch"
-        ],
-        "properties": {
-          "doc": {
-            "$ref": "#/components/schemas/JsonDocument"
-          },
-          "patch": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JsonPatchOperation"
-            }
-          }
-        }
-      },
-      "JsonPatchOperation": {
-        "description": "One RFC 6902 operation, of the three the json profile sends, applied after the ones before it. `add` sets an object's member or puts an element into an array at its index (`-` for the end), `remove` takes one out, `replace` replaces one that is there.",
-        "type": "object",
-        "required": [
-          "op",
-          "path"
-        ],
-        "properties": {
-          "op": {
-            "type": "string",
-            "enum": [
-              "add",
-              "remove",
-              "replace"
-            ]
-          },
-          "path": {
-            "type": "string",
-            "description": "A JSON Pointer (RFC 6901): `/` before each key or index, `~` in a key written `~0` and `/` written `~1`. Never the root.",
-            "example": "/orders/1/paid"
-          },
-          "value": {
-            "description": "For `add` and `replace`: any JSON value."
-          }
-        }
       }
     }
   }

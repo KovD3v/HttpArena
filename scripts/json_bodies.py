@@ -1,31 +1,22 @@
 #!/usr/bin/env python3
 """The json profile's documents and its contract, in one place.
 
-POST /json?k=<k> carries {"doc": <document>, "patch": <JSON Patch>}: a JSON
-document whose structure is not known in advance, and an RFC 6902 JSON Patch
-for it, made of add, remove and replace operations. The server parses the
-body into its dynamic JSON type (a document model: the documents have
-thousands of structures, so no class of its own fits them), applies the
-patch to the document in order (apply_patch() below), reorders every array in
-it by k (transform()) and sends the document back
-(site/content/docs/test-profiles/h1/json/).
+POST /json?k=<k> carries a JSON document whose structure is not known in
+advance. The server parses it into its dynamic JSON type (a document model:
+the bodies have thousands of structures, so no class of its own fits them),
+changes it by k (transform() below: every object's member "k" set to k, every
+array reordered) and sends the document back
+(site/content/docs/test-profiles/h1/json/). Setting "k" adds a member to
+most objects and replaces the value of the ones that have one, so a document
+model that can only be read, or only have its elements swapped, can't answer.
 
-The patch is what a document model that can only be read, or only have its
-elements swapped, cannot answer: it adds members and array elements, removes
-them and replaces values, and each operation's path is read on the document the
-operations before it left, so an insertion moves the elements after it for the
-next one. It takes a document that can be changed, or a layer of changes over
-one that can't; whether that is the library's own document model is for the
-type rules to say, not for this file.
+This file is the one place documents are made:
 
-This file is the one place documents and patches are made:
-
-  - The benchmark's requests: CORPUS_SIZE bodies, each a document of 2 to 24
-    KiB with a structure of its own and a patch of PATCH_OPS operations, made
-    from CORPUS_SEED with a generator of our own (Rng), so the same corpus comes
-    out on every machine, every run. The harness writes them into
-    requests/json/ before the profile runs and checks CORPUS_FINGERPRINT, so a
-    run never measures another corpus than this one:
+  - The benchmark's requests: CORPUS_SIZE bodies, from 2 to 24 KiB, each with
+    a structure of its own, made from CORPUS_SEED with a generator of our own
+    (Rng), so the same corpus comes out on every machine, every run. The
+    harness writes them into requests/json/ before the profile runs and checks
+    CORPUS_FINGERPRINT, so a run never measures another corpus than this one:
 
         python3 scripts/json_bodies.py --ensure requests/json
 
@@ -37,31 +28,23 @@ This file is the one place documents and patches are made:
     numbers taken out) is something only the type rules forbid: the corpus is
     4,096 templates, so a test can't tell such a cache from honest work.
 
-  - scripts/validate-json.py builds its documents with document() and their
-    patches with patch(), so validation draws structures and patches of its
-    own on every run, and checks a sample of the benchmark's bodies with
-    request().
+  - scripts/validate-json.py builds its documents with document(), so
+    validation draws structures of its own on every run, and checks a sample
+    of the benchmark's bodies with request().
 
-  - apply_patch(), transform(), expected(), parse() and differs() are the
-    contract: what the answer is, and how an answer is read and compared.
-    validate-json.py and json_checker.py (the check that runs while the
-    benchmark does) share them.
+  - transform(), parse() and differs() are the contract: what the answer is,
+    and how an answer is read and compared. validate-json.py and
+    json_checker.py (the check that runs while the benchmark does) share them.
 
 What every document keeps to, and so all an entry may rely on:
-  - the root is an object or an array, nested at most MAX_DEPTH deep, before
-    and after the patch
+  - the root is an object or an array, nested at most MAX_DEPTH deep
   - an integer is written without a fraction or an exponent, and every other
     number has a fraction (it is never whole), so a parser that reads every
-    number as a double writes each one back as the kind it came as; the
-    patch's values too
+    number as a double writes each one back as the kind it came as
   - integers stay within SAFE_INT, where a double is exact
-  - no object repeats a key
-  - every operation of a patch applies: its path leads to a member or element
-    that is there (for an add, to the object or array it goes into), and no
-    path is the root's
+  - no object repeats a key, and no key is __proto__
 """
 import argparse
-import copy
 import hashlib
 import json
 import re
@@ -77,8 +60,8 @@ SAFE_INT = 2**53 - 1
 # workload: write the corpus again and put its new fingerprint here.
 CORPUS_SIZE = 4096
 CORPUS_SEED = 0x4A534F4E32303236          # "JSON2026"
-SIZES = list(range(2, 25))                # KiB; document i is SIZES[i % len(SIZES)] KiB
-CORPUS_FINGERPRINT = "f2add73f653c9d9dd122852ca7c9b5cfd909c7d841dbdc0c4f3c66fe789c6876"
+SIZES = list(range(2, 25))                # KiB; body i is SIZES[i % len(SIZES)] KiB
+CORPUS_FINGERPRINT = "1f20010044e044ad1c03eac35b71c2a1280f35f6d2e5b3d0b6df8d8f6249960c"
 
 # gcannon writes a random 9-digit number in place of each placeholder on every
 # request. In the document the ids hold the sentinel until the template is
@@ -89,14 +72,6 @@ ID_SENTINEL = 100000000
 # What wraps the records: a bare array, an object holding the list, the list
 # one level further down, or an object keyed by the records' own codes.
 STYLES = ("array", "list", "nested", "map")
-
-
-def PATCH_OPS(kib: int, r) -> int:
-    """How many operations the patch of a document of kib KiB has: 5 to 9 for
-    the smallest, 16 to 20 for the largest, so the patch keeps to about the
-    same share of the work at every size."""
-    return 4 + kib // 2 + r.randint(0, 4)
-
 
 
 # ── a generator of our own ───────────────────────────────────────────────────
@@ -171,7 +146,7 @@ KEYS = ["title", "type", "kind", "status", "state", "price", "amount", "qty", "c
         "extra", "rating", "reviews", "address", "city", "country", "zip", "phone", "device",
         "os", "ip", "session", "user", "roles", "groups", "permissions", "limits", "quota",
         "usage", "period", "start", "end", "duration", "retries", "timeout", "priority",
-        "category", "brand", "model", "serial", "batch", "warehouse", "stock", "discount"]
+        "category", "brand", "model", "serial", "batch", "warehouse", "stock", "discount", "k"]
 ID_KEYS = ["id", "uid", "key", "seq", "ref_id", "number", "itemId", "event_id", "_id", "Id", "ID"]
 NAME_KEYS = ["name", "label", "summary", "description", "message", "subject", "text", "headline"]
 TOP_KEYS = ["items", "records", "results", "entries", "events", "rows", "products", "users", "orders"]
@@ -182,7 +157,7 @@ SYLLABLES = ["ka", "ro", "mi", "tel", "var", "zo", "quin", "lu", "dex", "pha", "
 # Keys a dictionary, a case-insensitive map or an object-as-array gets wrong.
 ODD_KEYS = ["", " ", "Name", "NAME", "名前", "clé", "größe", "🔑", 'quo"te', "back\\slash",
             "tab\tkey", "a.b", "a/b", "$ref", "$type", "@type", "-1", "0", "1.5", "true", "null",
-            "__value__", "constructor", "toString", "hasOwnProperty"]
+            "__value__", "constructor", "toString", "hasOwnProperty", "K"]
 WORDS = ["Alpha", "Widget", "Café", "Über", "naïve", "Nova", "Edge", "Panel", "Relay", "Sensor",
          "Kettle", "Drill", "Lamp", "Router", "São Paulo", "Zürich", "Ωmega", "東京", "価格",
          "Ünïcödé", "smörgåsbord", "jalapeño", "Straße", "🚀", "✓", "Prime", "Quiet", "Rapid",
@@ -475,220 +450,30 @@ def _document(r, size, records, style, ascii, sentinel):
     return root, box
 
 
-# ── patches ──────────────────────────────────────────────────────────────────
-
-# Keys a patch adds beside the document's own: the ones a JSON Pointer has to
-# escape ("~" is ~0, "/" is ~1, and "~1" itself is ~01), and keys that read
-# like array indices. Not "-": a plain key in an object, but some JSON Patch
-# libraries refuse to replace a member of that name (validation still puts
-# one in an add's path).
-PATCH_KEYS = ["~", "/", "a~b", "a/b/c", "~1", "~0", "/~", "0", "10", "", " ", "Name", "名前", "🔑",
-              "$ref", "true", "null", "constructor", "toString"]
-
-
-def pointer(tokens) -> str:
-    """The JSON Pointer (RFC 6901) of a path: "/" before every token, with "~"
-    written as ~0 and "/" as ~1."""
-    return "".join("/" + str(t).replace("~", "~0").replace("/", "~1") for t in tokens)
-
-
-def _tokens(path: str) -> list:
-    if not path.startswith("/"):
-        raise ValueError(f"the path {path!r} is the root's or not a JSON Pointer")
-    # ~1 before ~0: "~01" is the key "~1", not "/"
-    return [t.replace("~1", "/").replace("~0", "~") for t in path[1:].split("/")]
-
-
-def _index(token: str, n: int) -> int:
-    """An array index: digits, no leading zero, below n."""
-    if not re.fullmatch(r"0|[1-9][0-9]*", token) or int(token) >= n:
-        raise ValueError(f"{token!r} is not an index of an array of {n}")
-    return int(token)
-
-
-def _child(v, token: str):
-    if isinstance(v, dict):
-        if token not in v:
-            raise ValueError(f"no member {token!r}")
-        return v[token]
-    if isinstance(v, list):
-        return v[_index(token, len(v))]
-    raise ValueError(f"{token!r} goes into {kind(v)}")
-
-
-def apply_patch(doc, ops: list):
-    """doc with the JSON Patch ops (RFC 6902) applied in order, in place; returns it.
-
-    The profile's patches use three operations:
-      add      an object's member, set (over the one there, if there is one), or
-               an element put into an array at its index, the ones from there
-               on moving up one; "-" for the index puts it at the end
-      remove   an object's member, or an array's element, the ones after it
-               moving down one
-      replace  the value of a member or an element that is there
-    Each path is read on the document the operations before it left. Raises
-    ValueError for an operation that does not apply; the profile sends none."""
-    for op in ops:
-        if not isinstance(op, dict) or not isinstance(op.get("path"), str):
-            raise ValueError(f"{op!r} is not an operation")
-        name, tokens = op.get("op"), _tokens(op["path"])
-        parent = doc
-        for t in tokens[:-1]:
-            parent = _child(parent, t)
-        last = tokens[-1]
-        if name in ("add", "replace"):
-            if "value" not in op:
-                raise ValueError(f"{name} {op['path']!r} has no value")
-            value = copy.deepcopy(op["value"])      # the patch keeps its own
-        elif name != "remove":
-            raise ValueError(f"the operation {name!r} is not one the profile sends")
-        if isinstance(parent, dict):
-            if name != "add" and last not in parent:
-                raise ValueError(f"no member {last!r} to {name}")
-            if name == "remove":
-                del parent[last]
-            else:
-                parent[last] = value
-        elif isinstance(parent, list):
-            if name == "add":
-                parent.insert(len(parent) if last == "-" else _index(last, len(parent) + 1), value)
-            elif name == "remove":
-                del parent[_index(last, len(parent))]
-            else:
-                parent[_index(last, len(parent))] = value
-        else:
-            raise ValueError(f"{op['path']!r} goes into {kind(parent)}")
-    return doc
-
-
-def _value(r, level: int):
-    """A value for a patch to put at `level` (the root's members are at 1): of
-    any kind, nested a few levels at most, and never past MAX_DEPTH."""
-    if level > MAX_DEPTH - 4:                       # _anything nests 4 deep at most
-        return r.choice([number(r, "count"), number(r, "money"), text(r, "code"), True, None])
-    return _anything(r)
-
-
-def _container(r, root):
-    """A container of root, from a random walk down from it: (its path, itself)."""
-    path, node = [], root
-    while True:
-        items = node.items() if isinstance(node, dict) else enumerate(node)
-        inside = [(key, v) for key, v in items if isinstance(v, (dict, list))]
-        if not inside or r.random() < 0.3:
-            return path, node
-        key, node = r.choice(inside)
-        path = path + [key]
-
-
-def _operation(r, path: list, node, most: int):
-    """One operation on the object or array `node` at `path`, or None when the
-    one drawn would take out more than `most` bytes (a member or element the
-    size of the document's main list is not removed or replaced)."""
-    p, level = r.random(), len(path) + 1
-    if isinstance(node, dict):
-        if not node or p < 0.4:                     # a new member
-            while True:
-                key = field_key(r) if r.random() < 0.8 else r.choice(PATCH_KEYS)
-                if key not in node:
-                    break
-            return {"op": "add", "path": pointer(path + [key]), "value": _value(r, level)}
-        key = r.choice(list(node))
-        if len(encode(node[key])) > most:
-            return None
-        if p < 0.55:                                # add over a member that is there
-            return {"op": "add", "path": pointer(path + [key]), "value": _value(r, level)}
-        if p < 0.75:
-            return {"op": "remove", "path": pointer(path + [key])}
-        return {"op": "replace", "path": pointer(path + [key]), "value": _value(r, level)}
-    n = len(node)
-    if not node or p < 0.4:                         # an element put in: anywhere, or at "-"
-        at = "-" if r.random() < 0.25 else r.randint(0, n)
-        return {"op": "add", "path": pointer(path + [at]), "value": _value(r, level)}
-    i = r.randrange(n)
-    if len(encode(node[i])) > most:
-        return None
-    if p < 0.7:
-        return {"op": "remove", "path": pointer(path + [i])}
-    return {"op": "replace", "path": pointer(path + [i]), "value": _value(r, level)}
-
-
-def patch(r, doc, ops: int) -> list:
-    """A JSON Patch of `ops` operations for doc (which it leaves as it is),
-    each one drawn on the document the ones before it leave.
-
-    Most go to a container found by a random walk from the root. After one, the
-    next often goes to the same object or array, where an insertion or removal
-    has just moved the elements after it, or into the object or array the
-    operation put there. A remove or replace takes out at most an eighth of the
-    document, so the answer keeps about the size of the request."""
-    state = copy.deepcopy(doc)
-    most = max(256, len(encode(doc)) // 8)
-    out, last, made, misses = [], None, None, 0
-    while len(out) < ops:
-        p = r.random()
-        at = made if made and p < 0.3 else last if last and p < 0.55 else _container(r, state)
-        op = _operation(r, at[0], at[1], most)
-        if op is None:
-            misses += 1
-            if misses > 10_000:
-                raise ValueError("no operation fits this document")
-            continue
-        apply_patch(state, [op])
-        out.append(op)
-        last, made = at, None
-        if op["op"] != "remove" and isinstance(op["value"], (dict, list)):
-            token = _tokens(op["path"])[-1]
-            if isinstance(at[1], list):
-                token = str(len(at[1]) - 1) if token == "-" else token
-                made = (at[0] + [int(token)], _child(at[1], token))
-            else:                                   # in an object, "-" is a key
-                made = (at[0] + [token], _child(at[1], token))
-    return out
-
-
-def envelope(doc_text: bytes, ops: list, ascii=False) -> bytes:
-    """The body of a request: {"doc": <the document, as written>, "patch": <ops>}."""
-    return b'{"doc":' + doc_text + b',"patch":' + encode(ops, ascii) + b"}"
-
-
-def expected(doc, ops: list, k: int):
-    """The document the answer carries: doc with the patch applied, then every
-    array reordered by k."""
-    return transform(apply_patch(copy.deepcopy(doc), ops), k)
-
-
 # ── the benchmark's requests ─────────────────────────────────────────────────
 
 _SENTINEL_TOKEN = re.compile(rb":%d(?=[,}\]])" % ID_SENTINEL)
 
 
 def request(i: int) -> bytes:
-    """Request i of the corpus, as gcannon's template: placeholders and all.
-
-    Its document is the one of the same index before patches came in, and the
-    patch is drawn after it from the same generator."""
+    """Request i of the corpus, as gcannon's template: placeholders and all."""
     r = Rng(CORPUS_SEED ^ (i * 0x9E3779B97F4A7C15))
-    kib = SIZES[i % len(SIZES)]
+    size = SIZES[i % len(SIZES)] * 1024
     ascii = i % 3 == 0                              # a third of them \\u-escaped
     style = STYLES[(i // len(SIZES)) % len(STYLES)]
-    doc, box = _document(r, kib * 1024, None, style, ascii, True)
-    ops = patch(r, doc, PATCH_OPS(kib, r))
-    deepest = max(depth(doc), depth(apply_patch(copy.deepcopy(doc), ops)))
-    if deepest > MAX_DEPTH:
-        raise ValueError(f"request {i}: nested {deepest} deep, more than {MAX_DEPTH}")
-    text = encode(doc, ascii)
-    template, n = _SENTINEL_TOKEN.subn(b":" + PLACEHOLDER.encode(), text)
+    doc, box = _document(r, size, None, style, ascii, True)
+    if depth(doc) > MAX_DEPTH:
+        raise ValueError(f"request {i}: nested {depth(doc)} deep, more than {MAX_DEPTH}")
+    body = encode(doc, ascii)
+    template, n = _SENTINEL_TOKEN.subn(b":" + PLACEHOLDER.encode(), body)
     if n != len(box):
         raise ValueError(f"request {i}: {n} id placeholders for {len(box)} records")
-    body = envelope(template, ops, ascii)
-    length = len(envelope(text, ops, ascii))        # as the placeholders are filled
     head = (f"POST /json?k={PLACEHOLDER} HTTP/1.1\r\n"
             "Host: localhost:8080\r\n"
             "Content-Type: application/json\r\n"
-            f"Content-Length: {length}\r\n"
+            f"Content-Length: {len(body)}\r\n"
             "\r\n").encode()
-    return head + body
+    return head + template
 
 
 def depth(v) -> int:
@@ -710,11 +495,10 @@ def fill(template: bytes, rng) -> bytes:
 
 
 def split(raw: bytes):
-    """A filled request: (k, the document, the patch, the body's bytes)."""
+    """A filled request: (k, the document, the body's bytes)."""
     head, _, body = raw.partition(b"\r\n\r\n")
     k = int(re.match(rb"POST /json\?k=(\d+) ", head).group(1))
-    sent = json.loads(body)
-    return k, sent["doc"], sent["patch"], body
+    return k, json.loads(body), body
 
 
 def fingerprint(templates) -> str:
@@ -765,19 +549,22 @@ def corpus_ok(out: Path) -> bool:
 # ── the contract ─────────────────────────────────────────────────────────────
 
 def transform(v, k: int):
-    """The document the answer carries: every array, at every depth, reversed
-    and then rotated right by k places (k modulo its length). Objects keep
-    their members; their order is free.
+    """The document the answer carries: every object, at every depth, the root
+    too, with its member "k" set to k (added, or over the value there), and
+    every array reversed and then rotated right by k places (k modulo its
+    length). Objects keep their other members; their order is free.
 
     With k = 1, [a, b, c, d] reversed is [d, c, b, a], and rotated right by one
-    [a, d, c, b]."""
+    [a, d, c, b]; {"x": 2} becomes {"x": 2, "k": 1}."""
     if isinstance(v, list):
         items = [transform(x, k) for x in reversed(v)]
         n = len(items)
         r = k % n if n else 0
         return items[n - r:] + items[:n - r] if r else items
     if isinstance(v, dict):
-        return {key: transform(x, k) for key, x in v.items()}
+        out = {key: transform(x, k) for key, x in v.items() if key != "k"}
+        out["k"] = k
+        return out
     return v
 
 

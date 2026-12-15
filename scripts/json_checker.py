@@ -9,12 +9,11 @@ corpus (DIR, scripts/json_bodies.py), the same request line and headers, the
 placeholders filled the same way (fixed-width random numbers), and the same
 pattern on a connection: one template for all of its 25 requests, sent back to
 back, each with numbers of its own, then a new connection and another
-template, as gcannon's -r 25 does. Every answer is
-read strictly and compared, value by value and with its type, to the document
-the request carried with its patch applied and its arrays reordered by its k
-(json_bodies.expected). A server that answers correctly when validated and
-differently under load is caught here: a cached answer, a skipped parse, a
-patch left out, a load-generator check.
+template, as gcannon's -r 25 does. Every answer is read strictly and
+compared, value by value and with its type, to the document the request
+carried, changed by its k (json_bodies.transform). A server that answers
+correctly when validated and differently under load is caught here: a cached
+answer, a skipped parse, a skipped change, a load-generator check.
 
 gcannon runs as a child; its stdout and stderr pass through. The checks start
 a second after gcannon and stop when it exits, at most RATE a second on
@@ -111,7 +110,7 @@ class Checker:
         self.stop = threading.Event()
 
     def one(self, sock, buf, raw: bytes, index: int):
-        k, doc, ops, _ = bodies.split(raw)
+        k, doc, _ = bodies.split(raw)
         sock.sendall(raw)
         status, headers, body = read_answer(sock, buf)
         problem = None
@@ -121,7 +120,7 @@ class Checker:
             problem = f"Content-Type {headers.get('content-type')!r}"
         else:
             try:
-                problem = bodies.differs(bodies.parse(body), bodies.expected(doc, ops, k))
+                problem = bodies.differs(bodies.parse(body), bodies.transform(doc, k))
             except (ValueError, RecursionError) as e:
                 problem = f"the answer can't be read as JSON ({type(e).__name__}: {e}): {body[:120]!r}"
         self.checked += 1

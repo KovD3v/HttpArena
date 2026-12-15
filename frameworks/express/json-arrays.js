@@ -1,8 +1,9 @@
 'use strict';
 
-// The json profile's change to the document: every array in it, at every
-// depth, reversed and then rotated right by k places (k modulo its length).
-// With k = 1, [a, b, c, d] becomes [a, d, c, b]. Objects keep their members.
+// The json profile's change to the document: every object's member "k" set to
+// k (added, or over the value there), and every array, at every depth,
+// reversed and then rotated right by k places (k modulo its length). With
+// k = 1, [a, b, c, d] becomes [a, d, c, b].
 function reorder(v, k) {
     if (Array.isArray(v)) {
         const n = v.length;
@@ -16,6 +17,7 @@ function reorder(v, k) {
     }
     if (v !== null && typeof v === 'object') {
         for (const key of Object.keys(v)) v[key] = reorder(v[key], k);
+        v.k = k;
     }
     return v;
 }

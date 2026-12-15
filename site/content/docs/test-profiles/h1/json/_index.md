@@ -1,10 +1,10 @@
 ---
 title: JSON
 seo_title: "JSON Round-Trip Benchmark"
-description: "A JSON document of unknown structure posted over HTTP/1.1 with a JSON Patch, parsed into a dynamic tree, patched, its arrays reordered, and sent back: reading, changing and writing JSON in one request."
+description: "A JSON document of unknown structure posted over HTTP/1.1, parsed into a dynamic tree, a member set in every object and its arrays reordered, and sent back: reading, changing and writing JSON in one request."
 ---
 
-The client POSTs a JSON document of 2 to 24 KiB over **HTTP/1.1** on port 8080, with a structure the server does not know in advance, and an [RFC 6902](https://www.rfc-editor.org/rfc/rfc6902) JSON Patch for it: every body has a shape of its own. The server parses the body into its dynamic JSON type, applies the patch to the document (members and elements added, removed and replaced, each operation on what the ones before it left), reorders every array in it by a number the request names, and sends the document back. Both halves of a JSON API are measured, reading a body and writing a response, with no class to bind either to. The patch takes a document that can be changed, and the answer can't be copied or kept: it changes with every request. The other JSON profiles only serialize a dataset loaded at startup.
+The client POSTs a JSON document of 2 to 24 KiB over **HTTP/1.1** on port 8080, with a structure the server does not know in advance: every body has a shape of its own. The server parses it into its dynamic JSON type, sets a number the request names as the member `k` of every object in it, reorders every array by the same number, and sends the document back. Both halves of a JSON API are measured, reading a body and writing a response, with no class to bind either to. The document has to be one that can be changed, since every object gains a member or has one replaced, and the answer can't be copied or kept: it changes with every request. The other JSON profiles only serialize a dataset loaded at startup.
 
 Scored, with weight 0 for its first week: it has its column, its ranking and its medals, but adds nothing to the composite yet. The board marks it **NEW**.
 
