@@ -108,7 +108,7 @@ CATALOG = [
         # tree and sent back: deserialization as well as serialization.
         # Scored for frameworks and engines (a proxy has no JSON to parse), at
         # weight 0 while it is new: see NEW_TESTS.
-        ("json",      "JSON",       "Any JSON document posted, parsed into a dynamic tree and sent back.",
+        ("json",      "JSON",       "Any JSON document posted with a JSON Patch, parsed into a dynamic tree, patched and sent back.",
                                                     [4096],              [4096],          True,True,False),
         ("json-comp", "JSON Comp", "gzip/brotli content negotiation.",         [4096,16384],        [4096,16384],    True,False,False),
         ("json-tls",  "JSON TLS",        "JSON over HTTP/1.1 + TLS.",                [4096],              [4096],          True,True,True),

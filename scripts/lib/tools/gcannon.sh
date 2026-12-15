@@ -56,11 +56,24 @@ UNEVEN_CONNECT_LIMIT="${UNEVEN_CONNECT_LIMIT:-64}"
 UNEVEN_WARMUP_MAX="${UNEVEN_WARMUP_MAX:-60}"
 UNEVEN_SKEW_SETTLE="${UNEVEN_SKEW_SETTLE:-10}"
 
-# json: the seed gcannon fills the placeholders from, so every run sends the
-# same values; and how many answers scripts/json_checker.py must have checked,
-# all of them right, for a run to count.
-JSON_SEED="${JSON_SEED:-2026}"
+# json: JSON_SEED replays a round's placeholder values (json_round_seed);
+# and how many answers scripts/json_checker.py must have checked, all of them
+# right, for a run to count.
+JSON_SEED="${JSON_SEED:-}"
 JSON_CHECK_MIN="${JSON_CHECK_MIN:-20}"
+
+# The seed gcannon fills the json placeholders from, for one round: JSON_SEED
+# if it names one, else a new one for every round, the warm-up too. The
+# numbers are as wide whatever the seed, so the work is the same. With one
+# seed for every round, the runs would send the warm-up's numbers again, and a
+# server that kept them would know gcannon's requests from the checker's.
+json_round_seed() {
+    if [ -n "${JSON_SEED:-}" ]; then
+        echo "$JSON_SEED"
+    else
+        od -An -N8 -tu8 /dev/urandom | tr -d ' '
+    fi
+}
 
 # ── Build arguments ─────────────────────────────────────────────────────────
 
@@ -127,10 +140,11 @@ gcannon_build_args() {
             # reconnects, so with -r (the profile's 25) the connections walk
             # the whole corpus between them. Every request's k and every
             # record's id are placeholders, a random 9-digit number each time
-            # (gcannon >= 0.15.0), from a fixed seed: the same values, the
-            # same work, every run. Each run is PROFILE_DURATION long.
+            # (gcannon >= 0.15.0), as wide every time: the same work, every
+            # run. gcannon_run adds the round's --seed (json_round_seed).
+            # Each run is PROFILE_DURATION long.
             args=("http://localhost:$PORT"
-                  --raw-dir "$REQUESTS_DIR/json" --seed "$JSON_SEED"
+                  --raw-dir "$REQUESTS_DIR/json"
                   -c "$conns" -t "$THREADS" -d "$duration" -p "$pipeline" -r "$req_per_conn")
             ;;
         json-compressed)
@@ -217,6 +231,10 @@ gcannon_run() {
         fi
         check=(taskset -c "$GCANNON_CPUS" python3 "$SCRIPT_DIR/json_checker.py"
                --corpus "$REQUESTS_DIR/json" --port "$PORT" --)
+        local seed
+        seed=$(json_round_seed)
+        echo "[json] placeholders from --seed $seed (JSON_SEED=$seed sends the same numbers again)" >&2
+        args+=(--seed "$seed")
     fi
     # --skew (uneven-con) measures two windows with a wait between them, and
     # scripts/window_cpu.py reads the server's CPU over each at gcannon's marks

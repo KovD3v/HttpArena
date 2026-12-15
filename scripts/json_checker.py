@@ -6,8 +6,10 @@
 Validation checks a server at rest. This checks it under the benchmark's own
 load, with requests it cannot tell from gcannon's: the same templates from the
 corpus (DIR, scripts/json_bodies.py), the same request line and headers, the
-placeholders filled the same way (fixed-width random numbers), 25 requests on
-a connection and then a new one, as gcannon's -r 25 does. Every answer is
+placeholders filled the same way (fixed-width random numbers), and the same
+pattern on a connection: one template for all of its 25 requests, sent back to
+back, each with numbers of its own, then a new connection and another
+template, as gcannon's -r 25 does. Every answer is
 read strictly and compared, value by value and with its type, to the document
 the request carried with its patch applied and its arrays reordered by its k
 (json_bodies.expected). A server that answers correctly when validated and
@@ -15,8 +17,10 @@ differently under load is caught here: a cached answer, a skipped parse, a
 patch left out, a load-generator check.
 
 gcannon runs as a child; its stdout and stderr pass through. The checks start
-a second after gcannon and stop when it exits, at most RATE a second, so they
-add nothing a server would notice. The last line on stdout is the verdict:
+a second after gcannon and stop when it exits, at most RATE a second on
+average (a connection's 25 back to back, then a pause), so they add nothing a
+server would notice. Nothing an answer holds stops them: one that can't be
+read, too deep for Python's parser included, is a wrong answer. The last line on stdout is the verdict:
 
     JSONCHECK {"checked": N, "wrong": W, "errors": E, "first_wrong": "...", ...}
 
@@ -118,8 +122,8 @@ class Checker:
         else:
             try:
                 problem = bodies.differs(bodies.parse(body), bodies.expected(doc, ops, k))
-            except ValueError as e:
-                problem = f"the answer is not JSON ({e}): {body[:120]!r}"
+            except (ValueError, RecursionError) as e:
+                problem = f"the answer can't be read as JSON ({type(e).__name__}: {e}): {body[:120]!r}"
         self.checked += 1
         if problem:
             self.wrong += 1
@@ -129,6 +133,11 @@ class Checker:
 
     def run(self):
         while not self.stop.is_set():
+            # As gcannon sends: one template for the connection's 25 requests,
+            # back to back, each with numbers of its own; the pause comes
+            # between connections.
+            index = self.rng.randrange(len(self.templates))
+            started = time.monotonic()
             try:
                 with socket.create_connection((self.host, self.port), timeout=TIMEOUT) as sock:
                     sock.settimeout(TIMEOUT)
@@ -136,17 +145,13 @@ class Checker:
                     for _ in range(PER_CONNECTION):
                         if self.stop.is_set():
                             return
-                        index = self.rng.randrange(len(self.templates))
-                        raw = bodies.fill(self.templates[index], self.rng)
-                        started = time.monotonic()
-                        if not self.one(sock, buf, raw, index):
+                        if not self.one(sock, buf, bodies.fill(self.templates[index], self.rng), index):
                             break
-                        self.stop.wait(max(0.0, self.gap - (time.monotonic() - started)))
-            except (OSError, Closed, ValueError) as e:
+            except Exception as e:  # noqa: BLE001 - whatever happens, the checks go on
                 self.errors += 1
                 if self.first_error is None:
                     self.first_error = f"{type(e).__name__}: {e}"
-                self.stop.wait(0.2)
+            self.stop.wait(max(0.2, PER_CONNECTION * self.gap - (time.monotonic() - started)))
 
     def verdict(self) -> dict:
         return {"checked": self.checked, "wrong": self.wrong, "errors": self.errors,

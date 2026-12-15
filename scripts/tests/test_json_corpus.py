@@ -5,6 +5,7 @@ expected, fill, split), the patches it draws, the check itself
 (scripts/lib/tools/gcannon.sh) runs and reads it."""
 
 import importlib.util
+import itertools
 import json
 import os
 import pathlib
@@ -136,7 +137,7 @@ class PatchTests(unittest.TestCase):
                    {"op": "add", "path": "/l/3", "value": 1}, {"op": "remove", "path": "/l/2"},
                    {"op": "remove", "path": "/l/01"}, {"op": "add", "path": "/l/-1", "value": 1},
                    {"op": "add", "path": "", "value": 1}, {"op": "add", "path": "/n/x", "value": 1},
-                   {"op": "move", "from": "/n", "path": "/m"}):
+                   {"op": "move", "from": "/n", "path": "/m"}, {"op": "add", "path": "/m"}, ["add", "/m", 1]):
             with self.assertRaises(ValueError, msg=op):
                 bodies.apply_patch({"l": [1, 2], "n": 5}, [op])
 
@@ -160,13 +161,18 @@ class PatchTests(unittest.TestCase):
             ops = bodies.patch(r, doc, 20)
             self.assertEqual(json.dumps(doc), before)             # the document is left as it was
             self.assertEqual(len(ops), 20)
-            out = bodies.apply_patch(json.loads(before), ops)     # every operation applies, in order
-            self.assertLessEqual(bodies.depth(out), bodies.MAX_DEPTH)
-            for op in ops:
+            out = json.loads(before)
+            for op in ops:                                        # every operation applies, in order
                 self.assertIn(op["op"], ("add", "remove", "replace"))
                 self.assertNotEqual(op["path"], "")
+                parent = out
+                for t in op["path"][1:].split("/")[:-1]:
+                    parent = bodies._child(parent, t.replace("~1", "/").replace("~0", "~"))
                 last = op["path"].rsplit("/", 1)[1]
-                seen.add((op["op"], "-" if last == "-" else "index" if last.isdigit() else "key"))
+                into = "key" if isinstance(parent, dict) else "-" if last == "-" else "index"
+                seen.add((op["op"], into))
+                bodies.apply_patch(out, [op])
+            self.assertLessEqual(bodies.depth(out), bodies.MAX_DEPTH)
         for want in (("add", "key"), ("add", "index"), ("add", "-"), ("remove", "key"), ("remove", "index"),
                      ("replace", "key"), ("replace", "index")):
             self.assertIn(want, seen)
@@ -200,9 +206,18 @@ class TransformTests(unittest.TestCase):
         self.assertIsNotNone(bodies.differs({}, []))
 
 
+_CONNECTIONS = itertools.count()
+
+
 class _Server(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     honest = True
+    deep = False
+    lengths = None                    # Content-Length of every request, by connection
+
+    def setup(self):
+        super().setup()
+        self.connection_no = next(_CONNECTIONS)
 
     def log_message(self, *args):
         pass
@@ -211,9 +226,14 @@ class _Server(BaseHTTPRequestHandler):
         raw = self.rfile.read(int(self.headers["Content-Length"]))
         k = int(parse_qs(urlparse(self.path).query)["k"][0])
         sent = json.loads(raw)
+        if self.lengths is not None:
+            self.lengths.setdefault(self.connection_no, []).append(len(raw))
         # a dishonest server leaves the patch out, as a document that can't be
-        # changed would
+        # changed would; a deep one answers once too deep for Python to read
         out = json.dumps(bodies.expected(sent["doc"], sent["patch"] if self.honest else [], k)).encode()
+        if self.deep:
+            type(self).deep = False
+            out = b"[" * 20000 + b"]" * 20000
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(out)))
@@ -222,8 +242,8 @@ class _Server(BaseHTTPRequestHandler):
 
 
 class CheckerTests(unittest.TestCase):
-    def run_checker(self, honest):
-        handler = type("H", (_Server,), {"honest": honest})
+    def run_checker(self, honest, **more):
+        handler = type("H", (_Server,), {"honest": honest, **more})
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with tempfile.TemporaryDirectory() as d:
@@ -248,15 +268,41 @@ class CheckerTests(unittest.TestCase):
         self.assertGreater(v["wrong"], 5)
         self.assertIn("with k=", v["first_wrong"])
 
+    def test_an_answer_too_deep_to_read_is_wrong_and_the_checks_go_on(self):
+        v = self.run_checker(honest=True, deep=True)
+        self.assertEqual(v["wrong"], 1)
+        self.assertIn("RecursionError", v["first_wrong"])
+        self.assertGreater(v["checked"], 25)
+
+    def test_one_template_a_connection_as_gcannon_sends(self):
+        lengths = {}
+        v = self.run_checker(honest=True, lengths=lengths)
+        self.assertGreater(v["checked"], 25)
+        for sent in lengths.values():          # placeholders keep a template's length
+            self.assertLessEqual(len(sent), 25)
+            self.assertEqual(len(set(sent)), 1)
+        self.assertGreater(max(len(s) for s in lengths.values()), 1)
+
 
 class AdapterTests(unittest.TestCase):
     def test_args(self):
         r = adapter('PORT=8080 THREADS=64 REQUESTS_DIR=/req gcannon_build_args json 4096 1 15s 25')
         self.assertEqual(r.returncode, 0, r.stderr)
         line = " ".join(r.stdout.split("\n"))
-        for want in ("--raw-dir /req/json", "--seed 2026", "-c 4096", "-r 25", "-d 15s"):
+        for want in ("--raw-dir /req/json", "-c 4096", "-r 25", "-d 15s"):
             self.assertIn(want, line)
         self.assertNotIn("--raw ", line)
+        self.assertNotIn("--seed", line)          # gcannon_run adds one for every round
+
+    def test_a_seed_for_every_round(self):
+        r = adapter('json_round_seed; json_round_seed')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        seeds = r.stdout.split()
+        self.assertEqual(len(seeds), 2)
+        self.assertTrue(all(s.isdigit() for s in seeds))
+        self.assertNotEqual(seeds[0], seeds[1])
+        r = adapter('json_round_seed; json_round_seed', JSON_SEED="77")
+        self.assertEqual(r.stdout.split(), ["77", "77"])
 
     def verdict(self, **v):
         out = "gcannon output\n2xx=1000\nJSONCHECK " + json.dumps({"checked": 0, "wrong": 0, "errors": 0, **v})

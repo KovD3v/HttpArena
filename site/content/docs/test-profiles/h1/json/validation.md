@@ -30,7 +30,7 @@ Operations that only apply to what the ones before them left: members put into a
 
 ### Patch pointers
 
-Paths written every way a JSON Pointer can be: `~1` for a `/` in a key and `~0` for a `~`, and `~01`, which is the key `~1` (unescaping `~0` first reads it as `/`); the empty key; `-` as an object's key and then as the end of the array under it; `0` and `1` as an object's keys and `0` as an array's index; non-ASCII keys, quotes and backslashes. Sent once as UTF-8 and once as `\u` escapes.
+Paths written every way a JSON Pointer can be: `~1` for a `/` in a key and `~0` for a `~`, and `~01`, which is the key `~1` (unescaping `~0` first reads it as `/`); the empty key; `-` as an object's key, one there and one added, and as the end of the array under it; `0` and `1` as an object's keys and `0` as an array's index; non-ASCII keys, quotes and backslashes. Sent once as UTF-8 and once as `\u` escapes.
 
 ### Patch values
 
@@ -110,7 +110,7 @@ A body of exactly 1,048,576 bytes, a patch of up to 200 operations included, eve
 
 ### Malformed body
 
-A body cut off halfway, and one with a `]` closing a `{`, must each be answered with a `4xx`, not a `200`.
+A body cut off halfway, one with a `]` closing a `{`, an empty body, and a whole body with something after it (a letter, a `}`, or the body again) must each be answered with a `4xx`, not a `200`. A parser that stops after the first value takes the last three.
 
 ## JSON compliance: JSONTestSuite
 
@@ -118,7 +118,7 @@ The parsing cases of [JSONTestSuite](https://github.com/nst/JSONTestSuite), the 
 
 ### Rejects what is not JSON
 
-All 188 `n_` cases: trailing commas, single quotes, `NaN` and `Infinity`, leading zeros, comments, unescaped control characters, invalid escapes, unclosed structures, 100,000 opening brackets, an empty body. Each must be answered with a `4xx`. A parser that accepts any of them is not strict enough for this test.
+All 188 `n_` cases: trailing commas, single quotes, `NaN` and `Infinity`, leading zeros, comments, unescaped control characters, invalid escapes, unclosed structures, 100,000 opening brackets. Each must be answered with a `4xx`. A parser that accepts any of them is not strict enough for this test.
 
 ### Takes what is JSON
 

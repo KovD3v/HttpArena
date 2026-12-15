@@ -139,17 +139,6 @@ def escaped(s: str) -> str:
     return "".join("\\" + "u%04x" % ord(c) for c in s)
 
 
-def is_json(raw: bytes) -> bool:
-    """Whether raw is JSON (no NaN or Infinity, which Python would take). Too
-    deep for Python to read counts as not: the suite's deepest cases are
-    unclosed."""
-    try:
-        json.loads(raw, parse_constant=bodies._constant)
-        return True
-    except (ValueError, RecursionError):
-        return False
-
-
 def shuffled(v, rng):
     """The same value with every object's keys in a random order."""
     if isinstance(v, dict):
@@ -334,6 +323,7 @@ def main():
                {"op": "add", "path": "/-/-", "value": 2},
                {"op": "add", "path": "/-/0", "value": 0},
                {"op": "replace", "path": "/0/1", "value": "uno"},
+               {"op": "add", "path": "/0/-", "value": "dash"},
                {"op": "add", "path": "/arr/1/0", "value": "cero"},
                {"op": "add", "path": "/arr/0/0", "value": -1},
                {"op": "replace", "path": "/名前", "value": "y"},
@@ -348,8 +338,9 @@ def main():
             if problem:
                 how = "as \\u escapes" if ascii else "as UTF-8"
                 return result("json patch pointers", False, f"{problem}, non-ASCII sent {how}")
-        result("json patch pointers", True, "~1 and ~0 (and ~01, the key ~1), the empty key, - as a key and as the "
-                                             "end, 0 and 1 as keys and as an index, non-ASCII, quotes and backslashes")
+        result("json patch pointers", True, "~1 and ~0 (and ~01, the key ~1), the empty key, - as a key (one there "
+                                             "and one added) and as the end, 0 and 1 as keys and as an index, "
+                                             "non-ASCII, quotes and backslashes")
 
     def patch_values():
         # Values of every kind put in by the patch, as members and as
@@ -607,14 +598,21 @@ def main():
                problem or f"{CEILING:,} bytes, a patch of {len(ops)} operations, every value compared")
 
     def malformed():
+        # Broken inside, and a whole body with something after it: a parser
+        # that stops after the first value takes the last three.
         doc = bodies.document(rng, records=4)
         text = bodies.envelope(bodies.encode(doc), drawn(rng, doc, 8))
         for what, body in (("a body cut in half", text[: len(text) // 2]),
-                           ("a ] closing a {", b'{"doc":{"a":[1,2},"patch":[]}')):
+                           ("a ] closing a {", b'{"doc":{"a":[1,2},"patch":[]}'),
+                           ("an empty body", b""),
+                           ("a body with a letter after it", text + b"x"),
+                           ("a body with a } after it", text + b"}"),
+                           ("a body twice", text + text)):
             status = post(body, 1)[0]
             if not 400 <= status < 500:
                 return result("json malformed body", False, f"{what} answered with {status}, expected 4xx")
-        result("json malformed body", True, "a body cut in half and a mismatched bracket answered with 4xx")
+        result("json malformed body", True, "a body cut in half, a mismatched bracket, an empty body, and a whole "
+                                            "body with a letter, a } or itself after it answered with 4xx")
 
     def suite(prefix, label):
         # Each case is the document of a body, with an empty patch, so it is
@@ -623,13 +621,10 @@ def main():
         files = sorted(SUITE.glob(prefix + "*.json"))
         if not files:
             return result(label, False, f"no {prefix}*.json files in {SUITE}")
-        bad, exact, other, became = [], 0, 0, 0
+        bad, exact, other = [], 0, 0
         for n, f in enumerate(files):
             raw = f.read_bytes()
             body = b'{"doc":' + raw + b',"patch":[]}'
-            if prefix == "n_" and is_json(body):
-                became += 1                 # inside a body it is JSON after all: not sent
-                continue
             try:
                 status, _, out, _ = post(body, 1)
             except Exception as e:  # noqa: BLE001
@@ -653,9 +648,7 @@ def main():
                     bad.append(f"the server stopped answering correctly at or before {f.name}: {gone}")
                     break
         if prefix == "n_":
-            detail = f"all {len(files) - became} of the suite's invalid documents answered with 4xx"
-            if became:
-                detail += f" ({became} that are JSON inside a body not sent)"
+            detail = f"all {len(files)} of the suite's invalid documents answered with 4xx"
         elif prefix == "y_":
             detail = (f"{exact} valid documents within the contract round-tripped exactly; the other "
                       f"{other} (a value at the root, a key twice, integers past 2^53) answered without harm")

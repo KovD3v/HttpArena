@@ -33,7 +33,7 @@ The patch is an [RFC 6902](https://www.rfc-editor.org/rfc/rfc6902) JSON Patch: a
 
 Each path is read on the document the operations before it left. Once an element is put in at index 2, what was at 2 is at 3 for the next operation, and an operation can go into an object or an array that an earlier one put there. Every operation applies: its path leads to a member or element that is there (for `add`, to the object or array the value goes into), and no path is the root's.
 
-This is what keeps a document that can only be read out of the test. Members and elements come and go, values change type, and each operation depends on the ones before it, so the answer can't be written from the document as it was sent. A JSON Patch library that changes the document in its own model may apply the patch, and so may the entry's own code: on any dynamic JSON type that can be changed, the three operations take a few dozen lines.
+This is what keeps a document that can only be read out of the test. Members and elements come and go, values change type, and each operation depends on the ones before it, so the answer can't be written from the document as it was sent. A layer that keeps the changes over a document that can't be changed does the same work; whether an entry's document is its library's own model is for the type rules above to say, not for the test. A JSON Patch library that changes the document in its own model may apply the patch, and so may the entry's own code: on any dynamic JSON type that can be changed, the three operations take a few dozen lines.
 
 ## Reordering the arrays
 
@@ -41,7 +41,7 @@ Once the patch is applied, reverse each array, then move its last `k mod n` elem
 
 Every array is reordered the same way, wherever it is: arrays inside objects, inside other arrays, and the root itself when it is an array. The order of operations within one array doesn't matter, as long as each array's own elements end up reordered once.
 
-This is what makes the answer impossible to write without holding the document: a request can't be answered by copying its bytes, or by converting it a token at a time as it is read, because an array's first element in the answer is one read near its end. And because `k` changes with every request, an answer can't be kept for the next one.
+This is what makes the answer impossible to write without holding the document: a request can't be answered by copying its bytes, or by converting it a token at a time as it is read, because an array's first element in the answer is one read near its end. And because `k` and the ids change with every request, a whole answer can't be kept for the next one. Keeping less than that, such as a parsed document or an answer with its numbers taken out, the type rules forbid: the benchmark sends 4,096 templates over and over, so the test itself can't tell such a cache from the work.
 
 ## Request
 
@@ -70,8 +70,8 @@ Nothing about the structure is fixed: an entry must not assume any key, type or 
 | What | Rule |
 |------|------|
 | Root | an object or an array |
-| Nesting | up to 32 levels of objects and arrays, before the patch and after it |
-| Keys | any string: empty, non-ASCII, escaped, `"0"`, `"$ref"`, and keys that differ only in case (`Name` and `name` are two keys). No object repeats a key. |
+| Nesting | up to 32 levels of objects and arrays in the document, before the patch and after it; the body nests one level deeper |
+| Keys | any string but `__proto__`: empty, non-ASCII, escaped, `"0"`, `"$ref"`, `"-"`, and keys that differ only in case (`Name` and `name` are two keys). No object repeats a key. |
 | Integers | written without a fraction or an exponent, within ±(2^53 − 1), so JavaScript's numbers hold them exactly. Use 64-bit integers, not 32-bit ones. |
 | Other numbers | always have a fraction, so they are never whole: `2.0` and `1e5` are never sent. They come back as the same double. |
 | Strings | any length and content, `\u0000` included, sent as UTF-8 or as `\u` escapes, sent back as the same strings |
@@ -86,9 +86,10 @@ Some defaults stop short of this. Raise them or go around them:
 
 - Express's `express.json()` takes 100 KB and Spring WebFlux 256 KB: raise the limit to 1 MiB.
 - ASP.NET Core's minimal API binding of a `JsonNode` parameter builds its objects with the web defaults, whose keys are case-insensitive: an object holding both `Name` and `name` fails. Read the body with `JsonNode.Parse` instead. A `JsonElement` is read-only, so the arrays can't be reordered in it.
-- System.Text.Json stops at 64 levels and Ruby's `JSON.parse` at 100: both above 32, but a lower limit of your own fails.
+- System.Text.Json stops at 64 levels and Ruby's `JSON.parse` at 100: both above the body's 33, but a lower limit of your own fails.
 - Lua's `cjson` writes an empty array as `{}`, and numbers with 14 significant digits, unless told otherwise (`decode_array_with_array_mt(true)`, `encode_number_precision(16)`). PHP's `json_decode($body, true)` turns `{}` and `{"0": …, "1": …}` into arrays: use object mode.
 - A serializer set to leave out nulls or default values drops fields.
+- Go's `github.com/evanphx/json-patch/v5` gets a path with an empty key inside it (`//`) wrong; its v4 gets it right.
 - In System.Text.Json a node belongs to one parent: take a patch's value out of the patch (or copy it) before putting it in the document.
 - In Go, a slice an element goes into or comes out of is a new slice: put it back in its parent.
 - In JavaScript, look for a member with `Object.hasOwn`, not `in`: `toString` and `constructor` are keys like any other here.
@@ -99,7 +100,7 @@ Some defaults stop short of this. Raise them or go around them:
 |-----------|-------|
 | Endpoint | `POST /json?k=<k>` on port 8080, HTTP/1.1 |
 | Requests | 4,096: a document of 2 to 24 KiB, with thousands of structures between them (one to four record types in each, from keys no list holds), and a patch of 5 to 20 operations |
-| `k`, and every record's id | a random 9-digit number on every request, from a fixed seed: the same values, and the same work, on every run |
+| `k`, and every record's id | a random 9-digit number on every request, as wide every time, so the work is the same on every run. Every round, the warm-up too, draws a seed of its own and prints it, so no round sends another's numbers again |
 | Requests per connection | 25, then the connection closes and a new one moves on to the next request |
 | Connections | 4096 |
 | Warm-up | 1 round of 15 s, not measured |
@@ -113,7 +114,7 @@ The documents wrap their records four ways, in turn: an array at the root, an ob
 
 ## Checked while the benchmark runs
 
-Validation checks a server at rest. While each run goes, `scripts/json_checker.py` sends requests a server can't tell from gcannon's: the same templates, the same headers, the placeholders filled the same way, 25 to a connection. A few dozen a second, against hundreds of thousands. Every answer is compared, value by value, to the document its request carried, patched and reordered by its `k`. A run counts only if at least 20 answers were checked and every one was right: a server that answers validation one way and the load another gets no result.
+Validation checks a server at rest. While each run goes, `scripts/json_checker.py` sends requests a server can't tell from gcannon's: the same templates, the same headers, the placeholders filled the same way, and one template for all 25 requests of a connection, sent back to back. A few dozen a second, against hundreds of thousands. Every answer is compared, value by value, to the document its request carried, patched and reordered by its `k`. A run counts only if at least 20 answers were checked and every one was right: a server that answers validation one way and the load another gets no result.
 
 ## Scoring
 

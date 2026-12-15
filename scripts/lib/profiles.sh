@@ -116,8 +116,9 @@ declare -A PROFILES=(
     # of structures, written from a fixed seed into
     # requests/json/ before the profile runs and checked against its
     # fingerprint (scripts/json_bodies.py); k and every record's id are a
-    # random 9-digit number on each request, from a fixed seed (gcannon >=
-    # 0.15.0), so the work is the same every run and no answer can be kept.
+    # random 9-digit number on each request (gcannon >= 0.15.0), as wide
+    # every time, so the work is the same every run and no whole answer can
+    # be kept; every round draws its own seed (json_round_seed).
     # scripts/json_checker.py checks answers while the load runs, and a run
     # with a wrong one does not count. A connection sends 25 requests, then
     # reconnects and moves on to the next one. One warm-up round, then RUNS

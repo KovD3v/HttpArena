@@ -149,6 +149,10 @@ func jsonPost(c *gin.Context) {
 		c.String(http.StatusBadRequest, "doc is not a JSON object or array")
 		return
 	}
+	if sent.Patch == nil {
+		c.String(http.StatusBadRequest, "the body has no patch")
+		return
+	}
 	doc, err := applyPatch(sent.Doc, sent.Patch)
 	if err != nil {
 		c.String(http.StatusBadRequest, err.Error())

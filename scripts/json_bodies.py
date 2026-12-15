@@ -14,7 +14,9 @@ The patch is what a document model that can only be read, or only have its
 elements swapped, cannot answer: it adds members and array elements, removes
 them and replaces values, and each operation's path is read on the document the
 operations before it left, so an insertion moves the elements after it for the
-next one. Nothing short of a document that can be changed applies it.
+next one. It takes a document that can be changed, or a layer of changes over
+one that can't; whether that is the library's own document model is for the
+type rules to say, not for this file.
 
 This file is the one place documents and patches are made:
 
@@ -29,8 +31,11 @@ This file is the one place documents and patches are made:
 
     Every top-level record's id, and the request's k, are gcannon placeholders:
     a random 9-digit number on every request, so no two requests carry the same
-    bytes and no answer can be kept for the next one. Each is as wide as the
-    number it replaces: the work does not change from request to request.
+    bytes and no whole answer can be kept for the next one. Each is as wide as
+    the number it replaces: the work does not change from request to request.
+    Keeping less than a whole answer (a parsed document, an answer with its
+    numbers taken out) is something only the type rules forbid: the corpus is
+    4,096 templates, so a test can't tell such a cache from honest work.
 
   - scripts/validate-json.py builds its documents with document() and their
     patches with patch(), so validation draws structures and patches of its
@@ -524,12 +529,16 @@ def apply_patch(doc, ops: list):
     Each path is read on the document the operations before it left. Raises
     ValueError for an operation that does not apply; the profile sends none."""
     for op in ops:
-        name, tokens = op["op"], _tokens(op["path"])
+        if not isinstance(op, dict) or not isinstance(op.get("path"), str):
+            raise ValueError(f"{op!r} is not an operation")
+        name, tokens = op.get("op"), _tokens(op["path"])
         parent = doc
         for t in tokens[:-1]:
             parent = _child(parent, t)
         last = tokens[-1]
         if name in ("add", "replace"):
+            if "value" not in op:
+                raise ValueError(f"{name} {op['path']!r} has no value")
             value = copy.deepcopy(op["value"])      # the patch keeps its own
         elif name != "remove":
             raise ValueError(f"the operation {name!r} is not one the profile sends")
