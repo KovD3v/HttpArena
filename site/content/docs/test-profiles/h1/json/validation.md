@@ -6,7 +6,7 @@ description: "The correctness checks validate.sh runs against the dynamic JSON r
 
 The validation script (`scripts/validate.sh`) runs these checks for the `json` test profile, through `scripts/validate-json.py`. All must pass for a framework to be considered valid for this benchmark.
 
-The documents are drawn at random on every run, each with a structure of its own, from the generator that writes the benchmark's requests, and every request names its own `k`: no answer can be prepared in advance, and no class can be written for them. The expected answer is always the document that was sent, its arrays [reordered by `k`](../implementation/#reordering-the-arrays). Every value is compared, with its type: `1.0` is not `1`, `true` is not `1`, `"1"` is not `1` and `{}` is not `[]`. A response must be strict JSON: no `NaN`, and no key twice in one object. The output prints the seed the documents came from; `VALIDATE_JSON_SEED=<seed>` sends the same ones again.
+The documents and their patches are drawn at random on every run, each document with a structure of its own, from the generator that writes the benchmark's requests, and every request names its own `k`: no answer can be prepared in advance, and no class can be written for them. The expected answer is always the document that was sent, with its patch [applied](../implementation/#applying-the-patch) and then its arrays [reordered by `k`](../implementation/#reordering-the-arrays). Every value is compared, with its type: `1.0` is not `1`, `true` is not `1`, `"1"` is not `1` and `{}` is not `[]`. A response must be strict JSON: no `NaN`, and no key twice in one object. The output prints the seed the documents came from; `VALIDATE_JSON_SEED=<seed>` sends the same ones again.
 
 The checks go past the benchmark's requests on purpose, so an entry that depends on them fails here rather than when they change. See [what a document may hold](../implementation/#what-a-document-may-hold).
 
@@ -14,11 +14,27 @@ The checks go past the benchmark's requests on purpose, so an entry that depends
 
 ### Round trip
 
-Ten documents with structures drawn on the spot, in all four wrappings, from a single record to a quarter MiB, with the keys of every object in a random order. Non-ASCII text is sent as UTF-8 in half of them and as `\u` escapes in the other half.
+Ten documents with structures drawn on the spot, in all four wrappings, from a single record to a quarter MiB, with the keys of every object in a random order, each with a patch of 5 to 60 operations drawn the way the benchmark's are. Non-ASCII text is sent as UTF-8 in half of them and as `\u` escapes in the other half.
 
 ### Benchmark requests
 
 32 of the benchmark's 4,096 requests, as gcannon sends them: a random 9-digit number in place of each placeholder, `k` included.
+
+### Patch operations
+
+Each operation on an object and on an array, under three values of `k`: a new member, `add` over a member that is there (it replaces it), an element put in at the front, in the middle, at the end by its index and at the end by `-`, a removal that moves the elements after it down, and values of every type replaced by values of another: a string by an integer, an object by an array, `null` by a fraction, `{}` by `[]`.
+
+### Patch in order
+
+Operations that only apply to what the ones before them left: members put into an object the patch made, elements into an array it made, the same index removed twice (the second time it is the next element), an element replaced where an insertion pushed it, a member added and then removed, and an array emptied one element at a time and filled again.
+
+### Patch pointers
+
+Paths written every way a JSON Pointer can be: `~1` for a `/` in a key and `~0` for a `~`, and `~01`, which is the key `~1` (unescaping `~0` first reads it as `/`); the empty key; `-` as an object's key and then as the end of the array under it; `0` and `1` as an object's keys and `0` as an array's index; non-ASCII keys, quotes and backslashes. Sent once as UTF-8 and once as `\u` escapes.
+
+### Patch values
+
+Every kind of value put in by the patch, as an array's elements and as an object's members: the integers and fractions of the checks below, the hard strings, `true`, `false`, `null`, `{}`, `[]` and nested arrays. They must come back exactly like the document's own, and their arrays reordered like the rest. Sent once as UTF-8 and once as `\u` escapes.
 
 ### Arrays by k
 
@@ -26,15 +42,15 @@ Arrays of 0 to 9 elements, arrays nested in arrays and in objects, and arrays of
 
 ### k on every request
 
-One body sent seven times on one connection, its `k` changing: 5, 6, 5, 0, a random one, 1, 5. Every answer must follow its own `k`: a server that reads `k` once, or keeps the answer to a body, fails.
+One body, patch included, sent seven times on one connection, its `k` changing: 5, 6, 5, 0, a random one, 1, 5. Every answer must follow its own `k`: a server that reads `k` once, or keeps the answer to a body, fails.
 
 ### No stale answers
 
-Two bodies that are the same but for their very last value, sent in turns. An answer kept from an earlier request, or kept by part of the body, gives one of them the other's answer.
+Two documents that are the same but for their very last value, and two patches that are the same but for theirs, which is the body's last, sent in turns. An answer kept from an earlier request, or kept by part of the body, gives one of them another's answer.
 
 ### Concurrent
 
-32 documents at once, each on its own connection with its own `k`. Each must come back with its own answer: state shared between requests shows here.
+32 documents at once, each on its own connection with its own patch and `k`. Each must come back with its own answer: state shared between requests shows here.
 
 ### Content-Type is application/json
 
@@ -42,11 +58,11 @@ The response must carry a `Content-Type` header containing `application/json`.
 
 ### Root array
 
-An array at the root, holding records, integers, a string, `null`, booleans, a fraction, `[]`, `{}` and nested arrays.
+An array at the root, holding records, integers, a string, `null`, booleans, a fraction, `[]`, `{}` and nested arrays, and a patch for it.
 
 ### Empty documents
 
-`{}` and `[]` must come back as `{}` and `[]`.
+`{}` and `[]` must come back as `{}` and `[]`. Then `{}` and `[]` filled by a patch, and an object and an array emptied by one.
 
 ### Any value anywhere
 
@@ -70,7 +86,7 @@ Quotes, backslashes, slashes, tabs, line breaks, control characters, `\u0000`, D
 
 ### Strings are decoded
 
-Keys and values written with escaped letters, such as `\u0041rena` for `Arena`. A serializer writes them back as letters. A response that still has the escapes was copied from the request, not serialized, and fails.
+Keys and values, in the document and in the patch, written with escaped letters, such as `\u0041rena` for `Arena`. A serializer writes them back as letters. A response that still has the escapes was copied from the request, not serialized, and fails.
 
 ### Nesting
 
@@ -78,11 +94,11 @@ Keys and values written with escaped letters, such as `\u0041rena` for `Arena`. 
 
 ### Wide and long
 
-An object of 2,000 keys and an array of 20,000 integers.
+An object of 2,000 keys and an array of 20,000 integers, both patched: elements taken out at the front and put in in the middle, members removed, added and replaced.
 
 ### Formatting
 
-A body indented with tabs, with CRLF line breaks and spaces around every token, must be read like a compact one.
+A body indented with tabs, with CRLF line breaks and spaces around every token, and its patch before its document, must be read like a compact one.
 
 ### Keep-alive
 
@@ -90,7 +106,7 @@ Three documents on one connection, each answered in full, without the server clo
 
 ### 1 MiB body
 
-A document of exactly 1,048,576 bytes, every value compared.
+A body of exactly 1,048,576 bytes, a patch of up to 200 operations included, every value compared.
 
 ### Malformed body
 
@@ -98,7 +114,7 @@ A body cut off halfway, and one with a `]` closing a `{`, must each be answered 
 
 ## JSON compliance: JSONTestSuite
 
-The parsing cases of [JSONTestSuite](https://github.com/nst/JSONTestSuite), the test suite of RFC 8259 parsers, kept in `scripts/json-test-suite/` with its license. Every case is sent as a body, and every 25 cases a small document must still come back right, so a case that takes the server down is named.
+The parsing cases of [JSONTestSuite](https://github.com/nst/JSONTestSuite), the test suite of RFC 8259 parsers, kept in `scripts/json-test-suite/` with its license. Every case is sent as the document of a body, `{"doc":` and the case and `,"patch":[]}`, so it is read where every document is, and every 25 cases a small document must still come back right, so a case that takes the server down is named.
 
 ### Rejects what is not JSON
 

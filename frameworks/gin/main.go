@@ -117,15 +117,17 @@ func jsonItems(c *gin.Context) {
 	c.JSON(http.StatusOK, ProcessResponse{Items: items, Count: count})
 }
 
-// jsonPost is POST /json?k=<k> (the json profile): the body is a JSON
-// document of any structure, read with encoding/json into its own dynamic
-// types (map[string]any, []any, float64, string, bool, nil), every array in
-// it reordered by k (json_arrays.go), and written back. Every number is a
-// float64 here: the profile keeps integers within 2^53, where a float64 is
-// exact, and never sends a whole number with a fraction, so each one is
-// written back as the kind it came as. json.Unmarshal rather than
-// ShouldBindJSON: the binding's json.Decoder stops after the first value and
-// takes `[1]x` or `{}}` as JSON; Unmarshal refuses anything after it.
+// jsonPost is POST /json?k=<k> (the json profile): the body is {"doc": <a
+// JSON document of any structure>, "patch": <its JSON Patch>}. The document is
+// read with encoding/json into its own dynamic types (map[string]any, []any,
+// float64, string, bool, nil), the patch's operations are applied to it in
+// order (json_patch.go), every array in it is reordered by k
+// (json_arrays.go), and it is written back. Every number is a float64 here:
+// the profile keeps integers within 2^53, where a float64 is exact, and never
+// sends a whole number with a fraction, so each one is written back as the
+// kind it came as. json.Unmarshal rather than ShouldBindJSON: the binding's
+// json.Decoder stops after the first value and takes `[1]x` or `{}}` as JSON;
+// Unmarshal refuses anything after it.
 func jsonPost(c *gin.Context) {
 	k, err := strconv.ParseInt(c.Query("k"), 10, 64)
 	if err != nil || k < 0 {
@@ -133,9 +135,23 @@ func jsonPost(c *gin.Context) {
 		return
 	}
 	body, err := io.ReadAll(c.Request.Body)
-	var doc any
-	if err != nil || json.Unmarshal(body, &doc) != nil {
+	var sent struct {
+		Doc   any       `json:"doc"`
+		Patch []patchOp `json:"patch"`
+	}
+	if err != nil || json.Unmarshal(body, &sent) != nil {
 		c.String(http.StatusBadRequest, "the body is not a JSON document")
+		return
+	}
+	switch sent.Doc.(type) {
+	case map[string]any, []any:
+	default:
+		c.String(http.StatusBadRequest, "doc is not a JSON object or array")
+		return
+	}
+	doc, err := applyPatch(sent.Doc, sent.Patch)
+	if err != nil {
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
 	c.JSON(http.StatusOK, reorderArrays(doc, k))

@@ -2,7 +2,7 @@
 
 The parsing cases of [JSONTestSuite](https://github.com/nst/JSONTestSuite) by Nicolas Seriot, at commit `1ef36fa01286`, under its MIT license (`LICENSE`). They're kept here unchanged so validation runs offline.
 
-`scripts/validate-json.py` sends every case in `test_parsing/` to `POST /json` as a body:
+`scripts/validate-json.py` sends every case in `test_parsing/` to `POST /json` as the document of a body, `{"doc":` and the case and `,"patch":[]}`, so a server reads it where it reads every document:
 
 | Cases | What they are | What the json profile asks of them |
 |-------|---------------|------------------------------------|

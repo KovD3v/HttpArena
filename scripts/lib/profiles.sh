@@ -105,12 +105,15 @@ declare -A PROFILES=(
     # gcannon's marks); the row also keeps the first's and the ratio of the two.
     # Reference-only.
     [uneven-con]="1|0|0-31,64-95|64000|uneven-con"
-    # JSON: POST /json?k=<k> over HTTP/1.1. The body is a JSON document of 2
-    # to 24 KiB whose structure the server does not know in advance; it parses
-    # it into its dynamic JSON type, reverses every array in it and rotates it
+    # JSON: POST /json?k=<k> over HTTP/1.1. The body is {"doc", "patch"}: a
+    # JSON document of 2 to 24 KiB whose structure the server does not know in
+    # advance, and an RFC 6902 JSON Patch of 5 to 20 add, remove and replace
+    # operations for it. The server parses it into its dynamic JSON type,
+    # applies the patch, reverses every array in the document and rotates it
     # right by k, and sends the document back, so reading, changing and
-    # writing JSON are all measured, not an echo. The corpus is 4096 requests
-    # with thousands of structures, written from a fixed seed into
+    # writing JSON are all measured, not an echo, and a document that can
+    # only be read can't answer. The corpus is 4096 requests with thousands
+    # of structures, written from a fixed seed into
     # requests/json/ before the profile runs and checked against its
     # fingerprint (scripts/json_bodies.py); k and every record's id are a
     # random 9-digit number on each request, from a fixed seed (gcannon >=

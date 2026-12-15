@@ -135,21 +135,30 @@ static class Handlers
         return TypedResults.Ok(response);
     }
 
-    // POST /json?k=<k> (the json profile): the body is a JSON document of any
-    // structure, read into System.Text.Json's mutable document model, every
-    // array in it reordered by k (JsonArrays), and written back from it. Parsed
-    // here rather than bound as a JsonNode parameter: a bound one is built with
-    // the app's web defaults, whose case-insensitive keys turn an object holding
-    // both "Name" and "name" into a 500. A JsonElement is read-only. A body that
-    // is not JSON is a 400.
+    // POST /json?k=<k> (the json profile): the body, {"doc": <a JSON document
+    // of any structure>, "patch": <its JSON Patch>}, is read into
+    // System.Text.Json's mutable document model, the patch's operations applied
+    // to the document in order (JsonPatch), every array in it reordered by k
+    // (JsonArrays), and the document written back from it. Parsed here rather
+    // than bound as a JsonNode parameter: a bound one is built with the app's
+    // web defaults, whose case-insensitive keys turn an object holding both
+    // "Name" and "name" into a 500. A JsonElement is read-only. A body that is
+    // not JSON, or a patch that doesn't apply, is a 400.
     public static async Task<IResult> JsonPost(HttpRequest request, long k)
     {
-        JsonNode? doc;
+        JsonNode doc;
         try
         {
-            doc = await JsonNode.ParseAsync(request.Body);
+            if (await JsonNode.ParseAsync(request.Body) is not JsonObject body
+                || body["doc"] is not { } found
+                || body["patch"] is not JsonArray patch)
+            {
+                return TypedResults.BadRequest();
+            }
+            doc = found;
+            JsonPatch.Apply(doc, patch);
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or JsonPatch.Failed or InvalidOperationException)
         {
             return TypedResults.BadRequest();
         }
