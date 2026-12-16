@@ -89,13 +89,20 @@ await check("entry_rules gives an engine the engine rules and no completeness", 
     return error ?? (text.includes("standard#use-framework-level-apis") ? "standard rules in it" : has(text, "engine#rules", "**Engine:**", "graded for framework entries only"));
 });
 
-await check("entry_rules holds an experimental entry to the engine rule of each profile, not to its mode", async () => {
+await check("entry_rules holds an experimental entry to its mode, like every framework entry", async () => {
     const experimental = JSON.stringify({ display_name: "x", language: "Go", engine: "x", type: "experimental", mode: "standard", description: "d",
                                           repo: "r", enabled: true, tests: ["json-tls"], maintainers: ["m"], completeness: {} });
     const { error, text } = await call("entry_rules", { meta: experimental });
     if (error) return error;
-    if (text.includes("standard#use-framework-level-apis")) return "standard rules in it";
-    return has(text, "frameworks#coverage", "**Engine (binds an experimental entry", "which its mode (standard) does not bind");
+    if (text.includes("**Engine")) return "an engine rule bound";
+    return has(text, "standard#use-framework-level-apis", "frameworks#coverage", "**Standard:**");
+});
+
+await check("entry_rules holds a tuned entry to Standard's implementation and adds Tuned's configuration", async () => {
+    const tuned = JSON.stringify({ display_name: "x", language: "Go", engine: "x", type: "flagship", mode: "tuned", description: "d",
+                                   repo: "r", enabled: true, tests: ["json-tls"], maintainers: ["m"], completeness: {} });
+    const { error, text } = await call("entry_rules", { meta: tuned });
+    return error ?? has(text, "standard#use-framework-level-apis", "tuned#what-tuned-relaxes", "**Standard (binds a tuned entry's implementation too):**", "**Tuned (the configuration it may change):** The implementation is Standard's");
 });
 
 await check("entry_rules finds a framework entry missing scored profiles of a family it enters", async () => {

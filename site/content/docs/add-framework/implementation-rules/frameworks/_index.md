@@ -38,11 +38,9 @@ What counts as done on each axis, how to declare it, and how the multiplier is c
 
 ## Mode
 
-Every framework entry also declares a **mode** in `meta.json.mode` - how strictly it follows the implementation rules. The same framework can be submitted in either mode; tuned entries are marked with a ring on the leaderboard and ranked alongside standard ones. A flagship or emerging entry is standard only when every Standard rule holds for it; otherwise it declares tuned. A framework's standard and tuned entries are separate entries of the same tier, and a framework is not split into entries per profile.
-
-**Experimental entries** declare a mode too, but the Standard and Tuned rules do not bind them: neither the mode pages nor the mode lines of a profile's box. An experimental entry is held to the rules for [every entry](/docs/add-framework/implementation-rules/all-entries/), to what makes a framework entry and its coverage (above) - JSON and TLS from a library included - and on each profile to the rule its box gives engines: the profile's contract, with the approach free.
+Every framework entry - flagship, emerging or experimental - also declares a **mode** in `meta.json.mode`: standard, or tuned, which is the same implementation with the framework configured and built beyond what Standard allows. The same framework can be submitted in either mode; tuned entries are marked with a ring on the leaderboard and ranked alongside standard ones. An entry is standard only when every Standard rule holds for it, and tuned when only the rules Tuned relaxes do not. A framework's standard and tuned entries are separate entries of the same tier, and a framework is not split into entries per profile.
 
 {{< cards >}}
   {{< card link="standard" title="Standard" subtitle="Default, production-style usage: documented framework APIs, production settings, and standard libraries." icon="shield-check" >}}
-  {{< card link="tuned" title="Tuned" subtitle="Non-default configs, experimental flags, and custom optimizations allowed." icon="adjustments" >}}
+  {{< card link="tuned" title="Tuned" subtitle="The same implementation as Standard, with the framework configured and built beyond production defaults." icon="adjustments" >}}
 {{< /cards >}}

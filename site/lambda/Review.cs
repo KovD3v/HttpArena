@@ -74,8 +74,8 @@ public sealed record ProfileRules(string Id, string Label, string Blurb, string 
 /// <summary>Which leagues count a profile in their composite.</summary>
 public sealed record Scoring(bool Framework, bool Engine, bool Infrastructure);
 
-/// <summary>What meta.json may hold; ModeExempt names the framework tiers the Standard and Tuned rules do not bind.</summary>
-public sealed record MetaFields(string[] Types, string[] FrameworkTypes, string[] Modes, string[] ModeExempt, string[] Axes, string[] Spec, string[] Keys, string Url);
+/// <summary>What meta.json may hold.</summary>
+public sealed record MetaFields(string[] Types, string[] FrameworkTypes, string[] Modes, string[] Axes, string[] Spec, string[] Keys, string Url);
 
 /// <summary>Something entry_rules says about a meta.json, and the id of the rule behind it, where one is.</summary>
 public sealed record Finding(string Text, string Rule = null);
@@ -546,9 +546,12 @@ public sealed class ReviewTools(Rulebook rulebook)
             key = "engine";
             why = " (this profile has no infrastructure rule, so its engine rule binds)";
         }
-        else if (key == "engine" && entry.IsModeExempt(book))
+
+        // a tuned entry's implementation is Standard's; its tuned rule adds only configuration (tuned.md)
+        if (key == "tuned" && profile.Rules.TryGetValue("standard", out var implementation))
         {
-            why = $" (binds {Article(entry.Type)} {entry.Type} entry: the profile's contract, with the approach free)";
+            text.Append("**Standard (binds a tuned entry's implementation too):** ").Append(implementation).Append("\n\n");
+            why = " (the configuration it may change)";
         }
 
         if (key != null && profile.Rules.TryGetValue(key, out var rule))
@@ -726,15 +729,13 @@ public sealed class Declared
 
         if (framework)
         {
-            var reading = entry.IsModeExempt(book) ? $"It does not bind {Article(entry.Type)} {entry.Type} entry either way." : "The rules below read it as standard.";
-
             if (entry.Mode == null)
             {
-                problems.Add(new($"`mode` is missing: a framework entry declares \"standard\" or \"tuned\". {reading}", "frameworks#mode"));
+                problems.Add(new("`mode` is missing: a framework entry declares \"standard\" or \"tuned\". The rules below read it as standard.", "frameworks#mode"));
             }
             else if (!book.Meta.Modes.Contains(entry.Mode))
             {
-                problems.Add(new($"`mode` is \"{entry.Mode}\", which is neither \"standard\" nor \"tuned\". {reading}", "frameworks#mode"));
+                problems.Add(new($"`mode` is \"{entry.Mode}\", which is neither \"standard\" nor \"tuned\". The rules below read it as standard.", "frameworks#mode"));
             }
         }
         else if (entry.Mode != null && entry.Type != null && book.Meta.Types.Contains(entry.Type))
@@ -869,7 +870,6 @@ public sealed class Declared
         var what = Type switch
         {
             null => "An entry of no valid type",
-            _ when book.Meta.ModeExempt.Contains(Type) => $"{Capital(Article(Type))} {Type} framework entry, which its mode ({Mode ?? "none"}) does not bind",
             _ when book.Meta.FrameworkTypes.Contains(Type) => $"{Capital(Article(Type))} {Type} framework entry in {(Mode is "tuned" ? "tuned" : "standard")} mode",
             _ => $"{Capital(Article(Type))} {Type} entry"
         };
@@ -885,7 +885,8 @@ public sealed class Declared
     public bool IsBoundBy(RulePage page, Book book)
         => IsBoundBy(page.Scope, book) && (page.Profiles is not { Length: > 0 } || page.Profiles.Any(Tests.Contains));
 
-    /// <summary>Whether the rules of a scope bind the entry. A framework without a valid mode is read as standard.</summary>
+    /// <summary>Whether the rules of a scope bind the entry. A framework without a valid mode is read as standard; the
+    /// Standard rules bind a tuned entry too, but for the few its own page relaxes.</summary>
     public bool IsBoundBy(string scope, Book book)
     {
         var framework = Type != null && book.Meta.FrameworkTypes.Contains(Type);
@@ -894,26 +895,17 @@ public sealed class Declared
         {
             "all" => true,
             "framework" => framework,
-            "standard" => framework && !IsModeExempt(book) && Mode != "tuned",
-            "tuned" => framework && !IsModeExempt(book) && Mode == "tuned",
+            "standard" => framework,
+            "tuned" => framework && Mode == "tuned",
             "engine" => Type == "engine",
             "infrastructure" => Type == "infrastructure",
             _ => false
         };
     }
 
-    /// <summary>Whether the entry is of a framework tier the Standard and Tuned rules do not bind.</summary>
-    public bool IsModeExempt(Book book) => Type != null && book.Meta.ModeExempt.Contains(Type);
-
-    /// <summary>Which rule of a profile's box binds the entry: its mode for a framework, the engine rule for a tier the
-    /// mode rules do not bind, else its type.</summary>
+    /// <summary>Which rule of a profile's box binds the entry: its mode for a framework, else its type.</summary>
     public string RuleKey(Book book)
     {
-        if (IsModeExempt(book))
-        {
-            return "engine";
-        }
-
         if (Type != null && book.Meta.FrameworkTypes.Contains(Type))
         {
             return Mode == "tuned" ? "tuned" : "standard";

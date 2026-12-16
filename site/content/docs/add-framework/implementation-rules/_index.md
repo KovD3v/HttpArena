@@ -17,7 +17,7 @@ Every entry declares a **type** in `meta.json` - what it is and how it is ranked
 
 ## Which rules apply
 
-An entry follows the rules for [every entry](all-entries/), then the rules of its type, and a framework entry those of its mode as well. Each profile it subscribes to adds the rule in its box for that type or mode - for an experimental entry, the engine rule. Where a profile's box and a type or mode page say different things, the box applies on that profile; a setting a box allows, it allows for the whole entry, since one image serves every profile.
+An entry follows the rules for [every entry](all-entries/), then the rules of its type, and a framework entry those of its mode as well. Each profile it subscribes to adds the rule in its box for that type or mode; a tuned entry keeps the Standard rule as well, which its tuned rule only adds configuration to. Where a profile's box and a type or mode page say different things, the box applies on that profile; a setting a box allows, it allows for the whole entry, since one image serves every profile.
 
 ## Deciding the type
 

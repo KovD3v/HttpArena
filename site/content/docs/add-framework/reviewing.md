@@ -20,7 +20,7 @@ A review ends in one of four outcomes for each violation it finds: the code chan
 ## The checks, in order
 
 1. **What the entry is.** Its type (framework, engine or infrastructure), its tier if it is a framework, its mode, and its completeness - against what the code shows, and the tier against the evidence the pull request gives. A misdeclared entry is reviewed against the wrong rules, so this comes first.
-2. **How it is built.** Pinned sources, the entry's code in the repository, and for flagship and emerging entries in Standard mode, released versions, the framework as released and production build settings.
+2. **How it is built.** Pinned sources, the entry's code in the repository, and for framework entries in Standard mode, released versions, the framework as released and production build settings. A tuned entry's code is the code a standard one would have: only its configuration, build and versions differ.
 3. **Every subscribed profile.** The profile's contract, and the rule in its box for this entry's type and mode.
 4. **The rules for every entry.** The mounted inputs, every response computed for its request, and every request treated the same.
 5. **The numbers.** Whether the results fit the code.

@@ -63,7 +63,7 @@ The runtime, the framework and every library are released versions: no preview, 
 
 The framework is built the way it is released: no patches to its source, no fork, no copy changed for the benchmark. A fix the entry needs goes to the framework first, and the entry takes it with the release that ships it.
 
-[Tuned](../tuned/) and experimental entries may use pre-release versions.
+[Tuned](../tuned/) entries may use pre-release versions, still used as released.
 
 ## Use standard libraries and drivers
 
@@ -71,7 +71,7 @@ If the ecosystem has a well-established, production-grade library for a task (da
 
 A library is well-established when it is the language's standard library, the one the language's major frameworks use by default, or one with a record of production use well beyond this framework and this entry: projects that depend on it, releases that predate the entry, and maintainers of its own.
 
-Two tasks are decided here rather than by the exception below. JSON is serialized by the framework's own default serializer, the language's main one, or another well-established library the framework documents, and the whole body goes through it. Postgres is reached through an established driver - one written by the framework's authors counts only if it is established beyond the framework - with raw SQL: no ORM, even where the framework's documentation shows one - this overrides [Use framework-level APIs](#use-framework-level-apis). A client set up to pipeline queries beyond its defaults makes the entry tuned.
+Two tasks are decided here rather than by the exception below. JSON is serialized by the framework's own default serializer, the language's main one, or another well-established library the framework documents, and the whole body goes through it. A JSON document parsed from a request holds its own copy of every key and string: a zero-copy document, whose keys and strings are views of the request's bytes, saves the allocations the profile measures, and does not count as the document. Postgres is reached through an established driver - one written by the framework's authors counts only if it is established beyond the framework - with raw SQL: no ORM, even where the framework's documentation shows one - this overrides [Use framework-level APIs](#use-framework-level-apis). A client set up to pipeline queries beyond its defaults makes the entry tuned.
 
 **Exception:** a library the framework bundles - shipped and documented as part of the framework - or officially recommends is acceptable. A library the framework's own authors publish beside it counts only if it is well-established on its own terms. A feature of the framework itself is its API, and [Use framework-level APIs](#use-framework-level-apis) applies to it instead.
 

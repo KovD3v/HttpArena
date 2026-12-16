@@ -2147,8 +2147,6 @@ TYPE_RULE_LABELS = (("standard", "Standard"), ("tuned", "Tuned"), ("engine", "En
                     ("infrastructure", "Infrastructure"))
 # the suites `spec` in meta.json may list, as test-profiles/compliance/ names them
 SPEC_SUITES = ("h1", "h2", "h3", "ws")
-# the framework tiers the Standard and Tuned rules do not bind (frameworks/_index.md, Mode)
-MODE_EXEMPT = ("experimental",)
 
 
 def _front(md_path, key):
@@ -2338,7 +2336,7 @@ def build_rulebook():
         "profiles": profiles,
         "spec": spec,
         "meta": {"types": [*CMP_TYPES, "engine", "infrastructure"], "frameworkTypes": list(CMP_TYPES),
-                 "modes": ["standard", "tuned"], "modeExempt": list(MODE_EXEMPT), "axes": list(CMP_AXES),
+                 "modes": ["standard", "tuned"], "axes": list(CMP_AXES),
                  "spec": list(SPEC_SUITES),
                  "keys": meta_keys, "url": SITE + _doc_url(RULE_META)},
     }

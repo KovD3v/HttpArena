@@ -32,7 +32,7 @@ Create a `meta.json` file in your framework directory:
 | `language` | Programming language (e.g., `Go`, `Rust`, `C#`, `Java`) |
 | `engine` | HTTP server engine (e.g., `Kestrel`, `Tomcat`, `hyper`) |
 | `type` | `flagship`, `emerging` or `experimental` for frameworks - servers that route requests, parse them and build responses for the application, tiered by how production-proven they are; `engine` for servers that leave that work to the application (raw sockets, WSGI/ASGI hosts, a runtime's built-in server); `infrastructure` for reverse proxies / static-file servers. See [Implementation Rules](implementation-rules/) |
-| `mode` | Frameworks only: `standard` (default - idiomatic, production-style usage) or `tuned` (non-default config / optimizations) |
+| `mode` | Frameworks only: `standard` (default - idiomatic, production-style usage) or `tuned` (the same implementation, with the framework configured and built beyond production defaults) |
 | `completeness` | Frameworks only: which of `routing`, `middleware`, `request` and `response` the framework does for you. Each one set to `false` takes 2.5% off the composite; an axis you leave out reads as done, and omitting the field scores a full ×1.00. Omit it entirely on an entry that runs only WebSocket or gRPC profiles - the factor never applies on those boards. See [Completeness](/docs/scoring/completeness/) |
 | `description` | Shown in the framework detail popup on the leaderboard |
 | `repo` | Link to the framework's source repository |
