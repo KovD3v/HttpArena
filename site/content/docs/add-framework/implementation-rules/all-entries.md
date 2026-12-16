@@ -37,7 +37,7 @@ The benchmark's inputs come from the runner at run time, never from the image:
 
 ## Compute every response
 
-Each response is made for its own request: the handler runs, reads what the request asks for, and builds the answer. Nothing computed for one request answers another: no response, response body, or serialized or compressed piece of one - an item of the dataset written out as JSON, say - is kept or shared, between requests in turn or between requests in flight at the same time.
+Each response is made for its own request: the handler runs, reads what the request asks for, and builds the answer. Nothing computed for one request answers another: no response, response body, or serialized or compressed piece of one - an item of the dataset written out as JSON, say - is kept or shared, between requests in turn or between requests in flight at the same time. Each request is parsed from its own bytes, too: nothing parsed for an earlier request stands in for a later one because their bytes matched. The header tables of HTTP/2 and HTTP/3 are the protocol's own, not such a cache.
 
 These are not kept answers, and are allowed:
 
@@ -54,7 +54,7 @@ The server answers a request the same way whoever sends it. Nothing recognizes t
 
 Optimizing for a kind of request is fine: a faster path for a `GET` without a body serves every such `GET`. What is not allowed is a path keyed on the benchmark: its templates, its clients, or the fact that it is running. The server also behaves the same under validation and under load: nothing skips parsing, validation or part of a response when the traffic is heavy.
 
-Sizing workers, tables, pools or heaps from the CPUs, file descriptors and memory the container gets is adapting to the environment, not recognizing the profile, and so is starting a database client because `DATABASE_URL` is set.
+Sizing workers, tables, pools or heaps in proportion to the CPUs, file descriptors and memory the container gets is adapting to the environment, not recognizing the profile, and so is starting a database client because `DATABASE_URL` is set. Switching to a different setup because a limit is present - or because it is large or small - is recognizing the profile.
 
 ## Declare what the entry is
 

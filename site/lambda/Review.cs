@@ -829,7 +829,7 @@ public sealed class Declared
 
                 if (missing.Count > 0)
                 {
-                    problems.Add(new($"`tests` enters the {family.First().FamilyLabel} family without {string.Join(", ", missing)}. The family counts {string.Join(", ", scored)} for frameworks: a new framework entry runs every one, counted over every directory that shares its display_name, or it is an engine. An entry already on the board that covers less is accepted as it is for now.", "frameworks#coverage"));
+                    problems.Add(new($"`tests` enters the {family.First().FamilyLabel} family without {string.Join(", ", missing)}. The family counts {string.Join(", ", scored)} for frameworks: a new framework entry runs every one, with a result on each, counted over every directory that shares its display_name, or it is an engine. An entry already on the board that covers less is accepted as it is for now.", "frameworks#coverage"));
                 }
             }
 

@@ -14,7 +14,7 @@ Tuned mode (`mode: tuned`) gives a framework entry more freedom. It can use non-
 - Custom buffer sizes and TCP socket options
 - Experimental or unstable framework flags
 - Custom thread pools and worker configurations
-- Non-default GC settings without documentation requirement
+- Non-default GC settings without documentation requirement, as long as the collector runs: no collector that never collects (Epsilon, `GOGC=off`), and no setting that puts collection off past a measured run
 - Framework-specific performance flags not recommended for production
 - Any compression approach for static files - custom compression, pre-compressed file serving, alternative compression libraries
 - Pre-release versions of the runtime, the framework and its libraries
