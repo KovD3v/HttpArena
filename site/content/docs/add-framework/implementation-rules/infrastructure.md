@@ -20,6 +20,7 @@ Something that embeds one of these servers but ships application code on top of 
 
 - Must implement the endpoint spec correctly and pass the validation suite
 - The rules for [every entry](/docs/add-framework/implementation-rules/all-entries/) apply: pinned sources, the entry's code in the repository, the mounted inputs, every response computed for its request, every request treated the same
+- TLS comes from a standard stack (OpenSSL, BoringSSL, rustls, quictls): the library does the handshake, and the records are protected by the library or by the kernel (kTLS). A record layer of the server's own, even one that calls the library's ciphers, is not a standard stack
 - No other restrictions on configuration
 - Where a profile's box states no infrastructure rule, its engine rule applies
 - Ranked separately from framework entries: its own composite, its own normalization pool
