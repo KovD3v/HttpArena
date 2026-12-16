@@ -78,6 +78,6 @@ Directories that share a `display_name` are one entry on the board, so they decl
 | `echo-ws-pipeline` | WebSocket | `/ws` echo (port 8080), 16 messages in flight |
 | `echo-ws-limited` | WebSocket | `/ws` echo (port 8080), new connection every 10 messages |
 
-A framework entry subscribes to every scored profile of each family it enters ([Coverage](/docs/add-framework/implementation-rules/frameworks/#coverage)); engine and infrastructure entries list the profiles they support. An entry missing a profile doesn't appear in that profile's leaderboard.
+A new framework entry subscribes to every scored profile of each family it enters ([Coverage](/docs/add-framework/implementation-rules/frameworks/#coverage)); engine and infrastructure entries list the profiles they support. An entry missing a profile doesn't appear in that profile's leaderboard.
 
 Per-profile endpoint contracts, request/response shapes, and validation rules live under the [Test Profiles](/docs/test-profiles/) section - link to the specific profile's Implementation page from your PR description when adding a new framework.

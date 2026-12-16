@@ -25,5 +25,5 @@ The type follows what the entry is, in this order:
 
 1. A released reverse proxy or static-file server, run from its own configuration, that answers the benchmark's endpoints only through modules loaded the way the server documents, is **infrastructure**. Endpoints written in a general scripting layer it embeds - Lua, PHP, mruby - make it a framework entry.
 2. Handlers written directly against a protocol interface - WSGI, ASGI, Rack, Ring, FastCGI - a server that leaves routing, request parsing or response building to the application (a runtime's built-in server, a low-level server library), or a server written for the entry, make it an **engine**.
-3. A server that routes requests, parses them and builds responses for the application is a **framework** entry, as long as it also runs every scored profile of each family it enters. Its tier then grades how proven it is in production.
+3. A server that routes requests, parses them and builds responses for the application is a **framework** entry; a new one also runs every scored profile of each family it enters. Its tier then grades how proven it is in production.
 

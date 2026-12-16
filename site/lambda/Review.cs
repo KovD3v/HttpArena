@@ -664,7 +664,7 @@ public sealed class Declared
 
                 if (missing.Count > 0)
                 {
-                    findings.Add($"`tests` enters the {family.First().FamilyLabel} family without {string.Join(", ", missing)}: a framework entry runs every scored profile of each family it enters, or it is an engine.");
+                    findings.Add($"`tests` enters the {family.First().FamilyLabel} family without {string.Join(", ", missing)}: a new framework entry runs every scored profile of each family it enters, or it is an engine. An entry already on the board that covers less is accepted as it is for now.");
                 }
             }
 

@@ -18,7 +18,7 @@ How fully the framework does that work is graded rather than gated. Routing with
 
 ## Coverage
 
-A framework entry subscribes to every scored profile of each family it enters. An entry that runs one HTTP/1.1 profile runs every profile the HTTP/1.1 composite counts for frameworks, and the same holds for HTTP/2, HTTP/3, the database profiles, gRPC, WebSocket and the gateways. [Composite Score](/docs/scoring/composite-score/) lists which profiles count; a new profile, at weight 0 in its first week, joins them when it starts to count. An entry that cannot is an engine.
+A framework entry subscribes to every scored profile of each family it enters. An entry that runs one HTTP/1.1 profile runs every profile the HTTP/1.1 composite counts for frameworks, and the same holds for HTTP/2, HTTP/3, the database profiles, gRPC, WebSocket and the gateways. [Composite Score](/docs/scoring/composite-score/) lists which profiles count; a new profile, at weight 0 in its first week, joins them when it starts to count. A new entry that cannot is an engine. Entries already on the board that cover less are accepted as they are for now.
 
 ## Tiers
 
