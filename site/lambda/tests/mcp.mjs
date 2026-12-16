@@ -111,13 +111,13 @@ await check("entry_rules gives the /spec route's rule to an entry whose spec lis
     const { error, text } = await call("entry_rules", { meta: withSpec });
     if (error) return error;
     if (text.includes("`completeness` is missing")) return "asks a WebSocket-only entry for completeness";
-    return has(text, "### Compliance (/spec) (`spec`)", "**Tuned:**");
+    return has(text, "### Compliance (/spec) (`spec`)", "same listeners, parser and middleware as the benchmarked routes");
 });
 
 await check("profile and rule find the /spec route, and a profile by its link", async () => {
     const spec = await call("profile", { name: "spec" });
     const byLink = await call("rule", { id: "https://http-arena.com/docs/test-profiles/h1/json-tls/implementation/" });
-    return spec.error ?? byLink.error ?? has(spec.text + byLink.text, "## Implementation guidelines", "JSON TLS (`json-tls`)");
+    return spec.error ?? byLink.error ?? has(spec.text, "# Compliance (/spec) (`spec`)", "## Implementation guidelines") ?? has(byLink.text, "# JSON TLS (`json-tls`)");
 });
 
 await check("entry_rules refuses what is not JSON", async () => {
@@ -156,9 +156,54 @@ await check("rule says it does not know an id", async () => {
     return error?.includes("search_rules") ? null : `answered ${error ?? "without an error"}`;
 });
 
-await check("search_rules finds the static cache rules", async () => {
+await check("search_rules ranks the static cache rule first for its own words", async () => {
     const { error, text } = await call("search_rules", { query: "cache disk" });
-    return error ?? has(text, "standard#static-files", "Read it with");
+    const first = text.split("\n").find((l) => l.startsWith("- `"));
+    return error ?? (first?.includes("static-files#the-cache-is-the-server-s-own-and-follows-the-disk") ? null : `first hit ${first}`);
+});
+
+await check("search_rules finds the /spec route and matches words, not their insides", async () => {
+    const spec = await call("search_rules", { query: "compliance strictly" });
+    const word = await call("search_rules", { query: "spec" });
+    const hits = word.text.split("\n").filter((l) => l.startsWith("- `")).map((l) => l.slice(3, l.indexOf("`", 3)));
+    return spec.error ?? has(spec.text, "`spec`") ?? (hits.includes("baseline") ? "baseline matched on 'specific'" : null);
+});
+
+await check("rule answers a whole profile for a link to one of its sections, and a validation link", async () => {
+    const section = await call("rule", { id: "https://http-arena.com/docs/test-profiles/gateway/gateway-h2/implementation/#cpu-allocation" });
+    const validation = await call("rule", { id: "https://http-arena.com/docs/test-profiles/h1/json-tls/validation/" });
+    return section.error ?? validation.error ?? has(section.text, "(`gateway-64`)", "**Standard:**") ?? has(validation.text, "(`json-tls`)");
+});
+
+await check("rule finds a section without the slash before its anchor, and refuses an empty id", async () => {
+    const { error, text } = await call("rule", { id: "https://http-arena.com/docs/add-framework/implementation-rules/frameworks/standard#static-files" });
+    const empty = await call("rule", { id: " " });
+    return error ?? has(text, "## Static files") ?? (empty.error?.includes("Give a rule") ? null : `empty id answered ${empty.error ?? "without an error"}`);
+});
+
+await check("a new profile is not counted yet", async () => {
+    const { error, text } = await call("profile", { name: "json" });
+    return error ?? has(text, "none yet: it is new");
+});
+
+await check("entry_rules splits problems from what to check, lists reference pages, and binds the static rules only on a static profile", async () => {
+    const plain = JSON.stringify({ display_name: "x", language: "Go", engine: "x", type: "emerging", mode: "standard", description: "d",
+                                   repo: "https://github.com/someone/x", enabled: true, tests: ["echo-ws", "echo-ws-pipeline", "echo-ws-limited"], maintainers: ["someone"] });
+    const { error, text } = await call("entry_rules", { meta: plain });
+    if (error) return error;
+    if (text.includes("static-files#the-cache-is-the-server-s-own")) return "static rules bound without a static profile";
+    return has(text, "## To check", "The tier: the pull request gives public evidence", "who owns `repo`", "Reference, read with rule(id)", "- `meta-json#fields`: Fields");
+});
+
+await check("review_guide leaves out the part written for people setting an agent up", async () => {
+    const { error, text } = await call("review_guide", {});
+    return error ?? (text.includes("## With an agent") ? "the setup section is in it" : null);
+});
+
+await check("no tool answer holds the benchmark command", async () => {
+    const answers = await Promise.all([call("review_guide", {}), call("entry_rules", { meta }), call("profile", { name: "unary-grpc" }), call("rule", { id: "meta-json" })]);
+    const bad = answers.map((a) => a.text.match(/(?<![\w:/.])\/benchmark\b(?!\.)/)).filter(Boolean);
+    return bad.length ? `found ${bad[0][0]}` : null;
 });
 
 process.exit(failed ? 1 : 0);

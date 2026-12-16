@@ -4,6 +4,7 @@ seo_title: "Completeness Factor"
 description: "The completeness factor: routing, middleware, request and response. Each one a framework leaves to you costs 2.5% of its composite score."
 weight: 3
 rules: framework
+rules_index: true
 ---
 
 Throughput is only half of what a framework is worth. A framework that hands you a bare router and raw body chunks will usually beat one that hands you path parameters, a parsed body and a declared response - and it should, because it is doing less. Ranking on speed alone quietly rewards giving the developer less.
@@ -18,7 +19,7 @@ The **completeness factor** is the counterweight. It asks four yes/no questions 
   all four missing  →  ×0.900
 ```
 
-There is no bonus half. Doing the work a framework exists to do is the baseline, not a credit - the factor is there so a bare request callback cannot out-rank a real framework on throughput it only has because it does less. The best any entry can do is lose nothing.
+There is no bonus half. Doing the work a framework exists to do is the baseline, not a credit - the factor is there so a framework that does less cannot out-rank one that does more on throughput it only has because it does less. The best any entry can do is lose nothing.
 
 ## The four
 
@@ -60,7 +61,7 @@ The four axes are the path from an arriving HTTP request to a finished response.
 - **WebSocket.** There is no route to match, no body to hand over and no response to build. The handshake happened once; everything the profile measures after it is frames on an open socket.
 - **gRPC.** A call has all four - it is dispatched, the request arrives deserialized, the response is serialized back - but the stub generated from the `.proto` does them, not the framework. Grading the framework for them would be crediting protoc.
 
-On those two boards every entry scores ×1.00, including the ones that also serve HTTP and carry a real factor on the HTTP/1.1, HTTP/2, HTTP/3 and Gateway boards. It is the board that is exempt, not the entry.
+On those two boards every entry scores ×1.00, including the ones that also serve HTTP and carry a real factor on the HTTP/1.1, HTTP/2, HTTP/3, Gateway and Database boards. It is the board that is exempt, not the entry.
 
 An entry that runs **only** WebSocket or gRPC profiles does not declare the field at all - there is no board on which it would ever be applied, and a grade nothing reads is a claim about an HTTP path the entry does not have.
 

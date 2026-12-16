@@ -53,17 +53,17 @@ Build options are settings too. A compile-time option the framework ships off an
 - Undocumented flags found by reading framework source code
 - Experimental or unstable options that trade safety for speed
 - Settings that disable buffering, validation, or error handling
-- Build options the framework ships off for production, and profiles for profile-guided optimization trained on this benchmark's requests
-- TCP_NODELAY, the order of TLS cipher suites, HTTP/2 stream and window limits, I/O buffer sizes and backpressure, and lending or reusing request body buffers, which stay at the framework's defaults even where its documentation describes them
+- Build options the framework ships off and documents for benchmarking, and profiles for profile-guided optimization trained on this benchmark's requests
+- TCP_NODELAY, the order of TLS cipher suites, HTTP/2 stream and window limits, I/O buffer sizes, write backpressure (how much output a connection may queue before writes wait), and lending or reusing request body buffers, which stay at the framework's defaults whatever its documentation says
 - An allocator written for benchmarking. Production allocators (mimalloc, jemalloc) are fine
 
 ## Released versions, used as released
 
-The runtime, the framework and every library are released versions: no preview, alpha, beta, release-candidate, nightly or snapshot build, however much faster it is. A version is released when its project publishes it as stable through its normal channel - a package registry, a tagged release, an official image without a pre-release tag.
+The runtime, the framework and every library are released versions: no preview, alpha, beta, release-candidate, nightly or snapshot build, however much faster it is. A version is released when its project publishes it as stable through its normal channel - a package registry, a tagged release, an official image without a pre-release tag. A version the project marks as a pre-release anywhere it publishes it - a pre-release tag or version suffix, a release flagged as a pre-release, a development status of alpha or beta - is a pre-release, whatever another channel says.
 
 The framework is built the way it is released: no patches to its source, no fork, no copy changed for the benchmark. A fix the entry needs goes to the framework first, and the entry takes it with the release that ships it.
 
-[Tuned](../tuned/) entries may use pre-release versions.
+[Tuned](../tuned/) and experimental entries may use pre-release versions.
 
 ## Use standard libraries and drivers
 
@@ -71,7 +71,7 @@ If the ecosystem has a well-established, production-grade library for a task (da
 
 A library is well-established when it is the language's standard library, the one the language's major frameworks use by default, or one with a record of production use well beyond this framework and this entry: projects that depend on it, releases that predate the entry, and maintainers of its own.
 
-Two tasks are decided here rather than by the exception below. JSON is serialized by the framework's own default serializer, the language's main one, or another well-established library the framework documents, and the whole body goes through it. Postgres is reached through an established driver - one written by the framework's authors counts only if it is established beyond the framework - with raw SQL: no ORM, even where the framework's documentation shows one. A pipelining client makes the entry tuned.
+Two tasks are decided here rather than by the exception below. JSON is serialized by the framework's own default serializer, the language's main one, or another well-established library the framework documents, and the whole body goes through it. Postgres is reached through an established driver - one written by the framework's authors counts only if it is established beyond the framework - with raw SQL: no ORM, even where the framework's documentation shows one - this overrides [Use framework-level APIs](#use-framework-level-apis). A client set up to pipeline queries beyond its defaults makes the entry tuned.
 
 **Exception:** a library the framework bundles - shipped and documented as part of the framework - or officially recommends is acceptable. A library the framework's own authors publish beside it counts only if it is well-established on its own terms. A feature of the framework itself is its API, and [Use framework-level APIs](#use-framework-level-apis) applies to it instead.
 
@@ -86,6 +86,7 @@ Adapting to the benchmark hardware is permitted:
 - One process per core on SO_REUSEPORT, where the runtime needs it to use every core
 - The listen backlog
 - Connection pool sizes
+- Connection caps, raised to the connections the profiles hold, whatever the framework calls them
 - Memory limits for the container
 
 The boundary is: **adapt to the environment, do not exploit it.**

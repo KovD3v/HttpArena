@@ -31,10 +31,11 @@ Tuned mode (`mode: tuned`) gives a framework entry more freedom. It can use non-
 - The rules for [every entry](/docs/add-framework/implementation-rules/all-entries/): pinned sources, the entry's code in the repository, the mounted inputs, every response computed for its request, every request treated the same
 - Must use the framework's HTTP server (not a raw socket replacement)
 - The framework parses the request: the path, query string, headers and body come from its request API, never from the entry reading the raw request. Any JSON library may then read a body the framework hands over
+- The framework frames the response from the status, headers and body the handler gives it; the handler does not write raw response bytes
 - Must implement all endpoint specs correctly
 - Must pass the validation suite
 - The framework dependency must be a real, published framework: released by its maintainers through a package registry or a tagged release (a pre-release counts), not a fork made for the entry. A build-time patch to the framework is allowed when the entry's README names it and says why
 
 ## When to choose Tuned
 
-If your submission uses any setting or optimization that a typical production team would not use, set `mode` to tuned. If in doubt, start with standard and switch to tuned only once you add non-standard optimizations.
+If any Standard rule does not hold for the entry, it is tuned. If in doubt, start with standard and switch to tuned only once you add something the Standard rules do not allow.

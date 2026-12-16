@@ -14,13 +14,13 @@ Infrastructure entries (`type: infrastructure`) are reverse proxies and static-f
 - Standalone static-file servers
 - Edge servers used purely as a proxy in front of an application
 
-Something that embeds one of these servers but ships application code on top of it is a framework entry, not an infrastructure one - `openresty`, `ngx-php` and `frankenphp` are ranked with the frameworks.
+Something that embeds one of these servers but ships application code on top of it is not an infrastructure entry - `openresty`, `ngx-php` and `frankenphp` are not - and [Deciding the type](/docs/add-framework/implementation-rules/#deciding-the-type) says which type it is.
 
 ## Rules
 
 - Must implement the endpoint spec correctly and pass the validation suite
 - The rules for [every entry](/docs/add-framework/implementation-rules/all-entries/) apply: pinned sources, the entry's code in the repository, the mounted inputs, every response computed for its request, every request treated the same
-- TLS comes from a standard stack (OpenSSL, BoringSSL, rustls, quictls): the library does the handshake, and the records are protected by the library or by the kernel (kTLS). A record layer of the server's own, even one that calls the library's ciphers, is not a standard stack
+- TLS comes from a standard stack (OpenSSL, BoringSSL, rustls, quictls, Go's crypto/tls and the like): the library does the handshake, and the records are protected by the library or by the kernel (kTLS). A record layer of the server's own, even one that calls the library's ciphers, is not a standard stack. Over QUIC the handshake is the library's and the packets are the server's own QUIC implementation or one it builds on
 - No other restrictions on configuration
 - Where a profile's box states no infrastructure rule, its engine rule applies
 - Ranked separately from framework entries: its own composite, its own normalization pool

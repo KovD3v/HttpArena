@@ -8,7 +8,7 @@ description: "Endpoint contract, request and response shapes, and the anti-cheat
 
 The Async Database profile measures how efficiently a framework handles concurrent database queries over a network connection - exercising async I/O scheduling, connection pooling, and async Postgres driver efficiency.
 
-**Framework and engine entries** are scored on it, on the Database board; infrastructure entries (nginx, h2o and the like) do not run it.
+**Framework and engine entries** are scored on it, on the Database board; infrastructure entries (nginx, h2o and the like) are not scored on it.
 
 > **Scored on the Database board only.** The database and its driver dominate the result far
 > more than the framework does, so the number mostly reports which Postgres driver a language

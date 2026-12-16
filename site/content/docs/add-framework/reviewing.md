@@ -7,7 +7,7 @@ weight: 7
 
 Every pull request that adds or changes an entry is reviewed against the [implementation rules](/docs/add-framework/implementation-rules/) and the rules of each profile it subscribes to. Maintainers review, and so do agents working for them; authors can run the same checks before they open one. Agents read the rules through the review server at `https://http-arena.com/mcp` (see [With an agent](#with-an-agent)).
 
-A review ends in one of four outcomes for each problem it finds: the code changes, the entry moves to the mode or type whose rules allow what it does, the subscription to the profile is dropped, or the problem is recorded as a follow-up because the pull request did not cause it.
+A review ends in one of four outcomes for each violation it finds: the code changes, the entry moves to the mode or type whose rules allow what it does, the subscription to the profile is dropped, or the problem is recorded as a follow-up because the pull request did not cause it.
 
 ## What a review reads
 
@@ -20,7 +20,7 @@ A review ends in one of four outcomes for each problem it finds: the code change
 ## The checks, in order
 
 1. **What the entry is.** Its type (framework, engine or infrastructure), its tier if it is a framework, its mode, and its completeness - against what the code shows, and the tier against the evidence the pull request gives. A misdeclared entry is reviewed against the wrong rules, so this comes first.
-2. **How it is built.** Pinned sources, the entry's code in the repository, and for Standard entries released versions, the framework as released and production build settings.
+2. **How it is built.** Pinned sources, the entry's code in the repository, and for flagship and emerging entries in Standard mode, released versions, the framework as released and production build settings.
 3. **Every subscribed profile.** The profile's contract, and the rule in its box for this entry's type and mode.
 4. **The rules for every entry.** The mounted inputs, every response computed for its request, and every request treated the same.
 5. **The numbers.** Whether the results fit the code.
@@ -32,7 +32,7 @@ None of these is a violation on its own; each is a reason to read the code behin
 - A result far above entries built the same way, or a jump in one profile that the change does not explain.
 - Bytes per response that do not fit the profile. A real `async-db` answer is about 4 KB with its headers; one of about 130 bytes is the empty fallback a failing query falls back to, still answered with a 200.
 - A TLS profile an order of magnitude below its plaintext counterpart: a listener added by hand often runs on one thread.
-- A database pool sized per worker from the CPU count: on a worker pinned to one CPU that count is 1, and the pools together ask for far more than `DATABASE_MAX_CONN`.
+- A database pool sized per worker as `DATABASE_MAX_CONN` divided by the CPU count: on a worker pinned to one CPU that count is 1, so every worker's pool asks for 256, and together they ask for far more than Postgres allows.
 - Answers a load generator counts as served without checking them: responses that are not 2xx in a run's results, gRPC calls ended with an error status, WebSocket echoes split into several frames.
 - A setting whose default is off, a framework release published the same day as the pull request, or documentation that only describes the setting instead of recommending it for production.
 - Files from `/data` read into maps or buffers at start, a static handler written in the entry, or response bytes built as strings (`"HTTP/1.1 200 OK\r\n..."`) in a framework entry.
@@ -57,7 +57,7 @@ A finding is one of these:
 
 A problem that is already on `main` and that the pull request neither adds nor touches is reported as a follow-up, and does not hold the pull request back. When a rule's text leaves a case open, the review says so rather than deciding it: the rule is changed first, and the entries follow.
 
-The pull request's commands run on any comment that contains one. A review that mentions a benchmark run describes it in words and never writes the command.
+The pull request's commands run on any comment that contains one, and the benchmark command is found anywhere in a comment - inside the gRPC path `benchmark.BenchmarkService/GetSum` or the database URL too, when they are written with the slash in front. A review that mentions a benchmark run describes it in words and never writes the command, and quotes those two without their leading slash.
 
 ## With an agent
 

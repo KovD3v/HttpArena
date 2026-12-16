@@ -1,5 +1,6 @@
 """rules.json, the rulebook http-arena.com/mcp serves: built from the docs, every rule citable."""
 
+import json
 import re
 import sys
 import unittest
@@ -18,7 +19,8 @@ def heading_ids():
         rel = p.relative_to(g.DOCS)
         cur = "" if rel.parent.as_posix() == "." else rel.parent.as_posix()
         did = cur if p.name == "_index.md" else rel.with_suffix("").as_posix()
-        body = g._strip_frontmatter(p.read_text(encoding="utf-8"))
+        # headings only: a comment line in a fenced code block is no heading
+        body = re.sub(r"^```.*?^```", "", g._strip_frontmatter(p.read_text(encoding="utf-8")), flags=re.S | re.M)
         ids[did] = {g._slug(h) for h in re.findall(r"^#{1,6}\s+(.*?)\s*$", body, flags=re.M)}
     return ids
 
@@ -56,11 +58,14 @@ class RulebookTests(unittest.TestCase):
                     self.assertTrue(profile["rules"].get(key), f"no {key} rule")
                 self.assertTrue(profile["implementation"].strip())
                 self.assertNotIn("{{<", profile["implementation"])
+                # the box is the rules; the contract does not repeat it
+                self.assertNotIn("**Standard:**", profile["implementation"])
 
     def test_every_link_is_absolute_and_lands_on_a_page_and_heading(self):
         ids = heading_ids()
         texts = [r["markdown"] for p in self.book["pages"] for r in p["rules"]]
-        texts += [p["implementation"] + p["validation"] for p in self.book["profiles"]]
+        profiles = self.book["profiles"] + [self.book["spec"]]
+        texts += [p["implementation"] + p["validation"] + "\n".join(p["rules"].values()) for p in profiles]
         texts.append(self.book["review"]["markdown"])
         for text in texts:
             outside_code = re.sub(r"^```.*?^```", "", text, flags=re.S | re.M)
@@ -83,6 +88,18 @@ class RulebookTests(unittest.TestCase):
         self.assertIn("`[a](b)`", md)
         self.assertIn("``[c](d)``", md)
         self.assertIn("[e](https://http-arena.com/docs/f/)", md)
+
+    def test_the_benchmark_command_is_never_served(self):
+        # pr-commands.yml starts a run on the command anywhere in a comment; an agent quoting the
+        # rules must never quote it. The gRPC path and the database URL hold the word, not the command.
+        text = json.dumps(self.book)
+        self.assertEqual(re.findall(r"(?<![\w:/.])/benchmark\b(?!\.)", text), [])
+
+    def test_scoped_and_reference_pages(self):
+        pages = {p["key"]: p for p in self.book["pages"]}
+        self.assertEqual(pages["static-files"]["profiles"], ["static-tls", "static-h2", "static-h3"])
+        self.assertTrue(pages["meta-json"]["index"])
+        self.assertFalse(pages["all-entries"]["index"])
 
     def test_meta_json_fields_come_from_its_page(self):
         keys = self.book["meta"]["keys"]

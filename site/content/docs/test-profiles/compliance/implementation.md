@@ -3,7 +3,7 @@ title: Implementation Guidelines
 seo_title: "Compliance: The /spec Route Contract"
 description: "The /spec contract: GET, HEAD, OPTIONS and POST on one route plus a header echo, served on every HTTP/1.1 and HTTP/2 listener the entry runs."
 ---
-{{< type-rules standard="Through the framework's normal routing, request body and header APIs, on the same listeners, parser and middleware as the benchmarked routes." tuned="Same as standard. Nothing on this route is measured, so there is nothing to tune." engine="Same contract. The route has to sit behind the same parser as the benchmarked routes: validating more strictly on /spec than on /baseline11 would score compliance for code the benchmark never runs." infrastructure="The module that answers `/baseline11` answers `/spec` too, behind the same parser: no origin behind the proxy answers it." >}}
+{{< type-rules standard="Through the framework's normal routing, request body and header APIs, on the same listeners, parser and middleware as the benchmarked routes." tuned="Through the framework's normal routing, request body and header APIs, on the same listeners, parser and middleware as the benchmarked routes. Nothing on this route is measured, so there is nothing to tune." engine="The route answers the contract below, behind the same parser as the benchmarked routes: validating more strictly on /spec than on /baseline11 would score compliance for code the benchmark never runs." infrastructure="The module that answers `/baseline11` answers `/spec` too, behind the same parser: no origin behind the proxy answers it." >}}
 
 One route, needed by the `h1` and `h2` suites in the `spec` list of `meta.json`, on every listener those suites use:
 

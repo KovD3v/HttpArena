@@ -6,27 +6,27 @@ weight: 1
 rules: framework
 ---
 
-Framework entries are servers applications are written against that do the application's HTTP work for it. Two things make one:
+Framework entries are servers applications are written against that do the application's HTTP work for it. Two things make one, and two conditions follow:
 
 > **It implements HTTP itself** - parse the request line, headers and body, frame the response, and handle keep-alive, chunked bodies and fragmented reads correctly. It must pass the validation suite on its own, not by leaning on something in front of it. The application server a framework is deployed on counts as its own - gunicorn and uvicorn for Python frameworks, Puma for Rails - as long as nothing else stands in front of it, apart from the proxy the gateway profiles require.
 
-> **It does the application's HTTP work** - it routes each request to its handler, hands the handler the request already parsed, and frames the response from the status, headers and body the handler gives it rather than from bytes the handler writes. A server that leaves any of the three to the application is an [engine](/docs/add-framework/implementation-rules/engine/), however many applications are written against it: a runtime's built-in server (`node:http`, `Deno.serve`, `Bun.serve`, Go's `net/http`) and a low-level server library are engines.
+> **It does the application's HTTP work** - it routes each request to its handler, hands the handler the request already parsed, and frames the response from the status, headers and body the handler gives it rather than from bytes the handler writes. A server that leaves any of the three to the application is an [engine](/docs/add-framework/implementation-rules/engine/), however many applications are written against it, and so is a low-level server library. A runtime's built-in server (`node:http`, `Deno.serve`, `Bun.serve`, Go's `net/http`) is an engine whatever routing it offers.
 
-A framework entry also serializes JSON with a JSON library, and runs TLS on an established TLS library (OpenSSL, BoringSSL, rustls, SChannel, JSSE and the like): the library does the handshake, and the records are protected by the library or by the kernel (kTLS). Handing the kernel record keys derived from the library's traffic secret is fine. A record layer of the server's own - even one that calls the library's ciphers - is TLS of its own, and so is JSON written for the entry: either makes the entry an engine. Nothing in the framework is shaped to the benchmark either: a path written for the benchmark's requests - keyed on its routes, headers or payloads - is the same whether it sits in the entry or in the framework.
+A framework entry also serializes JSON with a JSON library, and runs TLS on an established TLS library (OpenSSL, BoringSSL, rustls, SChannel, JSSE, Go's crypto/tls and the like): the library does the handshake, and the records are protected by the library or by the kernel (kTLS). Handing the kernel record keys derived from the library's traffic secret is fine. Over QUIC the handshake is the library's and the packets are the QUIC implementation's - the framework's own or one it builds on. A record layer of the server's own - even one that calls the library's ciphers - is TLS of its own, and JSON written for the entry - code in its own directory rather than a published library - is JSON of its own: either makes the entry an engine. Nothing in the framework is shaped to the benchmark either: a path written for the benchmark's requests - keyed on its routes, headers or payloads - is the same whether it sits in the entry or in the framework.
 
 How fully the framework does that work is graded rather than gated. Routing with path parameters, a middleware pipeline, a request handed over whole - parameters, headers, a body buffered or streamed - and a response declared rather than assembled are the four [completeness](/docs/scoring/completeness/) axes, and each one the framework leaves to you takes 2.5% off its composite.
 
 ## Coverage
 
-A framework entry subscribes to every scored profile of each family it enters. An entry that runs one HTTP/1.1 profile runs every profile the HTTP/1.1 composite counts for frameworks, and the same holds for HTTP/2, HTTP/3, the database profiles, gRPC, WebSocket and the gateways. [Composite Score](/docs/scoring/composite-score/) lists which profiles count; a new profile, at weight 0 in its first week, joins them when it starts to count. A new entry that cannot is an engine. Entries already on the board that cover less are accepted as they are for now.
+A framework entry subscribes to every scored profile of each family it enters. An entry that runs one HTTP/1.1 profile runs every profile the HTTP/1.1 composite counts for frameworks, and the same holds for HTTP/2, HTTP/3, the database profiles, gRPC, WebSocket and the gateways. The entry is every directory that shares its `display_name`, and [Composite Score](/docs/scoring/composite-score/) lists which profiles count; a new profile, at weight 0 in its first week, joins them when it starts to count. A new entry that cannot is an engine. Entries already on the board that cover less are accepted as they are for now.
 
 ## Tiers
 
-The three tiers grade one thing: **how proven the entry is in production.** Pick your best fit and it may be adjusted on review. Set it with `meta.json.type`, and give the evidence for it in the pull request.
+The three tiers grade one thing: **how proven the entry is in production.** Pick your best fit and it may be adjusted on review. Set it with `meta.json.type`, and give the evidence for it in the pull request: for emerging and flagship, public evidence of production use by people beyond the framework's authors. A new entry whose pull request gives none is experimental.
 
 - **Flagship** - a reference framework of its language or technology: real applications are built on it and run in production by people beyond its authors, and it is actively maintained.
 - **Emerging** - a released, documented framework with some production use beyond its authors, short of being a reference.
-- **Experimental** - new or unproven work: no production use to point to yet, or an established framework running on an engine that is itself experimental. Ranked alongside frameworks, but hidden by default on the leaderboard (opt-in via the type filter).
+- **Experimental** - new or unproven work: no production use to point to yet, or an established framework running on a server - its `engine` in `meta.json` - that is itself experimental. Ranked alongside frameworks, but hidden by default on the leaderboard (opt-in via the type filter).
 
 All three are scored in the same framework normalization pool and can be combined on the leaderboard.
 
@@ -40,7 +40,7 @@ What counts as done on each axis, how to declare it, and how the multiplier is c
 
 Every framework entry also declares a **mode** in `meta.json.mode` - how strictly it follows the implementation rules. The same framework can be submitted in either mode; tuned entries are marked with a ring on the leaderboard and ranked alongside standard ones. A flagship or emerging entry is standard only when every Standard rule holds for it; otherwise it declares tuned. A framework's standard and tuned entries are separate entries of the same tier, and a framework is not split into entries per profile.
 
-**Experimental entries** declare a mode too, but the Standard and Tuned rules do not bind them: neither the mode pages nor the mode lines of a profile's box. An experimental entry is held to the rules for [every entry](/docs/add-framework/implementation-rules/all-entries/), to what makes a framework entry and its coverage (above), and on each profile to the rule its box gives engines - the profile's contract, with the approach free.
+**Experimental entries** declare a mode too, but the Standard and Tuned rules do not bind them: neither the mode pages nor the mode lines of a profile's box. An experimental entry is held to the rules for [every entry](/docs/add-framework/implementation-rules/all-entries/), to what makes a framework entry and its coverage (above) - JSON and TLS from a library included - and on each profile to the rule its box gives engines: the profile's contract, with the approach free.
 
 {{< cards >}}
   {{< card link="standard" title="Standard" subtitle="Default, production-style usage: documented framework APIs, production settings, and standard libraries." icon="shield-check" >}}

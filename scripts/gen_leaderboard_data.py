@@ -2244,9 +2244,19 @@ def build_rulebook():
     ids = {did for _, did, _ in pages}
     source = {did: (p, cur) for p, did, cur in pages}
 
-    def md(did):
+    def md(did, text=None):
         p, cur = source[did]
-        return _agent_md(_strip_frontmatter(p.read_text(encoding="utf-8")), cur, did, ids)
+        return _agent_md(_strip_frontmatter(p.read_text(encoding="utf-8")) if text is None else text, cur, did, ids)
+
+    def boxed(did):
+        """A profile page's type-rules box, each rule with its links made absolute, and the page without
+        the box: the tools print the rules on their own, so the contract does not repeat them."""
+        raw = _strip_frontmatter(source[did][0].read_text(encoding="utf-8"))
+        box = re.search(r"\{\{<\s*type-rules\s+(.*?)\s*>\}\}", raw, flags=re.S)
+        if not box:
+            return {}, md(did, raw)
+        rules = {k: md(did, v) for k, v in _attrs(box.group(1)).items() if k in dict(TYPE_RULE_LABELS) and v.strip()}
+        return rules, md(did, raw[:box.start()] + raw[box.end():])
 
     rule_pages, keys = [], set()
     # by whom they bind, widest first, and the implementation rules ahead of the pages beside them
@@ -2267,7 +2277,14 @@ def build_rulebook():
         keys.add(key)
         title, _ = _frontmatter(p)
         url = SITE + _doc_url(did)
-        rule_pages.append({"key": key, "title": title, "scope": scope, "url": url,
+        # `rules_profiles: a b` binds the page only on those profiles; `rules_index: true` marks a page
+        # of reference that entry_rules lists rather than prints
+        bound = _front(p, "rules_profiles").split()
+        unknown = [pid for pid in bound if pid not in PROFILE_DOC]
+        if unknown:
+            raise SystemExit(f"{p.relative_to(ROOT)}: rules_profiles names no profile: {', '.join(unknown)}")
+        rule_pages.append({"key": key, "title": title, "scope": scope, "url": url, "profiles": bound,
+                           "index": _front(p, "rules_index") == "true",
                            "rules": _rule_sections(key, title, md(did), url)})
 
     profiles = []
@@ -2275,8 +2292,7 @@ def build_rulebook():
         for pid, label, blurb, _explorer, _scored, s, es, is_ in rows:
             did = PROFILE_DOC[pid]
             vdid = did.rsplit("/", 1)[0] + "/validation"
-            raw = source[did][0].read_text(encoding="utf-8")
-            box = re.search(r"\{\{<\s*type-rules\s+(.*?)\s*>\}\}", raw, flags=re.S)
+            rules, contract = boxed(did)
             profiles.append({
                 "id": pid, "label": label, "blurb": blurb, "category": cat,
                 "family": FAMILY_OF_CAT.get(cat, "h1"),
@@ -2285,23 +2301,22 @@ def build_rulebook():
                 # weight 0 while new: it counts toward no composite, nor toward coverage, yet
                 "new": pid in NEW_TESTS,
                 "url": SITE + _doc_url(did),
-                "rules": {k: v for k, v in _attrs(box.group(1)).items() if k in dict(TYPE_RULE_LABELS)} if box else {},
-                "implementation": md(did),
+                "rules": rules,
+                "implementation": contract,
                 "validationUrl": SITE + _doc_url(vdid) if vdid in source else "",
                 "validation": md(vdid) if vdid in source else "",
             })
 
     # the /spec route the compliance suites run against: no profile of the board, but a contract
     # every entry keeps whose `spec` lists h1 or h2
-    raw = source[RULE_SPEC][0].read_text(encoding="utf-8")
-    box = re.search(r"\{\{<\s*type-rules\s+(.*?)\s*>\}\}", raw, flags=re.S)
+    rules, contract = boxed(RULE_SPEC)
     vdid = RULE_SPEC.rsplit("/", 1)[0] + "/validation"
     spec = {"id": "spec", "label": "Compliance (/spec)", "blurb": "The route the protocol-compliance suites run against; nothing on it is measured.",
             "category": "Compliance", "family": "spec", "familyLabel": "Compliance",
             "scored": {"framework": False, "engine": False, "infrastructure": False}, "new": False,
             "url": SITE + _doc_url(RULE_SPEC),
-            "rules": {k: v for k, v in _attrs(box.group(1)).items() if k in dict(TYPE_RULE_LABELS)} if box else {},
-            "implementation": md(RULE_SPEC),
+            "rules": rules,
+            "implementation": contract,
             "validationUrl": SITE + _doc_url(vdid) if vdid in source else "",
             "validation": md(vdid) if vdid in source else ""}
 

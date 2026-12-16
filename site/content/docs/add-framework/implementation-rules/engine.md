@@ -1,7 +1,7 @@
 ---
 title: Engine
 seo_title: "Engine Entry Rules"
-description: "Rules for engine entries: HTTP implementations applications are not written against - raw sockets, low-level I/O and protocol hosts - ranked separately from frameworks."
+description: "Rules for engine entries: HTTP implementations that leave the application's HTTP work to it - raw sockets, low-level I/O, protocol hosts and runtime built-in servers - ranked separately from frameworks."
 weight: 2
 rules: engine
 ---
@@ -13,8 +13,8 @@ Engine entries (`type: engine`) are HTTP implementations that do not do the appl
 - Raw TCP socket servers with custom HTTP parsing
 - Direct io_uring or epoll implementations
 - Application-server hosts, where your code is written against a protocol interface rather than the server's own API - a WSGI or ASGI server, a Rack handler
-- A runtime's built-in HTTP server - `node:http`, `Deno.serve`, `Bun.serve`, Go's `net/http` - and low-level server libraries: servers that leave routing, request parsing or response building to the application
-- An entry that would otherwise be a framework but writes its own JSON or TLS, or - when it is new - cannot run every scored profile of a family it enters
+- A runtime's built-in HTTP server - `node:http`, `Deno.serve`, `Bun.serve`, Go's `net/http` - whatever routing it offers, and low-level server libraries that leave routing, request parsing or response building to the application
+- An entry that would otherwise be a framework but whose server, JSON or TLS is written for it - code in the entry's directory rather than a published framework or library - or that, when it is new, cannot run every scored profile of a family it enters
 
 ## What does not
 
