@@ -2,6 +2,7 @@
 title: meta.json
 seo_title: "meta.json Reference"
 description: "Every field in a framework's meta.json: display name, language, type, mode, engine, maintainers, and the tests the entry subscribes to."
+rules: all
 ---
 
 Create a `meta.json` file in your framework directory:
@@ -37,9 +38,12 @@ Create a `meta.json` file in your framework directory:
 | `website` | Optional link to the framework's official website |
 | `enabled` | Set to `false` to skip this framework during benchmark runs |
 | `tests` | Array of test profiles this framework participates in |
+| `spec` | Optional. The protocol-compliance suites to run with `/spec -f <entry>`: any of `h1`, `h2`, `h3` and `ws`, as a list like `tests`. `h1` and `h2` need the [`/spec` route](/docs/test-profiles/compliance/implementation/). Nothing is measured; the scores show beside the results |
 | `tls_check` | Optional. Set to `true` to opt into the [TLS hardening checks](/docs/test-profiles/h1/tls/validation/) - certificate rotation, SNI, resumption and a vulnerability scan on a dedicated TLS listener on port 9000. Nothing is measured; passing earns the gold TLS badge |
 | `resilience` | Optional. Set to `true` to opt into the [resilience suite](/docs/test-profiles/resilience/) - slow-drip, Slowloris, oversized-chunk and HTTP/2 CONTINUATION attacks run against the entry in a capped 4 GiB / 2-CPU box to see whether it survives, sheds load, hangs or is OOM-killed. Runs only on its own, on the bench host, with `/resilience -f <entry>`: `/benchmark` never runs it. Off by default because the attacks are destructive and need the whole machine |
 | `maintainers` | Array of GitHub usernames to notify when a PR modifies this framework |
+
+Directories that share a `display_name` are one entry on the board, so they declare the same `type`, `mode` and `completeness`.
 
 ## Available test profiles
 

@@ -3,17 +3,18 @@ title: Frameworks
 seo_title: "Framework Entry Rules and Maturity Tiers"
 description: "How framework entries are grouped into the Flagship, Emerging and Experimental tiers, and what each tier requires of a submission."
 weight: 1
+rules: framework
 ---
 
 Framework entries are servers you write application code against. There is exactly one requirement:
 
-> **The entry must implement HTTP itself** - parse the request line, headers and body, frame the response, and handle keep-alive, chunked bodies and fragmented reads correctly. It must pass the validation suite on its own, not by leaning on something in front of it.
+> **The entry must implement HTTP itself** - parse the request line, headers and body, frame the response, and handle keep-alive, chunked bodies and fragmented reads correctly. It must pass the validation suite on its own, not by leaning on something in front of it. The application server a framework is deployed on counts as its own - gunicorn and uvicorn for Python frameworks, Puma for Rails - as long as nothing else stands in front of it, apart from the proxy the gateway profiles require.
 
 That is the whole bar. **Routing, middleware, a plugin ecosystem and a template engine are not required.** A runtime's own HTTP server qualifies, and so does a minimal one, as long as applications are genuinely written and deployed on it.
 
 How much the server does for you is not ignored - it is scored rather than gated. Routing, middleware, whether the request arrives already made - path parameters, query parameters, a body buffered or streamed - and whether the response is built for you are the four [completeness](/docs/scoring/completeness/) axes, and each one the entry leaves to you takes 2.5% off its composite. A thin server and a batteries-included framework compete in the same tier; the difference between them shows up in that factor and in the throughput they buy with it.
 
-The three tiers grade one thing: **how proven the entry is in production.** Not ecosystem size, not feature count, not how many profiles it covers. Pick your best fit and it may be adjusted on review. Set it with `meta.json.type`.
+The three tiers grade one thing: **how proven the entry is in production.** Not ecosystem size, not feature count, not how many profiles it covers. Pick your best fit and it may be adjusted on review. Set it with `meta.json.type`, and give the evidence for it in the pull request: for flagship, public evidence that people other than its authors run it in production.
 
 - **Flagship** - proven in production. Real applications are built on it and operated on it at scale, and it is actively maintained. Whether it hands you a router and a middleware stack or a bare request callback makes no difference here.
 - **Emerging** - a genuine, working server that is not yet production-proven: young, niche, or without real deployments to point to.
@@ -29,7 +30,7 @@ What counts as done on each axis, how to declare it, and how the multiplier is c
 
 ## Mode
 
-Every framework entry also declares a **mode** in `meta.json.mode` - how strictly it follows the implementation rules. The same framework can be submitted in either mode; tuned entries are marked with a ring on the leaderboard and ranked alongside standard ones.
+Every framework entry also declares a **mode** in `meta.json.mode` - how strictly it follows the implementation rules. The same framework can be submitted in either mode; tuned entries are marked with a ring on the leaderboard and ranked alongside standard ones. An entry is standard only when every Standard rule holds for it; otherwise it declares tuned.
 
 {{< cards >}}
   {{< card link="standard" title="Standard" subtitle="Default, production-style usage: documented framework APIs, production settings, and standard libraries." icon="shield-check" >}}

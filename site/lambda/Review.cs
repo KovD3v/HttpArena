@@ -12,7 +12,7 @@
 //
 // The tools answer in Markdown, with each rule as the docs state it, under its id and the link
 // that opens it on the site, so a review cites what an author reads. rules.json is read once per
-// publish: the book is kept with the commit it came from, and read again once another is online.
+// publish that changes it: the book is kept with the SHA-256 of the file it came from.
 //
 //   review_guide          the procedure: what a review reads, the checks in order, how findings are written
 //   entry_rules(meta)     what an entry's meta.json declares, the problems in it, and every rule that binds it
@@ -54,36 +54,39 @@ public static class Review
                 .Add(new ReviewTools(new Rulebook(site)));
 }
 
-/// <summary>rules.json of the site online, read again when a publish puts another commit online.</summary>
+/// <summary>rules.json of the site online, read again when a publish changes what it holds.</summary>
 public sealed class Rulebook(SiteStore site)
 {
+    private const string RulesFile = "rules.json";
+
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
-    private sealed record Loaded(string Commit, Book Book);
+    private sealed record Loaded(string Sha256, Book Book);
 
     private volatile Loaded _loaded;
 
     public async ValueTask<Book> GetAsync()
     {
-        var commit = site.Status().Commit;
+        var sha256 = site.Sha256Of(RulesFile) ?? throw NotOnline();
 
-        if (_loaded is { } loaded && loaded.Commit == commit)
+        if (_loaded is { } loaded && loaded.Sha256 == sha256)
         {
             return loaded.Book;
         }
 
-        var file = await site.OpenAsync("rules.json")
-                   ?? throw new ProviderException(ResponseStatus.ServiceUnavailable, "The rules are not online: the site published last has no rules.json.");
+        var file = await site.OpenAsync(RulesFile) ?? throw NotOnline();
 
         await using var content = await file.Resource.GetContentAsync();
 
         var book = await JsonSerializer.DeserializeAsync<Book>(content, Options)
                    ?? throw new ProviderException(ResponseStatus.ServiceUnavailable, "The site's rules.json is empty.");
 
-        _loaded = new Loaded(commit, book);
+        _loaded = new Loaded(sha256, book);
 
         return book;
     }
+
+    private static ProviderException NotOnline() => new(ResponseStatus.ServiceUnavailable, "The rules are not online: the site published last has no rules.json.");
 }
 
 public sealed class ReviewTools(Rulebook rulebook)

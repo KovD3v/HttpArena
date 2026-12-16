@@ -3,6 +3,7 @@ title: Completeness
 seo_title: "Completeness Factor"
 description: "The completeness factor: routing, middleware, request and response. Each one a framework leaves to you costs 2.5% of its composite score."
 weight: 3
+rules: framework
 ---
 
 Throughput is only half of what a framework is worth. A server that hands you nothing but a request callback will usually beat one that routes, hands you a parsed body and builds the response for you - and it should, because it is doing less. Ranking on speed alone quietly rewards giving the developer less.
@@ -42,11 +43,11 @@ Framework entries declare the axes they *do not* do in `meta.json`. An axis you 
 }
 ```
 
-An entry that omits the field entirely is unassessed and scores ×1.00 - unassessed is not the same as missing everything. Propose the values in your PR with a sentence of justification; they may be adjusted on review, and they mean the same thing in every language.
+An entry that omits the field entirely is unassessed and scores ×1.00 - unassessed is not the same as missing everything. A framework entry that runs any HTTP/1.1, HTTP/2, HTTP/3 or Gateway profile declares it, `{}` when it does all four. Propose the values in your PR with a sentence of justification; they may be adjusted on review, and they mean the same thing in every language.
 
 Two rules decide the values:
 
-- **Grade what the entry uses, not what the framework ships.** A benchmark implementation that bypasses its framework's router to hand-roll a faster path has no routing. This is the same principle as [Standard mode](/docs/add-framework/implementation-rules/frameworks/standard/) - it just becomes a declaration instead of a review argument.
+- **Grade what the entry uses, not what the framework ships.** A benchmark implementation that bypasses its framework's router to hand-roll a faster path has no routing. In [Standard mode](/docs/add-framework/implementation-rules/frameworks/standard/) bypassing the framework is not allowed at all; a tuned entry may do it, and the axis it bypasses is graded as not done.
 - **Grade the surface you write against.** A server that embeds a fast C++ core but exposes only `onData`/`onAborted` for bodies is graded on the callbacks, not the core.
 - **Middleware is the one axis read off the surface rather than the run.** A benchmark has no cross-cutting concern to install, so no entry would ever score it if it were read off the handler. It counts as done when the server the entry is written against gives the author a pipeline to put one in - not when this particular handler happens to use it. The other three axes are exercised by every entry on every request, so they are graded on the code.
 

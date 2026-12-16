@@ -44,8 +44,9 @@ class RulebookTests(unittest.TestCase):
     def test_the_rule_pages_cover_every_type_and_mode(self):
         scopes = {page["scope"] for page in self.book["pages"]}
         self.assertEqual(scopes, set(g.RULE_SCOPES))
-        first = self.book["pages"][0]
-        self.assertEqual((first["key"], first["scope"]), ("all-entries", "all"))
+        # which rules apply first, then the rules for every entry
+        self.assertEqual([(p["key"], p["scope"]) for p in self.book["pages"][:2]],
+                         [("implementation-rules", "all"), ("all-entries", "all")])
 
     def test_every_profile_states_its_rules_and_contract(self):
         self.assertEqual({p["id"] for p in self.book["profiles"]}, set(g.PROFILE_DOC))

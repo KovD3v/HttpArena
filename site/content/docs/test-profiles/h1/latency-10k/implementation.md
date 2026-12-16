@@ -57,4 +57,4 @@ score      = 100 x rateFactor x quality
 
 Full credit at 9,500 req/s, 95% of the rate offered. Computed by [`scripts/latency_score.py`](https://github.com/MDA2AV/HttpArena/blob/main/scripts/latency_score.py); run `python3 scripts/latency_score.py --table --profile latency-10k` for the published results.
 
-Scored for framework entries (flagship, emerging, experimental) and for engines; not for infrastructure, matching Latency-1M - no proxy is measured on either profile yet.
+Scored for framework entries (flagship, emerging, experimental) and for engines; not for infrastructure, matching Latency-1M.

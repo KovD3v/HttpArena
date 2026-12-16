@@ -147,8 +147,9 @@ changes in the docs, in a pull request to the repository, and reaches agents wit
 of the site, like any page: no version of this lambda is saved for it. What an agent applies is
 what an author reads.
 
-`rules.json` is read once per publish. The parsed book is kept with the commit the site was
-published from, and read again when a call finds another commit online; the file is about 300 KB.
+`rules.json` is read once per publish that changes it. The parsed book is kept with the SHA-256 of
+the file it was read from, and read again when a call finds the site holding other content at that
+path; the file is about 330 KB.
 The tools answer in Markdown: the rules as the docs state them, each under its id and its link, so
 a finding can cite it. `entry_rules` reads an entry's `meta.json` leniently, turns whatever is
 wrong with the file into a finding instead of an error, and picks the pages by scope: `all` binds

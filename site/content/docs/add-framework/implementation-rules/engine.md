@@ -3,6 +3,7 @@ title: Engine
 seo_title: "Engine Entry Rules"
 description: "Rules for engine entries: HTTP implementations applications are not written against - raw sockets, low-level I/O and protocol hosts - ranked separately from frameworks."
 weight: 2
+rules: engine
 ---
 
 Engine entries (`type: engine`) are HTTP implementations that applications are not written against - raw sockets, custom parsers, low-level I/O, built to show what a transport or a technique can do rather than to host application code. They are not frameworks and are ranked separately. (Reverse proxies and static-file servers like nginx and h2o are classified as [Infrastructure](../infrastructure/), not Engine.)
@@ -21,8 +22,9 @@ Having no router, no middleware stack and no ecosystem does not make something a
 
 ## Rules
 
-- Must implement the endpoint spec correctly
+- Must implement the endpoint spec correctly: a profile's contract binds an engine in full, and only how the engine meets it is free
 - Must pass the validation suite
-- No restrictions on implementation approach, with one exception: on the static profiles, file contents may be served from memory only through the engine's own static file handling, not a cache assembled in the entry, and that cache must follow the disk - replacing a file must change the next response
+- The rules for [every entry](/docs/add-framework/implementation-rules/all-entries/) apply: pinned sources, the entry's code in the repository, the mounted inputs, every response computed for its request, every request treated the same
+- No other restrictions on implementation approach, with one exception: on the static profiles, file contents may be served from memory only through the engine's own static file handling, not a cache assembled in the entry, and that cache must follow the disk - replacing a file must change the next response
 - Ranked separately from framework entries (flagship and emerging)
 - Scored on the engine subset of the profiles - everything frameworks are scored on except JSON Compressed and JSON h2c. See [Composite Score](/docs/scoring/composite-score/#type-specific-scoring)

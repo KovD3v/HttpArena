@@ -3,13 +3,14 @@ title: Standard
 seo_title: "Standard Mode Rules"
 description: "Standard mode measures a framework in its default configuration, with no experimental flags, reflecting what developers get out of the box."
 weight: 1
+rules: standard
 ---
 
 Standard is the default mode for a framework entry (`mode: standard`). It measures what the framework gives you out of the box, the way developers actually use it in real applications - documented APIs, production-grade settings, and standard libraries.
 
 ## Use framework-level APIs
 
-If a framework provides a documented, high-level way to accomplish a task, the benchmark implementation **must** use it. Bypassing the framework to hand-roll a faster solution is not permitted.
+If a framework provides a documented, high-level way to accomplish a task, the benchmark implementation **must** use it. Bypassing the framework to hand-roll a faster solution is not permitted. Documented means shown in the framework's documentation, API reference or official examples for the version the entry pins.
 
 {{< tabs items="Good,Bad" >}}
 
@@ -38,23 +39,37 @@ def baseline(request):
 
 ## Settings must be production-documented
 
-Non-default configuration is allowed **only if the framework's official production deployment guide recommends it**. If there is no official documentation recommending a setting for production use, it does not belong in the benchmark.
+Non-default configuration is allowed **only if the framework's or the runtime's own documentation recommends it for production**. That documentation is what the project publishes for its users: its documentation site, its README, its deployment guides. A setting that is only *described* somewhere - an API reference entry, a doc comment, a CHANGELOG line, a source comment, an answer in an issue - is not recommended for production, and neither is one documented as being for benchmarks.
+
+Build options are settings too. A compile-time option the framework ships off and documents for benchmarking - a benchmark mode, or flags that strip logging, security headers or keep-alive limits - is not a production setting. Neither is profile-guided optimization from a profile collected by running this benchmark's requests against the entry. The release build the framework documents (`--release`, `-O2`, its production profile) is.
 
 **Allowed:**
 - GC settings recommended in production deployment guides
 - Worker/thread counts matching available CPU cores
 - Connection pool sizes for the environment
+- The framework's documented release build
 
 **Not allowed:**
 - Undocumented flags found by reading framework source code
 - Experimental or unstable options that trade safety for speed
 - Settings that disable buffering, validation, or error handling
+- Build options the framework ships off for production, and profiles for profile-guided optimization trained on this benchmark's requests
+
+## Released versions, used as released
+
+The runtime, the framework and every library are released versions: no preview, alpha, beta, release-candidate, nightly or snapshot build, however much faster it is. A version is released when its project publishes it as stable through its normal channel - a package registry, a tagged release, an official image without a pre-release tag.
+
+The framework is built the way it is released: no patches to its source, no fork, no copy changed for the benchmark. A fix the entry needs goes to the framework first, and the entry takes it with the release that ships it.
+
+[Tuned](../tuned/) entries may use pre-release versions.
 
 ## Use standard libraries and drivers
 
-If the ecosystem has a well-established, production-grade library for a task (database driver, JSON serializer), use it. Experimental or hand-rolled alternatives solely for benchmark performance are not permitted.
+If the ecosystem has a well-established, production-grade library for a task (database driver, JSON serializer, template engine, TLS stack), use it. Experimental or hand-rolled alternatives solely for benchmark performance are not permitted.
 
-**Exception:** If the framework itself bundles or officially recommends a specific library, that library is acceptable.
+A library is well-established when it is the language's standard library, the one the language's major frameworks use by default, or one with a record of production use well beyond this framework and this entry: projects that depend on it, releases that predate the entry, and maintainers of its own.
+
+**Exception:** a library the framework bundles - shipped and documented as part of the framework - or officially recommends is acceptable. The recommendation does not cover a library written by the framework's own authors around the benchmark: a library they publish beside the framework counts only if it is well-established on its own terms. A feature of the framework itself is its API, and [Use framework-level APIs](#use-framework-level-apis) applies to it instead.
 
 ## Static files: the cache is the framework's, not the entry's
 
@@ -101,21 +116,14 @@ exist on disk, so choosing one is a file read, not compression - which is why it
 is allowed here while compressing by hand is not. The response must carry the
 original file's `Content-Type` and the matching `Content-Encoding`.
 
-This is a deliberate change. The rule used to allow pre-compressed files only
-behind a documented API, which made the profile turn on whether a framework
-happened to ship that one feature: an entry sending full-size bodies against
-entries sending brotli is not doing the same work, and the resulting gap swamped
-everything else the profile measures.
-
 What is still out is a **static handler** written for this benchmark. The cache
 must be the framework's own and must follow the disk, and nothing may be
 compressed at runtime by code in the entry. The line is what the framework gives
 you, not what can be written against it: whatever a framework's own static
 handler does internally is its business - if it passes validation, it counts.
 
-Tuned entries are free to hand-roll the same thing; the
-distinction only binds Standard, where the point is to show what the framework
-does out of the box.
+Tuned entries may compress by hand. The cache rules above bind them as they bind
+Standard.
 
 ## Deployment-environment tuning
 

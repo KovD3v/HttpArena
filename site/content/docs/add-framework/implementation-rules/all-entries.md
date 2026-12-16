@@ -1,0 +1,60 @@
+---
+title: Every Entry
+seo_title: "Rules for Every Entry"
+description: "The rules every HttpArena entry follows, whatever its type and mode: pinned sources, the mounted inputs, responses computed per request, and every request treated the same."
+weight: 0
+rules: all
+---
+
+These rules bind every entry: frameworks in either mode, engines and infrastructure. The type and mode pages add to them; none of them takes one away. A profile can add rules of its own, in the box at the top of its Implementation Guidelines.
+
+## Build from pinned sources
+
+Everything the image is built from is named exactly, so that building it again measures the same code.
+
+- The framework and every library the entry uses are pinned: an exact version in the manifest, a version range with the lockfile committed beside it, or a git tag or full commit hash.
+- A branch (`main`, `master`, a release branch), a git clone without a ref, `latest`, and a range such as `^1.8`, `~2` or `*` with no lockfile are not pinned.
+- Base images name a release of the runtime (`node:22-slim`, `golang:1.23`), never `latest`, `nightly` or `edge`.
+
+A pin moves only in a pull request, where the review reads what the new version changed.
+
+## The entry's code is in the repository
+
+The code written for the benchmark - routes, handlers, templates, configuration, build scripts - lives in the entry's directory under `frameworks/`. The Dockerfile fetches the framework and its libraries, pinned; it never fetches the entry's own code from somewhere else, because code that is not in the pull request cannot be reviewed. A `build.sh` beside the Dockerfile runs on the benchmark host, so it does nothing but build the image.
+
+## Pass validation on every subscribed profile
+
+`tests` in `meta.json` lists only profiles the entry passes [validation](/docs/running-locally/scripts/validate/) on, and the pull request's validation check passes. An entry whose `enabled` is `false` is not run.
+
+## Read the inputs from the mounts
+
+The benchmark's inputs come from the runner at run time, never from the image:
+
+- `/data/dataset.json` is read from the mount when the server starts. It is not copied into the image or written into the source.
+- `/data/static/` is served from the mount. The [static rules](/docs/add-framework/implementation-rules/frameworks/standard/#static-files-the-cache-is-the-framework-s-not-the-entry-s) say what may sit in memory.
+- Every TLS listener serves `/certs/server.crt` with `/certs/server.key`. A certificate generated at build or start, or baked into the image, is not that certificate, and a cheaper key type is not the benchmark's handshake.
+- The database is the one at `DATABASE_URL`, with no more than `DATABASE_MAX_CONN` connections open to it.
+
+## Compute every response
+
+Each response is made for its own request: the handler runs, reads what the request asks for, and builds the answer. Nothing computed for one request answers another: no response, response body, or serialized or compressed piece of one - an item of the dataset written out as JSON, say - is kept or shared, between requests in turn or between requests in flight at the same time.
+
+These are not kept answers, and are allowed:
+
+- what every response carries whatever the request: the `Date` header, refreshed at most once a second, and constant header bytes
+- the dataset parsed into memory at start as values, not as serialized text, and a database connection pool
+- buffers and objects reused once they have been cleared
+
+The exceptions are named where they apply: the static profiles allow the file caches their rules describe, and Production Stack's cache-aside keeps items and users - as rows or as their JSON - under that profile's rules. On the database profiles every request queries the database.
+
+## Treat every request the same
+
+The server answers a request the same way whoever sends it. Nothing recognizes the load generator, the validation suite, the benchmark's own requests or the profile being run - by User-Agent, header order, exact bytes, connection counts, timing, the ports in use, the container's limits or an environment variable - to take a path that an ordinary client sending the same request would not get.
+
+Optimizing for a kind of request is fine: a faster path for a `GET` without a body serves every such `GET`. What is not allowed is a path keyed on the benchmark: its templates, its clients, or the fact that it is running. The server also behaves the same under validation and under load: nothing relaxes parsing, checks or work when the traffic is heavy.
+
+Sizing workers, tables, pools or heaps from the CPUs, file descriptors and memory the container gets is adapting to the environment, not recognizing the profile, and so is starting a database client because `DATABASE_URL` is set.
+
+## Declare what the entry is
+
+`meta.json` describes the entry as it is: its `type`, its framework `mode`, its `completeness`, and the `language` and `engine` it runs on. These are proposed in the pull request with a sentence of justification each, and a review may change them. A disagreement is settled before the entry merges. See [meta.json](/docs/add-framework/meta-json/) for the fields and [Implementation Rules](/docs/add-framework/implementation-rules/) for what each type and mode means.
