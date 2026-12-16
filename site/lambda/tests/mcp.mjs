@@ -1,0 +1,133 @@
+// Read-only checks of mcp/, the review rules over the Model Context Protocol:
+//   node tests/mcp.mjs https://http-arena.com/
+// It only calls tools that read, so it is safe against the live lambda.
+
+const base = new URL(process.argv[2] ?? "http://localhost:8080/");
+const endpoint = new URL("mcp", base);
+
+let failed = 0;
+let id = 0;
+
+async function rpc(method, params) {
+    const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params })
+    });
+
+    const text = await response.text();
+
+    // an answer may come as one JSON document or as a server-sent event carrying it
+    const json = text.trimStart().startsWith("{") ? text : text.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).join("");
+
+    return JSON.parse(json);
+}
+
+async function call(name, args) {
+    const answer = await rpc("tools/call", { name, arguments: args });
+    const result = answer.result ?? {};
+    return { error: answer.error?.message ?? (result.isError ? result.content?.[0]?.text : null), text: result.content?.map((c) => c.text).join("\n") ?? "" };
+}
+
+async function check(name, run) {
+    try {
+        const problem = await run();
+        console.log(`${problem ? "FAIL" : "ok  "} ${name}${problem ? `: ${problem}` : ""}`);
+        if (problem) failed++;
+    } catch (e) {
+        console.log(`FAIL ${name}: ${e.message}`);
+        failed++;
+    }
+}
+
+const has = (text, ...parts) => parts.filter((p) => !text.includes(p)).map((p) => `no "${p}"`).join(", ") || null;
+
+const meta = JSON.stringify({
+    display_name: "sample", language: "Go", engine: "net/http", type: "flagship", mode: "standard",
+    description: "A sample entry.", repo: "https://github.com/example/sample", enabled: true,
+    tests: ["baseline", "json-tls", "static-h2"], maintainers: ["someone"]
+});
+
+await check("it says who it is and what to call first", async () => {
+    const answer = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "mcp.mjs", version: "1" } });
+    return answer.result?.serverInfo?.name !== "http-arena" ? `server ${JSON.stringify(answer.result?.serverInfo)}` : has(answer.result.instructions ?? "", "review_guide", "entry_rules");
+});
+
+await check("five tools, every one read only", async () => {
+    const tools = (await rpc("tools/list", {})).result?.tools ?? [];
+    const names = tools.map((t) => t.name).sort().join(",");
+    if (names !== "entry_rules,profile,review_guide,rule,search_rules") return `tools ${names}`;
+    return tools.every((t) => t.annotations?.readOnlyHint) ? null : "a tool that is not read only";
+});
+
+await check("review_guide is the reviewing page", async () => {
+    const { error, text } = await call("review_guide", {});
+    return error ?? has(text, "Reviewing an Entry", "/docs/add-framework/reviewing/", "Violation", "Reclassify");
+});
+
+await check("entry_rules binds a standard flagship to every entry, framework, standard and profile rules", async () => {
+    const { error, text } = await call("entry_rules", { meta });
+    return error ?? has(text, "all-entries#build-from-pinned-sources", "standard#use-framework-level-apis", "frameworks#completeness",
+                        "### JSON TLS (`json-tls`)", "**Standard:**", "profile(\"static-h2\")", "`completeness` is missing");
+});
+
+await check("entry_rules leaves the tuned rules out of a standard entry", async () => {
+    const { text } = await call("entry_rules", { meta });
+    return text.includes("tuned#what-is-allowed") ? "tuned rules in it" : null;
+});
+
+await check("entry_rules finds what is wrong in meta.json", async () => {
+    const bad = JSON.stringify({ display_name: "x", type: "production", mode: "fast", tests: ["baseline", "nope", "baseline"], colour: "red" });
+    const { error, text } = await call("entry_rules", { meta: bad });
+    return error ?? has(text, "`colour` is not a field", "\"production\", which is none of", "\"nope\", which is no profile", "more than once", "`language` is missing");
+});
+
+await check("entry_rules gives an engine the engine rules and no completeness", async () => {
+    const engine = JSON.stringify({ display_name: "e", language: "C", engine: "epoll", type: "engine", description: "d", repo: "r", enabled: true,
+                                    tests: ["json-tls"], maintainers: ["m"], completeness: { routing: false } });
+    const { error, text } = await call("entry_rules", { meta: engine });
+    return error ?? (text.includes("standard#use-framework-level-apis") ? "standard rules in it" : has(text, "engine#rules", "**Engine:**", "graded for framework entries only"));
+});
+
+await check("entry_rules refuses what is not JSON", async () => {
+    const { error } = await call("entry_rules", { meta: "{ not json" });
+    return error?.includes("not valid JSON") ? null : `answered ${error ?? "without an error"}`;
+});
+
+await check("profile answers the contract, the rules by type and the validation", async () => {
+    const { error, text } = await call("profile", { name: "json-tls" });
+    return error ?? has(text, "**Standard:**", "**Tuned:**", "**Engine:**", "## Implementation guidelines", "## Validation", "port 8081");
+});
+
+await check("profile names the profiles when it does not know one", async () => {
+    const { error } = await call("profile", { name: "no-such-profile" });
+    return error?.includes("json-tls") ? null : `answered ${error ?? "without an error"}`;
+});
+
+await check("rule answers one rule by id, and by its link", async () => {
+    const byId = await call("rule", { id: "standard#use-framework-level-apis" });
+    const byLink = await call("rule", { id: "https://http-arena.com/docs/add-framework/implementation-rules/frameworks/standard/#use-framework-level-apis" });
+    return byId.error ?? byLink.error ?? has(byId.text + byLink.text, "## Use framework-level APIs") ?? (byId.text === byLink.text ? null : "the two differ");
+});
+
+await check("rule answers a whole page by its key", async () => {
+    const { error, text } = await call("rule", { id: "all-entries" });
+    return error ?? has(text, "all-entries#compute-every-response", "all-entries#treat-every-request-the-same");
+});
+
+await check("rule answers a profile's rule for one type", async () => {
+    const { error, text } = await call("rule", { id: "json#tuned" });
+    return error ?? has(text, "**Tuned:**");
+});
+
+await check("rule says it does not know an id", async () => {
+    const { error } = await call("rule", { id: "no-such-rule" });
+    return error?.includes("search_rules") ? null : `answered ${error ?? "without an error"}`;
+});
+
+await check("search_rules finds the static cache rules", async () => {
+    const { error, text } = await call("search_rules", { query: "cache disk" });
+    return error ?? has(text, "standard#static-files", "Read it with");
+});
+
+process.exit(failed ? 1 : 0);

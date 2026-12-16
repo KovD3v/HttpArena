@@ -1,0 +1,103 @@
+"""rules.json, the rulebook http-arena.com/mcp serves: built from the docs, every rule citable."""
+
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import gen_leaderboard_data as g  # noqa: E402
+
+
+def heading_ids():
+    """Every doc id and the ids its headings get on the site."""
+    ids = {}
+    for p in g.DOCS.rglob("*.md"):
+        rel = p.relative_to(g.DOCS)
+        cur = "" if rel.parent.as_posix() == "." else rel.parent.as_posix()
+        did = cur if p.name == "_index.md" else rel.with_suffix("").as_posix()
+        body = g._strip_frontmatter(p.read_text(encoding="utf-8"))
+        ids[did] = {g._slug(h) for h in re.findall(r"^#{1,6}\s+(.*?)\s*$", body, flags=re.M)}
+    return ids
+
+
+class RulebookTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.book = g.build_rulebook()
+
+    def test_every_rule_has_one_id_that_links_to_its_heading(self):
+        ids = heading_ids()
+        seen = set()
+        for page in self.book["pages"]:
+            self.assertIn(page["scope"], g.RULE_SCOPES)
+            for rule in page["rules"]:
+                self.assertNotIn(rule["id"], seen)
+                seen.add(rule["id"])
+                path, _, anchor = rule["url"][len(g.SITE + "/docs/"):].partition("#")
+                self.assertIn(path.strip("/"), ids, rule["url"])
+                if anchor:
+                    self.assertIn(anchor, ids[path.strip("/")], rule["url"])
+
+    def test_the_rule_pages_cover_every_type_and_mode(self):
+        scopes = {page["scope"] for page in self.book["pages"]}
+        self.assertEqual(scopes, set(g.RULE_SCOPES))
+        first = self.book["pages"][0]
+        self.assertEqual((first["key"], first["scope"]), ("all-entries", "all"))
+
+    def test_every_profile_states_its_rules_and_contract(self):
+        self.assertEqual({p["id"] for p in self.book["profiles"]}, set(g.PROFILE_DOC))
+        for profile in self.book["profiles"]:
+            with self.subTest(profile=profile["id"]):
+                for key in ("standard", "tuned", "engine"):
+                    self.assertTrue(profile["rules"].get(key), f"no {key} rule")
+                self.assertTrue(profile["implementation"].strip())
+                self.assertNotIn("{{<", profile["implementation"])
+
+    def test_every_link_is_absolute_and_lands_on_a_page_and_heading(self):
+        ids = heading_ids()
+        texts = [r["markdown"] for p in self.book["pages"] for r in p["rules"]]
+        texts += [p["implementation"] + p["validation"] for p in self.book["profiles"]]
+        texts.append(self.book["review"]["markdown"])
+        for text in texts:
+            outside_code = re.sub(r"^```.*?^```", "", text, flags=re.S | re.M)
+            for label, url in re.findall(r"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)", outside_code):
+                self.assertTrue(url.startswith(("https://", "http://", "mailto:")), f"{label}: {url}")
+                if url.startswith(g.SITE + "/docs/"):
+                    path, _, anchor = url[len(g.SITE + "/docs/"):].partition("#")
+                    self.assertIn(path.strip("/"), ids, url)
+                    if anchor:
+                        self.assertIn(anchor, ids[path.strip("/")], url)
+
+    def test_meta_json_fields_come_from_its_page(self):
+        keys = self.book["meta"]["keys"]
+        for key in ("display_name", "type", "mode", "tests", "spec", "completeness", "maintainers"):
+            self.assertIn(key, keys)
+        self.assertEqual(self.book["meta"]["axes"], list(g.CMP_AXES))
+
+    def test_the_review_procedure_is_there(self):
+        self.assertTrue(self.book["review"]["url"].endswith("/docs/add-framework/reviewing/"))
+        self.assertIn("## Writing findings", self.book["review"]["markdown"])
+
+    def test_sections_split_at_h2_outside_code(self):
+        md = "Intro.\n\n## One\n\nText.\n\n```\n## not a heading\n```\n\n## Two: it's\n\nMore."
+        rules = g._rule_sections("page", "Page", md, "https://x/docs/page/")
+        self.assertEqual([r["id"] for r in rules], ["page", "page#one", "page#two-it-s"])
+        self.assertIn("## not a heading", rules[1]["markdown"])
+
+    def test_shortcodes_are_written_out_and_links_made_absolute(self):
+        body = ('{{< type-rules standard="S rule" tuned="T rule" engine="E rule" >}}\n\n'
+                "See [Tuned](../frameworks/tuned/#what-is-allowed) and [the API](/openapi.json).\n\n"
+                "```\n[kept](as/is)\n```")
+        ids = {"add-framework/implementation-rules/frameworks/tuned"}
+        md = g._agent_md(body, "add-framework/implementation-rules/engine", "add-framework/implementation-rules/engine", ids)
+        self.assertIn("**Standard:** S rule", md)
+        self.assertIn("(https://http-arena.com/docs/add-framework/implementation-rules/frameworks/tuned/#what-is-allowed)", md)
+        self.assertIn("(https://http-arena.com/openapi.json)", md)
+        self.assertIn("[kept](as/is)", md)
+
+
+if __name__ == "__main__":
+    unittest.main()
