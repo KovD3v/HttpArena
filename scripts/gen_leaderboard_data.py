@@ -2146,6 +2146,8 @@ TYPE_RULE_LABELS = (("standard", "Standard"), ("tuned", "Tuned"), ("engine", "En
                     ("infrastructure", "Infrastructure"))
 # the suites `spec` in meta.json may list, as test-profiles/compliance/ names them
 SPEC_SUITES = ("h1", "h2", "h3", "ws")
+# the framework tiers the Standard and Tuned rules do not bind (frameworks/_index.md, Mode)
+MODE_EXEMPT = ("experimental",)
 
 
 def _front(md_path, key):
@@ -2274,7 +2276,10 @@ def build_rulebook():
             profiles.append({
                 "id": pid, "label": label, "blurb": blurb, "category": cat,
                 "family": FAMILY_OF_CAT.get(cat, "h1"),
+                "familyLabel": SCOPE_NAME.get(FAMILY_OF_CAT.get(cat, "h1"), cat),
                 "scored": {"framework": s, "engine": es, "infrastructure": is_},
+                # weight 0 while new: it counts toward no composite, nor toward coverage, yet
+                "new": pid in NEW_TESTS,
                 "url": SITE + _doc_url(did),
                 "rules": {k: v for k, v in _attrs(box.group(1)).items() if k in dict(TYPE_RULE_LABELS)} if box else {},
                 "implementation": md(did),
@@ -2299,7 +2304,8 @@ def build_rulebook():
         "pages": rule_pages,
         "profiles": profiles,
         "meta": {"types": [*CMP_TYPES, "engine", "infrastructure"], "frameworkTypes": list(CMP_TYPES),
-                 "modes": ["standard", "tuned"], "axes": list(CMP_AXES), "spec": list(SPEC_SUITES),
+                 "modes": ["standard", "tuned"], "modeExempt": list(MODE_EXEMPT), "axes": list(CMP_AXES),
+                 "spec": list(SPEC_SUITES),
                  "keys": meta_keys, "url": SITE + _doc_url(RULE_META)},
     }
 

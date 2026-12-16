@@ -6,7 +6,7 @@ weight: 3
 rules: framework
 ---
 
-Throughput is only half of what a framework is worth. A server that hands you nothing but a request callback will usually beat one that routes, hands you a parsed body and builds the response for you - and it should, because it is doing less. Ranking on speed alone quietly rewards giving the developer less.
+Throughput is only half of what a framework is worth. A framework that hands you a bare router and raw body chunks will usually beat one that hands you path parameters, a parsed body and a declared response - and it should, because it is doing less. Ranking on speed alone quietly rewards giving the developer less.
 
 The **completeness factor** is the counterweight. It asks four yes/no questions about the path from an arriving request to a finished response, and each one an entry answers *no* takes **2.5% off its composite score**:
 
@@ -80,4 +80,4 @@ Hovering gives the full arithmetic either way: the raw sum, the multiplier, whic
 
 ## What it does not do
 
-The factor scales a score; it does not gate a tier. An entry that does none of the four is still a framework entry if it implements HTTP itself, and still ranks in the framework pool - it just needs a raw composite about 11% higher than a complete framework to finish level with it (×1.00 ÷ ×0.90).
+The factor scales a score; it does not decide the type. Routing, request parsing and response building are what make a framework entry at all - a server that leaves them to the application is an [engine](/docs/add-framework/implementation-rules/engine/) - and the four axes grade how fully a framework does them, and whether it offers middleware. A framework that misses all four needs a raw composite about 11% higher than a complete one to finish level with it (×1.00 ÷ ×0.90).

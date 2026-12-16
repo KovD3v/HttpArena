@@ -20,11 +20,11 @@ A pin moves only in a pull request, where the review reads what the new version 
 
 ## The entry's code is in the repository
 
-The code written for the benchmark - routes, handlers, templates, configuration, build scripts - lives in the entry's directory under `frameworks/`. The Dockerfile fetches the framework and its libraries, pinned; it never fetches the entry's own code from somewhere else, because code that is not in the pull request cannot be reviewed. A `build.sh` beside the Dockerfile runs on the benchmark host, so it does nothing but build the image.
+The code written for the benchmark - routes, handlers, templates, configuration, build scripts - lives in the entry's directory under `frameworks/`. The Dockerfile fetches the framework and its libraries, pinned, never copied into the entry's directory; and it never fetches the entry's own code from somewhere else, because code that is not in the pull request cannot be reviewed. A `build.sh` beside the Dockerfile runs on the benchmark host, so it does nothing but build the image.
 
 ## Pass validation on every subscribed profile
 
-`tests` in `meta.json` lists only profiles the entry passes [validation](/docs/running-locally/scripts/validate/) on, and the pull request's validation check passes. An entry whose `enabled` is `false` is not run.
+`tests` in `meta.json` lists only profiles the entry passes [validation](/docs/running-locally/scripts/validate/) on, and the pull request's validation check passes. An entry whose `enabled` is `false` is not run. A pull request that changes an entry does not change the validation scripts or the harness, and passing validation is not proof of following the rules: review reads the code.
 
 ## Read the inputs from the mounts
 
@@ -45,7 +45,7 @@ These are not kept answers, and are allowed:
 - the dataset parsed into memory at start as values, not as serialized text, and a database connection pool
 - buffers and objects reused once they have been cleared
 
-The exceptions are named where they apply: the static profiles allow the file caches their rules describe, and Production Stack's cache-aside keeps items and users - as rows or as their JSON - under that profile's rules. On the database profiles every request queries the database.
+The exceptions are named where they apply. On the static profiles, file contents may sit in memory in the server's own static file handling, as long as that cache follows the disk - a replaced file changes the next response, or within 30 seconds on an infrastructure entry - and each profile's box says the rest. Production Stack's cache-aside keeps items and users, as rows or as their JSON, under that profile's rules. On the database profiles every request queries the database.
 
 ## Treat every request the same
 
@@ -57,4 +57,4 @@ Sizing workers, tables, pools or heaps from the CPUs, file descriptors and memor
 
 ## Declare what the entry is
 
-`meta.json` describes the entry as it is: its `type`, its framework `mode`, its `completeness`, and the `language` and `engine` it runs on. These are proposed in the pull request with a sentence of justification each, and a review may change them. A disagreement is settled before the entry merges. See [meta.json](/docs/add-framework/meta-json/) for the fields and [Implementation Rules](/docs/add-framework/implementation-rules/) for what each type and mode means.
+`meta.json` describes the entry as it is: its `type`, its framework `mode`, its `completeness`, and the `language` and `engine` it runs on. The entry's README says where it departs from the framework's documented way of doing things: settings other than the defaults, CPU pinning or affinity, and any patch to the framework. These are proposed in the pull request with a sentence of justification each, and a review may change them. A disagreement is settled before the entry merges. See [meta.json](/docs/add-framework/meta-json/) for the fields and [Implementation Rules](/docs/add-framework/implementation-rules/) for what each type and mode means.

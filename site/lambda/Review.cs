@@ -30,13 +30,15 @@ public sealed record RulePage(string Key, string Title, string Scope, string Url
 /// <summary>One rule: a `##` section of its page (or the text above the first), as Markdown.</summary>
 public sealed record RuleSection(string Id, string Title, string Url, string Markdown);
 
-public sealed record ProfileRules(string Id, string Label, string Blurb, string Category, string Family, Scoring Scored, string Url,
+/// <summary>A profile; New is a profile at weight 0 while it is new, which no composite counts yet.</summary>
+public sealed record ProfileRules(string Id, string Label, string Blurb, string Category, string Family, string FamilyLabel, Scoring Scored, bool New, string Url,
                                   Dictionary<string, string> Rules, string Implementation, string ValidationUrl, string Validation);
 
 /// <summary>Which leagues count a profile in their composite.</summary>
 public sealed record Scoring(bool Framework, bool Engine, bool Infrastructure);
 
-public sealed record MetaFields(string[] Types, string[] FrameworkTypes, string[] Modes, string[] Axes, string[] Spec, string[] Keys, string Url);
+/// <summary>What meta.json may hold; ModeExempt names the framework tiers the Standard and Tuned rules do not bind.</summary>
+public sealed record MetaFields(string[] Types, string[] FrameworkTypes, string[] Modes, string[] ModeExempt, string[] Axes, string[] Spec, string[] Keys, string Url);
 
 public static class Review
 {
@@ -187,9 +189,22 @@ public sealed class ReviewTools(Rulebook rulebook)
 
                 var key = entry.RuleKey(book);
 
+                // a profile without an infrastructure rule binds infrastructure by its engine rule (infrastructure.md)
+                var why = "";
+
+                if (key == "infrastructure" && !profile.Rules.ContainsKey(key))
+                {
+                    key = "engine";
+                    why = " (this profile has no infrastructure rule, so its engine rule binds)";
+                }
+                else if (key == "engine" && entry.IsModeExempt(book))
+                {
+                    why = $" (binds {Article(entry.Type)} {entry.Type} entry: the profile's contract, with the approach free)";
+                }
+
                 if (key != null && profile.Rules.TryGetValue(key, out var rule))
                 {
-                    text.Append("**").Append(Capitalize(key)).Append(":** ").Append(rule).Append("\n\n");
+                    text.Append("**").Append(Capitalize(key)).Append(why).Append(":** ").Append(rule).Append("\n\n");
                 }
                 else
                 {
@@ -476,6 +491,8 @@ public sealed class ReviewTools(Rulebook rulebook)
 
     private static string Capitalize(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];
 
+    private static string Article(string word) => word.Length > 0 && "aeiou".Contains(char.ToLowerInvariant(word[0])) ? "an" : "a";
+
     private static string Footer(StringBuilder text, Book book)
     {
         text.Append("Rules as published from commit ").Append(book.Commit.Length > 12 ? book.Commit[..12] : book.Commit)
@@ -546,18 +563,20 @@ public sealed class Declared
 
         if (framework)
         {
+            var reading = entry.IsModeExempt(book) ? $"It does not bind {Article(entry.Type)} {entry.Type} entry either way." : "The rules below read it as standard.";
+
             if (entry.Mode == null)
             {
-                findings.Add("`mode` is missing: a framework entry declares \"standard\" or \"tuned\". The rules below read it as standard.");
+                findings.Add($"`mode` is missing: a framework entry declares \"standard\" or \"tuned\". {reading}");
             }
             else if (!book.Meta.Modes.Contains(entry.Mode))
             {
-                findings.Add($"`mode` is \"{entry.Mode}\", which is neither \"standard\" nor \"tuned\". The rules below read it as standard.");
+                findings.Add($"`mode` is \"{entry.Mode}\", which is neither \"standard\" nor \"tuned\". {reading}");
             }
         }
         else if (entry.Mode != null && entry.Type != null && book.Meta.Types.Contains(entry.Type))
         {
-            findings.Add($"`mode` means nothing for a(n) {entry.Type} entry: its type's rules apply whatever it says. Leave it out.");
+            findings.Add($"`mode` means nothing for {Article(entry.Type)} {entry.Type} entry: its type's rules apply whatever it says. Leave it out.");
         }
 
         if (root.TryGetProperty("enabled", out var enabled))
@@ -603,7 +622,7 @@ public sealed class Declared
         {
             if (entry.Type != null && book.Meta.Types.Contains(entry.Type) && !framework)
             {
-                findings.Add($"`completeness` is graded for framework entries only; a(n) {entry.Type} entry leaves it out.");
+                findings.Add($"`completeness` is graded for framework entries only; {Article(entry.Type)} {entry.Type} entry leaves it out.");
             }
             else if (completeness.ValueKind != JsonValueKind.Object)
             {
@@ -636,6 +655,30 @@ public sealed class Declared
             findings.Add("`completeness` is missing: the entry is unassessed and keeps its whole score. The review grades the four axes against the code.");
         }
 
+        if (framework)
+        {
+            // a framework entry runs every profile its league scores in each family it enters (frameworks/_index.md, Coverage)
+            foreach (var family in tests.Select(t => book.Profiles.First(p => p.Id == t)).GroupBy(p => p.Family))
+            {
+                var missing = book.Profiles.Where(p => p.Family == family.Key && p.Scored.Framework && !p.New && !tests.Contains(p.Id)).Select(p => p.Id).ToList();
+
+                if (missing.Count > 0)
+                {
+                    findings.Add($"`tests` enters the {family.First().FamilyLabel} family without {string.Join(", ", missing)}: a framework entry runs every scored profile of each family it enters, or it is an engine.");
+                }
+            }
+
+            if (completeness.ValueKind == JsonValueKind.Object)
+            {
+                var undone = new[] { "routing", "request", "response" }.Where(a => completeness.TryGetProperty(a, out var v) && v.ValueKind == JsonValueKind.False).ToList();
+
+                if (undone.Count > 0)
+                {
+                    findings.Add($"`completeness` says {string.Join(", ", undone)} is not done: check that the server does it at all. One that leaves routing, request parsing or response building to the application is an engine, not a framework.");
+                }
+            }
+        }
+
         if (root.TryGetProperty("maintainers", out var maintainers) && (maintainers.ValueKind != JsonValueKind.Array || maintainers.GetArrayLength() == 0))
         {
             findings.Add("`maintainers` names nobody: a pull request that changes the entry notifies no one.");
@@ -649,8 +692,9 @@ public sealed class Declared
         var what = Type switch
         {
             null => "An entry of no declared type",
-            _ when book.Meta.FrameworkTypes.Contains(Type) => $"A {Type} framework entry in {(Mode is "tuned" ? "tuned" : "standard")} mode",
-            _ => $"A(n) {Type} entry"
+            _ when book.Meta.ModeExempt.Contains(Type) => $"{Capital(Article(Type))} {Type} framework entry, which its mode ({Mode ?? "none"}) does not bind",
+            _ when book.Meta.FrameworkTypes.Contains(Type) => $"{Capital(Article(Type))} {Type} framework entry in {(Mode is "tuned" ? "tuned" : "standard")} mode",
+            _ => $"{Capital(Article(Type))} {Type} entry"
         };
 
         var on = string.Join(" on ", new[] { Language, Engine }.Where(s => !string.IsNullOrEmpty(s)));
@@ -669,17 +713,26 @@ public sealed class Declared
         {
             "all" => true,
             "framework" => framework,
-            "standard" => framework && Mode != "tuned",
-            "tuned" => framework && Mode == "tuned",
+            "standard" => framework && !IsModeExempt(book) && Mode != "tuned",
+            "tuned" => framework && !IsModeExempt(book) && Mode == "tuned",
             "engine" => Type == "engine",
             "infrastructure" => Type == "infrastructure",
             _ => false
         };
     }
 
-    /// <summary>Which rule of a profile's box binds the entry: its mode for a framework, else its type.</summary>
+    /// <summary>Whether the entry is of a framework tier the Standard and Tuned rules do not bind.</summary>
+    public bool IsModeExempt(Book book) => Type != null && book.Meta.ModeExempt.Contains(Type);
+
+    /// <summary>Which rule of a profile's box binds the entry: its mode for a framework, the engine rule for a tier the
+    /// mode rules do not bind, else its type.</summary>
     public string RuleKey(Book book)
     {
+        if (IsModeExempt(book))
+        {
+            return "engine";
+        }
+
         if (Type != null && book.Meta.FrameworkTypes.Contains(Type))
         {
             return Mode == "tuned" ? "tuned" : "standard";
@@ -702,6 +755,10 @@ public sealed class Declared
             _ => false
         };
     }
+
+    private static string Article(string word) => word.Length > 0 && "aeiou".Contains(char.ToLowerInvariant(word[0])) ? "an" : "a";
+
+    private static string Capital(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];
 
     private static string Text(JsonElement root, string key, List<string> findings)
     {

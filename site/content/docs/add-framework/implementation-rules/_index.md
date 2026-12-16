@@ -6,7 +6,7 @@ weight: 5
 rules: all
 ---
 
-Every entry declares a **type** in `meta.json` - what it is and how it is ranked. The split is about what the entry *is*, not how featureful it is: a server applications are written against is a framework entry however thin, and the framework tiers then grade how production-proven it is. Framework entries (Flagship / Emerging / Experimental) additionally declare a **mode** (Standard or Tuned). The rules on [Every Entry](all-entries/) apply to all of them; each type and mode adds its own.
+Every entry declares a **type** in `meta.json` - what it is and how it is ranked. The split is about what the entry does: a framework entry does the application's HTTP work for it - routing, request parsing, response building - and an engine leaves that work to the application. The framework tiers then grade how production-proven a framework is. Framework entries (Flagship / Emerging / Experimental) additionally declare a **mode** (Standard or Tuned). The rules on [Every Entry](all-entries/) apply to all of them; each type and mode adds its own.
 
 {{< cards >}}
   {{< card link="all-entries" title="Every Entry" subtitle="The rules that bind every entry, whatever its type and mode: pinned sources, the mounted inputs, responses computed per request." icon="shield-check" >}}
@@ -24,6 +24,6 @@ An entry follows the rules for [every entry](all-entries/), then the rules of it
 The type follows what the entry is, in this order:
 
 1. A released reverse proxy or static-file server, run from its own configuration, that answers the benchmark's endpoints only through modules loaded the way the server documents, is **infrastructure**. Endpoints written in a general scripting layer it embeds - Lua, PHP, mruby - make it a framework entry.
-2. Handlers written directly against a protocol interface - WSGI, ASGI, Rack, Ring, FastCGI - or a server written for the entry, make it an **engine**.
-3. Anything else is a **framework** entry: a runtime's built-in server and a low-level server library people ship services on included. Its tier is then a question of how proven it is in production.
+2. Handlers written directly against a protocol interface - WSGI, ASGI, Rack, Ring, FastCGI - a server that leaves routing, request parsing or response building to the application (a runtime's built-in server, a low-level server library), or a server written for the entry, make it an **engine**.
+3. A server that routes requests, parses them and builds responses for the application is a **framework** entry, as long as it also runs every scored profile of each family it enters. Its tier then grades how proven it is in production.
 

@@ -6,19 +6,19 @@ weight: 2
 rules: engine
 ---
 
-Engine entries (`type: engine`) are HTTP implementations that applications are not written against - raw sockets, custom parsers, low-level I/O, built to show what a transport or a technique can do rather than to host application code. They are not frameworks and are ranked separately. (Reverse proxies and static-file servers like nginx and h2o are classified as [Infrastructure](../infrastructure/), not Engine.)
+Engine entries (`type: engine`) are HTTP implementations that do not do the application's HTTP work for it: raw sockets, custom parsers and low-level I/O built to show what a transport or a technique can do, protocol hosts, and servers - however widely applications are written against them - that leave routing, request parsing or response building to the application. They are not frameworks and are ranked separately. (Reverse proxies and static-file servers like nginx and h2o are classified as [Infrastructure](../infrastructure/), not Engine.)
 
 ## What qualifies as an engine
 
 - Raw TCP socket servers with custom HTTP parsing
 - Direct io_uring or epoll implementations
 - Application-server hosts, where your code is written against a protocol interface rather than the server's own API - a WSGI or ASGI server, a Rack handler
+- A runtime's built-in HTTP server - `node:http`, `Deno.serve`, `Bun.serve`, Go's `net/http` - and low-level server libraries: servers that leave routing, request parsing or response building to the application
+- An entry that would otherwise be a framework but writes its own JSON or TLS, or cannot run every scored profile of a family it enters
 
 ## What does not
 
-A server whose own API is the surface applications are written and deployed on is a **framework** entry, however thin it is. A runtime's built-in HTTP server - `node:http`, `Deno.serve`, `Bun.serve`, Go's `net/http` - is a framework entry, and so is a low-level server library that people ship services on directly.
-
-Having no router, no middleware stack and no ecosystem does not make something an engine - see [Frameworks](../frameworks/).
+A server that routes requests, hands the handler the request already parsed and builds the response is a [framework](../frameworks/) entry, however young it is: its tier says how proven it is.
 
 ## Rules
 

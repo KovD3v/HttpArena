@@ -10,7 +10,7 @@ Standard is the default mode for a framework entry (`mode: standard`). It measur
 
 ## Use framework-level APIs
 
-If a framework provides a documented, high-level way to accomplish a task, the benchmark implementation **must** use it. Bypassing the framework to hand-roll a faster solution is not permitted. Documented means shown in the framework's documentation, API reference or official examples for the version the entry pins.
+If a framework provides a documented, high-level way to accomplish a task, the benchmark implementation **must** use it. Bypassing the framework to hand-roll a faster solution is not permitted. Documented means shown in the framework's documentation, API reference or official examples for the version the entry pins. Where a framework offers a leaner API beside its main one - one that leaves features out to run faster - using it makes the entry tuned.
 
 {{< tabs items="Good,Bad" >}}
 
@@ -54,6 +54,8 @@ Build options are settings too. A compile-time option the framework ships off an
 - Experimental or unstable options that trade safety for speed
 - Settings that disable buffering, validation, or error handling
 - Build options the framework ships off for production, and profiles for profile-guided optimization trained on this benchmark's requests
+- Unless they are the framework's defaults: TCP_NODELAY, the order of TLS cipher suites, HTTP/2 stream and window limits, I/O buffer sizes and backpressure, and lending or reusing request body buffers
+- An allocator written for benchmarking. Production allocators (mimalloc, jemalloc) are fine
 
 ## Released versions, used as released
 
@@ -68,6 +70,8 @@ The framework is built the way it is released: no patches to its source, no fork
 If the ecosystem has a well-established, production-grade library for a task (database driver, JSON serializer, template engine, TLS stack), use it. Experimental or hand-rolled alternatives solely for benchmark performance are not permitted.
 
 A library is well-established when it is the language's standard library, the one the language's major frameworks use by default, or one with a record of production use well beyond this framework and this entry: projects that depend on it, releases that predate the entry, and maintainers of its own.
+
+JSON is serialized by the framework's own default serializer or the language's main one, and the whole body goes through it. Postgres is reached through an established driver with raw SQL - no ORM; a framework's own driver or a pipelining client makes the entry tuned.
 
 **Exception:** a library the framework bundles - shipped and documented as part of the framework - or officially recommends is acceptable. The recommendation does not cover a library written by the framework's own authors around the benchmark: a library they publish beside the framework counts only if it is well-established on its own terms. A feature of the framework itself is its API, and [Use framework-level APIs](#use-framework-level-apis) applies to it instead.
 
@@ -87,7 +91,8 @@ name does not change what a user of the framework actually gets, and what a user
 gets is what these numbers are meant to report.
 
 **The cache must follow the disk.** Replace a file and the next response must
-carry the new bytes. A cache that is filled once and never revalidated is serving
+carry the new bytes. Nothing fills the cache ahead of the requests either, not
+even the framework's own: no file is read at startup to warm it. A cache that is filled once and never revalidated is serving
 something the filesystem no longer contains, which is not serving files - it is
 replaying them.
 
@@ -128,8 +133,10 @@ Standard.
 ## Deployment-environment tuning
 
 Adapting to the benchmark hardware is permitted:
-- Setting worker count to match CPU cores
-- Configuring connection pool sizes
-- Adjusting memory limits for the container
+- Worker, process and acceptor counts, read from the CPUs the container gets when the server starts, never hard-coded
+- One process per core on SO_REUSEPORT, where the runtime needs it to use every core
+- The listen backlog
+- Connection pool sizes
+- Memory limits for the container
 
 The boundary is: **adapt to the environment, do not exploit it.**

@@ -30,6 +30,7 @@ Tuned mode (`mode: tuned`) gives a framework entry more freedom. It can use non-
 
 - The rules for [every entry](/docs/add-framework/implementation-rules/all-entries/): pinned sources, the entry's code in the repository, the mounted inputs, every response computed for its request, every request treated the same
 - Must use the framework's HTTP server (not a raw socket replacement)
+- The framework parses the request's parameters and body; the entry does not parse them by hand
 - Must implement all endpoint specs correctly
 - Must pass the validation suite
 - The framework dependency must be a real, published framework: released by its maintainers through a package registry or a tagged release (a pre-release counts), not a fork made for the entry

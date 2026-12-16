@@ -30,7 +30,7 @@ Create a `meta.json` file in your framework directory:
 | `display_name` | Name shown on the leaderboard |
 | `language` | Programming language (e.g., `Go`, `Rust`, `C#`, `Java`) |
 | `engine` | HTTP server engine (e.g., `Kestrel`, `Tomcat`, `hyper`) |
-| `type` | `flagship`, `emerging` or `experimental` for frameworks - servers you write application code against, tiered by how production-proven they are; `engine` for implementations applications are not written against (raw sockets, WSGI/ASGI hosts); `infrastructure` for reverse proxies / static-file servers. See [Implementation Rules](implementation-rules/) |
+| `type` | `flagship`, `emerging` or `experimental` for frameworks - servers that route requests, parse them and build responses for the application, tiered by how production-proven they are; `engine` for servers that leave that work to the application (raw sockets, WSGI/ASGI hosts, a runtime's built-in server); `infrastructure` for reverse proxies / static-file servers. See [Implementation Rules](implementation-rules/) |
 | `mode` | Frameworks only: `standard` (default - idiomatic, production-style usage) or `tuned` (non-default config / optimizations) |
 | `completeness` | Frameworks only: which of `routing`, `middleware`, `request` and `response` the framework does for you. Each one set to `false` takes 2.5% off the composite; an axis you leave out reads as done, and omitting the field scores a full ×1.00. Omit it entirely on an entry that runs only WebSocket or gRPC profiles - the factor never applies on those boards. See [Completeness](/docs/scoring/completeness/) |
 | `description` | Shown in the framework detail popup on the leaderboard |
@@ -78,6 +78,6 @@ Directories that share a `display_name` are one entry on the board, so they decl
 | `echo-ws-pipeline` | WebSocket | `/ws` echo (port 8080), 16 messages in flight |
 | `echo-ws-limited` | WebSocket | `/ws` echo (port 8080), new connection every 10 messages |
 
-Only include profiles your framework supports. Frameworks missing a profile simply don't appear in that profile's leaderboard.
+A framework entry subscribes to every scored profile of each family it enters ([Coverage](/docs/add-framework/implementation-rules/frameworks/#coverage)); engine and infrastructure entries list the profiles they support. An entry missing a profile doesn't appear in that profile's leaderboard.
 
 Per-profile endpoint contracts, request/response shapes, and validation rules live under the [Test Profiles](/docs/test-profiles/) section - link to the specific profile's Implementation page from your PR description when adding a new framework.

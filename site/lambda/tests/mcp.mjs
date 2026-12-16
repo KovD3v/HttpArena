@@ -89,6 +89,22 @@ await check("entry_rules gives an engine the engine rules and no completeness", 
     return error ?? (text.includes("standard#use-framework-level-apis") ? "standard rules in it" : has(text, "engine#rules", "**Engine:**", "graded for framework entries only"));
 });
 
+await check("entry_rules holds an experimental entry to the engine rule of each profile, not to its mode", async () => {
+    const experimental = JSON.stringify({ display_name: "x", language: "Go", engine: "x", type: "experimental", mode: "standard", description: "d",
+                                          repo: "r", enabled: true, tests: ["json-tls"], maintainers: ["m"], completeness: {} });
+    const { error, text } = await call("entry_rules", { meta: experimental });
+    if (error) return error;
+    if (text.includes("standard#use-framework-level-apis")) return "standard rules in it";
+    return has(text, "frameworks#coverage", "**Engine (binds an experimental entry", "which its mode (standard) does not bind");
+});
+
+await check("entry_rules finds a framework entry missing scored profiles of a family it enters", async () => {
+    const partial = JSON.stringify({ display_name: "x", language: "Go", engine: "x", type: "emerging", mode: "standard", description: "d",
+                                     repo: "r", enabled: true, tests: ["baseline-h2"], maintainers: ["m"], completeness: { routing: false } });
+    const { error, text } = await call("entry_rules", { meta: partial });
+    return error ?? has(text, "enters the HTTP/2 family without static-h2, baseline-h2c, json-h2c", "says routing is not done");
+});
+
 await check("entry_rules refuses what is not JSON", async () => {
     const { error } = await call("entry_rules", { meta: "{ not json" });
     return error?.includes("not valid JSON") ? null : `answered ${error ?? "without an error"}`;
