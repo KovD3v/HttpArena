@@ -24,16 +24,16 @@ Tuned mode (`mode: tuned`) gives a framework entry more freedom. It can use non-
 
 - **Pre-computed response bodies** - serializing a fixed response at startup and returning the same bytes per request (e.g. caching a JSON blob and writing it back unchanged). The serialization + compression work is the workload; bypassing it defeats the measurement.
 - **Response caching** - memoizing the full HTTP response body keyed by URL/params and replaying it. This is distinct from upstream data caching, which is allowed only where a profile calls for it: the cache-aside reads of Production Stack. Its JWT verification is never cached, and the database profiles query the database on every request.
-- **Hand-rolled static file caching** - reading the directory into a map at startup, holding pre-loaded buffers, or memory-mapping the files in the entry. Serving static files from memory is allowed, but the cache has to be the framework's own static file handler rather than one assembled here, and it has to follow the disk: replace a file and the next response must carry the new bytes. Pre-rendered response headers and pre-compressed `.gz`/`.br` variants on disk are still fine.
+- **Hand-rolled static file caching** - a cache assembled in the entry. The [static file rules](/docs/add-framework/implementation-rules/static-files/) bind tuned entries as they bind Standard: the cache is the framework's own and follows the disk. Pre-rendered response headers and the pre-compressed `.gz`/`.br` variants on disk are fine.
 
 ## What is still required
 
 - The rules for [every entry](/docs/add-framework/implementation-rules/all-entries/): pinned sources, the entry's code in the repository, the mounted inputs, every response computed for its request, every request treated the same
 - Must use the framework's HTTP server (not a raw socket replacement)
-- The framework parses the request's parameters and body; the entry does not parse them by hand
+- The framework parses the request: the path, query string, headers and body come from its request API, never from the entry reading the raw request. Any JSON library may then read a body the framework hands over
 - Must implement all endpoint specs correctly
 - Must pass the validation suite
-- The framework dependency must be a real, published framework: released by its maintainers through a package registry or a tagged release (a pre-release counts), not a fork made for the entry
+- The framework dependency must be a real, published framework: released by its maintainers through a package registry or a tagged release (a pre-release counts), not a fork made for the entry. A build-time patch to the framework is allowed when the entry's README names it and says why
 
 ## When to choose Tuned
 

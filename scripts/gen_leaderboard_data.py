@@ -2142,6 +2142,7 @@ def write_llms_txt(tree, content, families, fw_lang, current, round_name, profil
 RULE_SCOPES = ("all", "framework", "standard", "tuned", "engine", "infrastructure")
 RULE_REVIEW = "add-framework/reviewing"
 RULE_META = "add-framework/meta-json"
+RULE_SPEC = "test-profiles/compliance/implementation"
 TYPE_RULE_LABELS = (("standard", "Standard"), ("tuned", "Tuned"), ("engine", "Engine"),
                     ("infrastructure", "Infrastructure"))
 # the suites `spec` in meta.json may list, as test-profiles/compliance/ names them
@@ -2183,23 +2184,26 @@ def _agent_md(body, curdir, selfid, ids):
                                                          flags=re.S)))
 
     def link(m):
-        kind, target, anchor = _resolve(m.group(2), curdir, ids)
+        label, href = m.group(m.lastindex - 1), m.group(m.lastindex)
+        kind, target, anchor = _resolve(href, curdir, ids)
         if kind == "doc":
             url = SITE + _doc_url(target) + ("#" + anchor if anchor else "")
         elif kind == "anchor":
             url = SITE + _doc_url(selfid) + "#" + anchor
         else:
             url = SITE + target if target.startswith("/") else target
-        return "[%s](%s)" % (m.group(1), url)
+        return "[%s](%s)" % (label, url)
 
     body = re.sub(r"\{\{<\s*type-rules\s+(.*?)\s*>\}\}", typerules, body, flags=re.S)
     body = re.sub(r"\{\{<\s*tabs\s+(.*?)\s*>\}\}(.*?)\{\{<\s*/tabs\s*>\}\}", tabs, body, flags=re.S)
     body = re.sub(r"\{\{<\s*cards\s*>\}\}(.*?)\{\{<\s*/cards\s*>\}\}", cards, body, flags=re.S)
     body = re.sub(r"\{\{[<%].*?[>%]\}\}", "", body, flags=re.S)
-    # links last, and outside fenced code, which shows what it shows
+    # links last, and outside code, which shows what it shows: a fenced block is skipped whole, and
+    # one pass takes either an inline code span, left as it is, or a link, whose label may hold code
+    inline = re.compile(r"(``.+?``|`[^`\n]*`)|(?<!!)\[((?:[^\]`]|`[^`\n]*`)+)\]\(([^)\s]+)\)")
     parts = re.split(r"(^```.*?^```[ \t]*$)", body, flags=re.S | re.M)
     for i in range(0, len(parts), 2):
-        parts[i] = re.sub(r"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)", link, parts[i])
+        parts[i] = inline.sub(lambda m: m.group(1) or link(m), parts[i])
     return re.sub(r"\n{3,}", "\n\n", "".join(parts)).strip()
 
 
@@ -2287,6 +2291,20 @@ def build_rulebook():
                 "validation": md(vdid) if vdid in source else "",
             })
 
+    # the /spec route the compliance suites run against: no profile of the board, but a contract
+    # every entry keeps whose `spec` lists h1 or h2
+    raw = source[RULE_SPEC][0].read_text(encoding="utf-8")
+    box = re.search(r"\{\{<\s*type-rules\s+(.*?)\s*>\}\}", raw, flags=re.S)
+    vdid = RULE_SPEC.rsplit("/", 1)[0] + "/validation"
+    spec = {"id": "spec", "label": "Compliance (/spec)", "blurb": "The route the protocol-compliance suites run against; nothing on it is measured.",
+            "category": "Compliance", "family": "spec", "familyLabel": "Compliance",
+            "scored": {"framework": False, "engine": False, "infrastructure": False}, "new": False,
+            "url": SITE + _doc_url(RULE_SPEC),
+            "rules": {k: v for k, v in _attrs(box.group(1)).items() if k in dict(TYPE_RULE_LABELS)} if box else {},
+            "implementation": md(RULE_SPEC),
+            "validationUrl": SITE + _doc_url(vdid) if vdid in source else "",
+            "validation": md(vdid) if vdid in source else ""}
+
     # the keys meta.json may hold: the first column of meta-json.md's table of fields
     meta_md = source[RULE_META][0].read_text(encoding="utf-8")
     meta_keys = re.findall(r"^\|\s*`([a-z_]+)`\s*\|", meta_md.split("## Fields", 1)[-1].split("\n## ", 1)[0], flags=re.M)
@@ -2303,6 +2321,7 @@ def build_rulebook():
                    "url": SITE + _doc_url(RULE_REVIEW), "markdown": md(RULE_REVIEW)},
         "pages": rule_pages,
         "profiles": profiles,
+        "spec": spec,
         "meta": {"types": [*CMP_TYPES, "engine", "infrastructure"], "frameworkTypes": list(CMP_TYPES),
                  "modes": ["standard", "tuned"], "modeExempt": list(MODE_EXEMPT), "axes": list(CMP_AXES),
                  "spec": list(SPEC_SUITES),

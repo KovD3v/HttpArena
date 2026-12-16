@@ -29,7 +29,7 @@ There is no bonus half. Doing the work a framework exists to do is the baseline,
 | **Request** | The request arrives already made - path parameters, query parameters and headers read straight off it, and a body you can take **buffered or as a stream**, parsed as JSON or a form, without assembling it from raw chunks. |
 | **Response** | The response is declared rather than assembled - status, headers and body together in one call, JSON serialized for you, a file or a stream usable as a body. |
 
-Each axis is all-or-nothing. A server that gives you path parameters and a query string but makes you collect the body out of `onData` callbacks has not done the **Request** axis: the handler still cannot ask for what it needs and get it.
+Each axis is all-or-nothing. A server that gives you path parameters and a query string but makes you collect the body out of `onData` callbacks has not done the **Request** axis: the handler still cannot ask for what it needs and get it. One that takes a status, headers and a body from the handler but leaves JSON serialization to you has not done the **Response** axis.
 
 **Nothing outside that path is graded:** not templating, ORM or database integration, DI containers, background jobs, CLI tooling, ecosystem size, popularity or documentation. Those matter when you choose a framework, but they are not the surface this benchmark exercises, and a server that ships none of them can still hand you a first-class request.
 
@@ -43,11 +43,11 @@ Framework entries declare the axes they *do not* do in `meta.json`. An axis you 
 }
 ```
 
-An entry that omits the field entirely is unassessed and scores ×1.00 - unassessed is not the same as missing everything. A framework entry that runs any HTTP/1.1, HTTP/2, HTTP/3 or Gateway profile declares it, `{}` when it does all four. Propose the values in your PR with a sentence of justification; they may be adjusted on review, and they mean the same thing in every language.
+An entry that omits the field entirely is unassessed and scores ×1.00 - unassessed is not the same as missing everything. A framework entry that runs any profile outside the WebSocket and gRPC boards declares it, `{}` when it does all four. Propose the values in your PR with a sentence of justification; they may be adjusted on review, and they mean the same thing in every language.
 
 Two rules decide the values:
 
-- **Grade what the entry uses, not what the framework ships.** A benchmark implementation that bypasses its framework's router to hand-roll a faster path has no routing. In [Standard mode](/docs/add-framework/implementation-rules/frameworks/standard/) bypassing the framework is not allowed at all; a tuned entry may do it, and the axis it bypasses is graded as not done.
+- **Grade what the entry uses, not what the framework ships.** A benchmark implementation that bypasses its framework's router to hand-roll a faster path has no routing. In [Standard mode](/docs/add-framework/implementation-rules/frameworks/standard/) bypassing the framework is not allowed at all; a tuned entry may skip its router, and routing is then graded as not done, but the framework still parses the request.
 - **Grade the surface you write against.** A server that embeds a fast C++ core but exposes only `onData`/`onAborted` for bodies is graded on the callbacks, not the core.
 - **Middleware is the one axis read off the surface rather than the run.** A benchmark has no cross-cutting concern to install, so no entry would ever score it if it were read off the handler. It counts as done when the server the entry is written against gives the author a pipeline to put one in - not when this particular handler happens to use it. The other three axes are exercised by every entry on every request, so they are graded on the code.
 

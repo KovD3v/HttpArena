@@ -10,11 +10,11 @@ These rules bind every entry: frameworks in either mode, engines and infrastruct
 
 ## Build from pinned sources
 
-Everything the image is built from is named exactly, so that building it again measures the same code.
+Everything the image is built from is named, so that building it again measures the same code.
 
 - The framework and every library the entry uses are pinned: an exact version in the manifest, a version range with the lockfile committed beside it, or a git tag or full commit hash.
 - A branch (`main`, `master`, a release branch), a git clone without a ref, `latest`, and a range such as `^1.8`, `~2` or `*` with no lockfile are not pinned.
-- Base images name a release of the runtime (`node:22-slim`, `golang:1.23`), never `latest`, `nightly` or `edge`.
+- Base images name a version of the runtime - a release line such as `node:22-slim` or `golang:1.23` is enough, and a pre-release only where the entry's mode allows one - never a moving tag such as `latest`, `nightly` or `edge`.
 
 A pin moves only in a pull request, where the review reads what the new version changed.
 
@@ -31,8 +31,8 @@ The code written for the benchmark - routes, handlers, templates, configuration,
 The benchmark's inputs come from the runner at run time, never from the image:
 
 - `/data/dataset.json` is read from the mount when the server starts. It is not copied into the image or written into the source.
-- `/data/static/` is served from the mount. The [static rules](/docs/add-framework/implementation-rules/frameworks/standard/#static-files-the-cache-is-the-framework-s-not-the-entry-s) say what may sit in memory.
-- Every TLS listener serves `/certs/server.crt` with `/certs/server.key`. A certificate generated at build or start, or baked into the image, is not that certificate, and a cheaper key type is not the benchmark's handshake.
+- `/data/static/` is served from the mount. The [static file rules](/docs/add-framework/implementation-rules/static-files/) say what may sit in memory.
+- Every TLS listener serves `/certs/server.crt` with `/certs/server.key` - except the [TLS check](/docs/test-profiles/h1/tls/validation/)'s listener on port 9000, which reads `/certs-tls`. A certificate generated at build or start, or baked into the image, is not that certificate, and a cheaper key type is not the benchmark's handshake.
 - The database is the one at `DATABASE_URL`, with no more than `DATABASE_MAX_CONN` connections open to it.
 
 ## Compute every response
@@ -45,13 +45,13 @@ These are not kept answers, and are allowed:
 - the dataset parsed into memory at start as values, not as serialized text, and a database connection pool
 - buffers and objects reused once they have been cleared
 
-The exceptions are named where they apply. On the static profiles, file contents may sit in memory in the server's own static file handling, as long as that cache follows the disk - a replaced file changes the next response, or within 30 seconds on an infrastructure entry - and each profile's box says the rest. Production Stack's cache-aside keeps items and users, as rows or as their JSON, under that profile's rules. On the database profiles every request queries the database.
+The exceptions are named where they apply. On the static profiles, file contents may sit in memory as the [static file rules](/docs/add-framework/implementation-rules/static-files/) allow. Production Stack's cache-aside keeps items and users, as rows or as their JSON, under that profile's rules. On the database profiles every request queries the database.
 
 ## Treat every request the same
 
 The server answers a request the same way whoever sends it. Nothing recognizes the load generator, the validation suite, the benchmark's own requests or the profile being run - by User-Agent, header order, exact bytes, connection counts, timing, the ports in use, the container's limits or an environment variable - to take a path that an ordinary client sending the same request would not get.
 
-Optimizing for a kind of request is fine: a faster path for a `GET` without a body serves every such `GET`. What is not allowed is a path keyed on the benchmark: its templates, its clients, or the fact that it is running. The server also behaves the same under validation and under load: nothing relaxes parsing, checks or work when the traffic is heavy.
+Optimizing for a kind of request is fine: a faster path for a `GET` without a body serves every such `GET`. What is not allowed is a path keyed on the benchmark: its templates, its clients, or the fact that it is running. The server also behaves the same under validation and under load: nothing skips parsing, validation or part of a response when the traffic is heavy.
 
 Sizing workers, tables, pools or heaps from the CPUs, file descriptors and memory the container gets is adapting to the environment, not recognizing the profile, and so is starting a database client because `DATABASE_URL` is set.
 

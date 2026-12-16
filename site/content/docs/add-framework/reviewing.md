@@ -50,9 +50,9 @@ Each finding names:
 
 A finding is one of these:
 
-- **Violation**: breaks a rule as written. It has to change before merge, or the entry moves to where it is allowed.
+- **Violation**: breaks a rule as written, or the profile's contract. It has to change before merge.
 - **Reclassify**: the code is fine, but only in another mode or type, so `meta.json` changes.
-- **Bug**: does not break a rule, but fails the profile's contract or costs the entry its own numbers.
+- **Bug**: breaks no rule, but costs the entry its own numbers - a listener on one thread, a pool too small. A bug does not block a merge.
 - **Note**: anything else worth saying. Notes never block a merge.
 
 A problem that is already on `main` and that the pull request neither adds nor touches is reported as a follow-up, and does not hold the pull request back. When a rule's text leaves a case open, the review says so rather than deciding it: the rule is changed first, and the entries follow.

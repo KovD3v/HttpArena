@@ -105,6 +105,21 @@ await check("entry_rules finds a framework entry missing scored profiles of a fa
     return error ?? has(text, "enters the HTTP/2 family without static-h2, baseline-h2c, json-h2c", "says routing is not done");
 });
 
+await check("entry_rules gives the /spec route's rule to an entry whose spec lists h1", async () => {
+    const withSpec = JSON.stringify({ display_name: "x", language: "Go", engine: "x", type: "emerging", mode: "tuned", description: "d",
+                                      repo: "r", enabled: true, tests: ["echo-ws"], spec: ["h1"], maintainers: ["m"] });
+    const { error, text } = await call("entry_rules", { meta: withSpec });
+    if (error) return error;
+    if (text.includes("`completeness` is missing")) return "asks a WebSocket-only entry for completeness";
+    return has(text, "### Compliance (/spec) (`spec`)", "**Tuned:**");
+});
+
+await check("profile and rule find the /spec route, and a profile by its link", async () => {
+    const spec = await call("profile", { name: "spec" });
+    const byLink = await call("rule", { id: "https://http-arena.com/docs/test-profiles/h1/json-tls/implementation/" });
+    return spec.error ?? byLink.error ?? has(spec.text + byLink.text, "## Implementation guidelines", "JSON TLS (`json-tls`)");
+});
+
 await check("entry_rules refuses what is not JSON", async () => {
     const { error } = await call("entry_rules", { meta: "{ not json" });
     return error?.includes("not valid JSON") ? null : `answered ${error ?? "without an error"}`;

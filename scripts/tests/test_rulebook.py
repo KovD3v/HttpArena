@@ -72,6 +72,18 @@ class RulebookTests(unittest.TestCase):
                     if anchor:
                         self.assertIn(anchor, ids[path.strip("/")], url)
 
+    def test_the_spec_route_has_its_rules_and_contract(self):
+        spec = self.book["spec"]
+        self.assertTrue(spec["url"].endswith("/docs/test-profiles/compliance/implementation/"))
+        for key in ("standard", "tuned", "engine", "infrastructure"):
+            self.assertTrue(spec["rules"].get(key), f"no {key} rule")
+
+    def test_links_inside_code_are_left_alone(self):
+        md = g._agent_md("See `[a](b)` and ``[c](d)`` and [e](/docs/f/).", "x", "x/y", {"f"})
+        self.assertIn("`[a](b)`", md)
+        self.assertIn("``[c](d)``", md)
+        self.assertIn("[e](https://http-arena.com/docs/f/)", md)
+
     def test_meta_json_fields_come_from_its_page(self):
         keys = self.book["meta"]["keys"]
         for key in ("display_name", "type", "mode", "tests", "spec", "completeness", "maintainers"):

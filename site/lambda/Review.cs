@@ -22,7 +22,12 @@
 
 using System.ComponentModel.DataAnnotations;
 
-public sealed record Book(string Site, string Commit, RuleSection Review, RulePage[] Pages, ProfileRules[] Profiles, MetaFields Meta);
+/// <summary>The rules as published. Spec is the /spec route's contract, which the compliance suites run against.</summary>
+public sealed record Book(string Site, string Commit, RuleSection Review, RulePage[] Pages, ProfileRules[] Profiles, ProfileRules Spec, MetaFields Meta)
+{
+    /// <summary>A profile, or the /spec route, by its id or its link; null where there is none.</summary>
+    public ProfileRules Find(string wanted) => Profiles.Append(Spec).FirstOrDefault(p => p.Id == wanted || p.Url == wanted || p.Url == Site + wanted);
+}
 
 /// <summary>A page of rules, and whom they bind: all, framework, standard, tuned, engine or infrastructure.</summary>
 public sealed record RulePage(string Key, string Title, string Scope, string Url, RuleSection[] Rules);
@@ -184,39 +189,18 @@ public sealed class ReviewTools(Rulebook rulebook)
                     continue;
                 }
 
-                text.Append("### ").Append(profile.Label).Append(" (`").Append(profile.Id).Append("`)\n\n");
-                text.Append(profile.Url).Append("\n\n");
-
-                var key = entry.RuleKey(book);
-
-                // a profile without an infrastructure rule binds infrastructure by its engine rule (infrastructure.md)
-                var why = "";
-
-                if (key == "infrastructure" && !profile.Rules.ContainsKey(key))
-                {
-                    key = "engine";
-                    why = " (this profile has no infrastructure rule, so its engine rule binds)";
-                }
-                else if (key == "engine" && entry.IsModeExempt(book))
-                {
-                    why = $" (binds {Article(entry.Type)} {entry.Type} entry: the profile's contract, with the approach free)";
-                }
-
-                if (key != null && profile.Rules.TryGetValue(key, out var rule))
-                {
-                    text.Append("**").Append(Capitalize(key)).Append(why).Append(":** ").Append(rule).Append("\n\n");
-                }
-                else
-                {
-                    text.Append("This profile states no rule for ").Append(key ?? entry.Type ?? "this type").Append(" entries: the rules above still apply.\n\n");
-                }
+                AppendBindingRule(text, profile, entry, book);
 
                 if (!entry.IsScoredOn(profile, book))
                 {
                     text.Append("Not counted in this entry's composite: the profile is reference only for its league.\n\n");
                 }
+            }
 
-                text.Append("Its contract and what validation checks: profile(\"").Append(profile.Id).Append("\").\n\n");
+            // h1 and h2 run their suites against /spec; h3 and ws need no route of the entry's
+            if (entry.Spec.Any(s => s is "h1" or "h2"))
+            {
+                AppendBindingRule(text, book.Spec, entry, book);
             }
 
             return Footer(text, book);
@@ -225,12 +209,12 @@ public sealed class ReviewTools(Rulebook rulebook)
 
     [Tool(ReadOnly = true, Idempotent = true)]
     [Summary("One test profile in full: its rules for each type and mode, its contract (endpoints, request and response, parameters) and what validation checks.")]
-    public async ValueTask<string> Profile([Summary("The profile's id, as meta.json lists it in tests: json-tls, static-h2, async-db ..."), MaxLength(64)] string name)
+    public async ValueTask<string> Profile([Summary("The profile's id, as meta.json lists it in tests: json-tls, static-h2, async-db ... - or spec, for the /spec route the compliance suites run against"), MaxLength(512)] string name)
     {
         var book = await rulebook.GetAsync();
 
-        var profile = book.Profiles.FirstOrDefault(p => p.Id == name.Trim())
-                      ?? throw new ProviderException(ResponseStatus.NotFound, $"No profile '{name}'. The profiles: {string.Join(", ", book.Profiles.Select(p => p.Id))}.");
+        var profile = book.Find(name.Trim())
+                      ?? throw new ProviderException(ResponseStatus.NotFound, $"No profile '{name}'. The profiles: {string.Join(", ", book.Profiles.Select(p => p.Id))}, and spec for the /spec route.");
 
         var text = new StringBuilder();
 
@@ -292,7 +276,7 @@ public sealed class ReviewTools(Rulebook rulebook)
 
         var parts = wanted.Split('#', 2);
 
-        if (book.Profiles.FirstOrDefault(p => p.Id == parts[0]) is { } profile)
+        if (book.Find(parts[0]) is { } profile)
         {
             text.Append("# ").Append(profile.Label).Append(" (`").Append(profile.Id).Append("`)\n\n").Append(profile.Url).Append("\n\n");
 
@@ -369,6 +353,39 @@ public sealed class ReviewTools(Rulebook rulebook)
         text.Append('\n');
 
         return Footer(text, book);
+    }
+
+    /// <summary>A profile's heading and the rule of its box that binds the entry, with a pointer to its contract.</summary>
+    private static void AppendBindingRule(StringBuilder text, ProfileRules profile, Declared entry, Book book)
+    {
+        text.Append("### ").Append(profile.Label).Append(" (`").Append(profile.Id).Append("`)\n\n");
+        text.Append(profile.Url).Append("\n\n");
+
+        var key = entry.RuleKey(book);
+
+        // a profile without an infrastructure rule binds infrastructure by its engine rule (infrastructure.md)
+        var why = "";
+
+        if (key == "infrastructure" && !profile.Rules.ContainsKey(key))
+        {
+            key = "engine";
+            why = " (this profile has no infrastructure rule, so its engine rule binds)";
+        }
+        else if (key == "engine" && entry.IsModeExempt(book))
+        {
+            why = $" (binds {Article(entry.Type)} {entry.Type} entry: the profile's contract, with the approach free)";
+        }
+
+        if (key != null && profile.Rules.TryGetValue(key, out var rule))
+        {
+            text.Append("**").Append(Capitalize(key)).Append(why).Append(":** ").Append(rule).Append("\n\n");
+        }
+        else
+        {
+            text.Append("This profile states no rule for ").Append(key ?? entry.Type ?? "this type").Append(" entries: the rules above still apply.\n\n");
+        }
+
+        text.Append("Its contract and what validation checks: profile(\"").Append(profile.Id).Append("\").\n\n");
     }
 
     /// <summary>Every word must be there; each occurrence counts, one in the title ten.</summary>
@@ -551,6 +568,13 @@ public sealed class Declared
         entry.Type = Text(root, "type", findings);
         entry.Mode = Text(root, "mode", findings);
 
+        if (entry.Type == null)
+        {
+            // the board ranks an entry without a type as emerging, so its rules are emerging's
+            entry.Type = "emerging";
+            findings.Add("`type` is not given, so the board reads it as emerging, and so do the rules below.");
+        }
+
         Text(root, "description", findings);
         Text(root, "repo", findings);
 
@@ -576,7 +600,7 @@ public sealed class Declared
         }
         else if (entry.Mode != null && entry.Type != null && book.Meta.Types.Contains(entry.Type))
         {
-            findings.Add($"`mode` means nothing for {Article(entry.Type)} {entry.Type} entry: its type's rules apply whatever it says. Leave it out.");
+            findings.Add($"`mode` is for framework entries: {Article(entry.Type)} {entry.Type} entry leaves it out. Its type's rules apply whatever it says, but the board still reads it, and one marked tuned drops out of the standard rankings.");
         }
 
         if (root.TryGetProperty("enabled", out var enabled))
@@ -650,9 +674,9 @@ public sealed class Declared
                 }
             }
         }
-        else if (framework)
+        else if (framework && !tests.Select(t => book.Profiles.First(p => p.Id == t).Family).All(f => f is "ws" or "grpc"))
         {
-            findings.Add("`completeness` is missing: the entry is unassessed and keeps its whole score. The review grades the four axes against the code.");
+            findings.Add("`completeness` is missing: the entry is unassessed and keeps its whole score. A framework entry that runs any profile outside the WebSocket and gRPC boards declares it; the review grades the four axes against the code.");
         }
 
         if (framework)

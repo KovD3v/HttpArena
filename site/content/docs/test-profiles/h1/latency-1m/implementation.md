@@ -68,7 +68,7 @@ The three shapes differ because the quantities do. CPU per request spans about 3
 
 The mean is the queueing signal. By Little's law it is the number of requests in flight divided by the rate, so a server that lets requests wait in order to amortise its wake-ups shows it here and nowhere else: among entries that answer without queueing it spans about 2x, and a mean ten times the best means a request spends nine tenths of its life waiting. That is worth nothing, hence one decade.
 
-p99.9 is still recorded on every row but no longer scored. One stall in a twenty-second run moves it a hundredfold - a 166 µs p99 next to a 25 ms p99.9 - and at the weight it carried that noise was deciding ranks.
+p99.9 is recorded on every row but not scored. One stall in a twenty-second run moves it a hundredfold - a 166 µs p99 next to a 25 ms p99.9 - so as a score it would let that noise decide ranks.
 
 `rateFactor` is the gate: full credit at 950,000 and above, falling proportionally below it, so a server that quietly serves less cannot look cheap. Nothing is rescaled so the leader lands on exactly 100 - no entry is simultaneously best on cost and both tails, and that gap is information.
 

@@ -10,7 +10,7 @@ The JSON over TLS profile serves `GET /json/{count}?m={multiplier}` over HTTP/1.
 ## How it works
 
 1. The framework loads `/data/dataset.json` at startup (the 50-item mixed-type dataset)
-2. The framework listens on **port 8081** with HTTPS, serving HTTP/1.1 only (ALPN advertises `http/1.1`)
+2. The framework listens on **port 8081** with HTTPS, serving HTTP/1.1 (see ALPN below)
 3. On each `GET /json/{count}?m={multiplier}` request, the server returns the first `count` items with `total = price × quantity × m`, wrapped in `{items, count}`
 4. Returns `Content-Type: application/json`
 5. Client sends **no** `Accept-Encoding` header - compression is out of scope for this profile
@@ -28,7 +28,7 @@ The load generator is **wrk** with a Lua rotation script (`requests/json-tls-rot
 ## Port, ALPN, and certificates
 
 - **Port**: 8081 (distinct from 8080 plaintext and 8443 which is dedicated to HTTP/2 / HTTP/3 profiles)
-- **ALPN**: select `http/1.1` when the client offers only `http/1.1`, as wrk does. Advertising `h2` as well is allowed.
+- **ALPN**: select `http/1.1` when the client offers only `http/1.1`, as validation does; a client that offers no ALPN at all, as wrk, gets HTTP/1.1 as well. Advertising `h2` too is allowed.
 - **Certificates**: the same PEM files used by `baseline-h2` / `static-h2`, mounted at `/certs/server.crt` and `/certs/server.key`. Frameworks typically read them via environment variables (`TLS_CERT`, `TLS_KEY`) or a hardcoded path, same pattern as the other TLS tests.
 
 ## Dataset format
