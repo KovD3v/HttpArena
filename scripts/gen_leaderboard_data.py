@@ -4221,6 +4221,12 @@ def build_sponsors_page():
 HACKATHON = ROOT / "site" / "data" / "hackathon.json"
 HACKATHON_MD = ROOT / "site" / "data" / "hackathon.md"
 HACKATHON_OUT = GEN / "hackathon"
+# The banner, in site/root/assets/hackathon/: on top of the page, as its social card, and
+# (banner-rail.webp) in the board's rail
+HACKATHON_BANNER = "/assets/hackathon/banner.webp"
+HACKATHON_BANNER_CARD = "/assets/hackathon/banner.jpg"
+HACKATHON_BANNER_ALT = ("HttpArena's RFC 2324 Hackathon: a teapot in sunglasses holding a sign "
+                        "that says 418 - I'm a Teapot!")
 
 
 def _doc_ids():
@@ -4308,13 +4314,19 @@ def _hackathon_page(hk, about):
             + '<meta property="og:title" content="' + e(title) + '">'
             + '<meta property="og:description" content="' + e(desc) + '">'
             + '<meta property="og:url" content="' + url + '">'
-            + _og_meta("")
+            + '<meta property="og:image" content="' + SITE + HACKATHON_BANNER_CARD + '">'
+            '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="675">'
+            '<meta property="og:image:alt" content="' + e(HACKATHON_BANNER_ALT) + '">'
+            '<meta name="twitter:card" content="summary_large_image">'
             + _jsonld({"@context": "https://schema.org", "@graph": graph})
             + _CSS_LINK
             + "</head>")
     poll = hk.get("poll")
     body = ('<div class="docs-layout one-col"><main class="doc-main">'
-            '<article class="doc-wrap sheet-page"><h1 class="doc-title">' + e(title) + "</h1>"
+            '<article class="doc-wrap sheet-page">'
+            '<img class="hk-banner" src="' + HACKATHON_BANNER + '" width="1600" height="900" '
+            'fetchpriority="high" alt="' + e(HACKATHON_BANNER_ALT) + '">'
+            '<h1 class="doc-title">' + e(title) + "</h1>"
             '<div class="doc-body hk-page">'
             '<p class="hk-lede">One week, one language, one very weird test: build the fastest '
             'server for HTCPCP, the coffee pot protocol of RFC 2324.</p>'

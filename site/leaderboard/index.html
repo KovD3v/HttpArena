@@ -765,6 +765,10 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     var nav=document.getElementById('navTree'); nav.innerHTML='';
     var byCat={}; D.profiles.forEach(function(p){ (byCat[p.category]=byCat[p.category]||[]).push(p); });
 
+    var r0=document.createElement('div'); r0.className='kvm-row';
+    r0.innerHTML='<span class="kvm-l">'+esc(HACK.title)+'</span><div class="kvm-keys"><a class="kvm-key kvm-hack" href="'+HACK.href+'"><img src="'+HACK.img+'" width="600" height="338" alt=""><span>'+esc(HACK.test)+'</span></a></div>';
+    nav.appendChild(r0);
+
     var r1=document.createElement('div'); r1.className='kvm-row';
     r1.innerHTML='<span class="kvm-l">Composite</span>';
     var g1=document.createElement('div'); g1.className='kvm-keys';
@@ -804,9 +808,6 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     });
     r2.appendChild(g2); nav.appendChild(r2);
 
-    var r3=document.createElement('div'); r3.className='kvm-row';
-    r3.innerHTML='<span class="kvm-l">'+esc(HACK.title)+'</span><div class="kvm-keys"><a class="kvm-key" href="'+HACK.href+'"><i class="kled"></i><span>'+esc(HACK.test)+'</span></a></div>';
-    nav.appendChild(r3);
     buildMobileNav(byCat);
     buildRail(byCat);
   }
@@ -820,13 +821,15 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   // and closes again on a pick.
   var railOpen=false, railFocus=null, railFrom=null;
   var RAIL_ABBR={all:'ALL',h1:'H/1.1',h2:'H/2',h3:'H/3',gw:'GW',grpc:'gRPC',ws:'WS',db:'DB'};
-  // The December Hackathon is a page of its own, /hackathon/: one test and its table.
-  // Its key in the rail, the KVM rows and the phone's select is a plain link there.
-  var HACK={href:'/hackathon/', title:'December Hackathon', test:'HTCPCP', abbr:'418'};
-  function hackSec(open){
+  // The December Hackathon is a page of its own, /hackathon/: one test and its table. It
+  // tops the rail - its banner, lit, under the tab of the view on screen - and the KVM rows
+  // and the phone's select, as a plain link there.
+  var HACK={href:'/hackathon/', title:'December Hackathon', test:'HTCPCP', img:'/assets/hackathon/banner-rail.webp'};
+  function hackCard(open){
     var nm=HACK.title+': the '+HACK.test+' test';
-    return '<div class="rail-sec"><div class="rail-h">'+esc(HACK.title)+'</div>'
-      + '<a class="rail-key" href="'+HACK.href+'"'+(open ? '' : ' aria-label="'+esc(nm)+'" data-tip="'+esc(nm)+'"')+'><i class="kled"></i><span>'+esc(open ? HACK.test : HACK.abbr)+'</span></a></div>';
+    return '<div class="rail-sec"><a class="rail-hack" href="'+HACK.href+'" aria-label="'+esc(nm)+'"'+(open ? '' : ' data-tip="'+esc(nm)+'"')+'>'
+      + '<img src="'+HACK.img+'" width="600" height="338" alt="">'
+      + '<span class="rh-l">'+(open ? '<i class="kled"></i>'+esc(HACK.title+' · '+HACK.test) : 'Hackathon')+'</span></a></div>';
   }
   // The address of a view: a profile at some connections, or a composite (conns 0).
   // rest is what else the address says, always in the hash. A view without a page - a
@@ -886,6 +889,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     var h='<div class="rail-in">';
     if(railOpen){
       h+='<button class="rail-tog" type="button" id="railTog" aria-expanded="true" aria-label="Close the list of views">'+RAIL_BACK+'<span>Close</span></button>'
+        + hackCard(true)
         + '<div class="rail-sec"><div class="rail-h">Composite</div>';
       SCOPES.forEach(function(sc){
         var on=!cur && state.scope===sc.k;
@@ -902,7 +906,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
         });
         h+='</div></div>';
       });
-      h+='</div>'+hackSec(true);
+      h+='</div>';
     } else {
       // the view on screen on top, out of its list; a profile shows under its family
       var sel=null; fams.forEach(function(f){ if(f.mine) sel=f.fam; });
@@ -911,6 +915,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
                     : (SCOPES.filter(function(s){ return s.k===state.scope; })[0]||{label:''}).label+' composite';
       h+='<button class="rail-tab" type="button" id="railTab" aria-expanded="false" aria-label="'+esc('On screen: '+sname+'. Open every view')+'" data-tip="'+esc(sname)+'">'
         + '<span class="rt-k"><i class="kled"></i><span>'+esc(RAIL_ABBR[sk]||sk)+'</span></span><span class="rt-c">'+esc(cur ? cur.label : 'Composite')+'</span></button>'
+        + hackCard(false)
         + '<div class="rail-sec"><div class="rail-h">Composite</div>';
       SCOPES.forEach(function(sc){
         if(!cur && sc.k===state.scope) return;
@@ -923,7 +928,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
         var nm=f.fam.label+' test profiles';
         h+='<button class="rail-key fam" type="button" data-fam="'+f.fam.k+'" aria-label="'+esc(nm)+'" data-tip="'+esc(nm)+'"><i class="kled"></i><span>'+esc(RAIL_ABBR[f.fam.k]||f.fam.label)+'</span></button>';
       });
-      h+='</div>'+hackSec(false)+'<button class="rail-tog" type="button" id="railTog" aria-expanded="false" aria-label="Open every view, by name" data-tip="Every view, by name">'+RAIL_MORE+'</button>';
+      h+='</div><button class="rail-tog" type="button" id="railTog" aria-expanded="false" aria-label="Open every view, by name" data-tip="Every view, by name">'+RAIL_MORE+'</button>';
     }
     // the rebuild takes the hovered key away before it can say mouseout: drop its tip
     var tp=document.getElementById('tip'); if(tp) tp.style.display='none';
@@ -1076,6 +1081,9 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   function toggleGrp(elm,key){ if(expanded.has(key)){ expanded.delete(key); elm.classList.remove('open'); } else { expanded.add(key); elm.classList.add('open'); } }
   function buildMobileNav(byCat){
     var sel=document.getElementById('navSelect'); sel.innerHTML='';
+    var hg=document.createElement('optgroup'); hg.label=HACK.title;
+    var ho=document.createElement('option'); ho.value='url:'+HACK.href; ho.textContent=HACK.test; hg.appendChild(ho);
+    sel.appendChild(hg);
     var cg=document.createElement('optgroup'); cg.label='★ Composite';
     SCOPES.forEach(function(sc){ var o=document.createElement('option'); o.value='scope:'+sc.k; o.textContent=sc.label+' Composite'; if(state.view==='composite'&&state.scope===sc.k)o.selected=true; cg.appendChild(o); });
     sel.appendChild(cg);
@@ -1086,9 +1094,6 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       profs.forEach(function(p){ var o=document.createElement('option'); o.value='id:'+p.id; o.textContent=p.label; if(state.view==='profile'&&state.profile===p.id)o.selected=true; og.appendChild(o); });
       sel.appendChild(og);
     });
-    var hg=document.createElement('optgroup'); hg.label=HACK.title;
-    var ho=document.createElement('option'); ho.value='url:'+HACK.href; ho.textContent=HACK.test; hg.appendChild(ho);
-    sel.appendChild(hg);
     if(D.docs && D.docs.c && D.docs.c.length){
       var dg=document.createElement('optgroup'); dg.label=D.docs.t||'Knowledge Base';
       (function walk(nodes,depth){ nodes.forEach(function(n){

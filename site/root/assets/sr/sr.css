@@ -2058,8 +2058,20 @@ html.aisle .tools .a3d-btn{display:inline-flex}
 .doc-body .hk-btn{display:inline-flex; align-items:center; gap:.45rem; padding:.6rem 1rem; border:1px solid var(--accent); color:var(--accent); font:600 .92rem/1 var(--label); letter-spacing:.03em; text-transform:uppercase; text-decoration:none}
 .doc-body .hk-btn:hover{background:var(--accent-weak)}
 .doc-body td.hk-empty{padding:1.3rem .75rem; text-align:center; color:var(--muted)}
-/* its key on the board's KVM rows is a link, not a button */
+/* the banner on top of the page */
+.hk-banner{display:block; width:100%; height:auto; margin:0 0 1.2rem; border:1px solid var(--line)}
+/* its key on the board's KVM rows is a link, not a button; the first row, lit */
 a.kvm-key{text-decoration:none}
+.kvm-key.kvm-hack{padding-left:3px; border-color:var(--accent); color:var(--accent); box-shadow:0 0 12px -3px var(--accent), 0 1px 0 var(--edge-hi) inset}
+.kvm-key.kvm-hack img{display:block; height:26px; width:auto}
+/* and on top of the rail, under the tab of the view on screen: its banner, framed in the
+   accent and lit, so it is the first thing in the list */
+.rail-hack{display:block; padding:3px; border:1px solid var(--accent); background:var(--face); box-shadow:0 0 12px -3px var(--accent); color:var(--accent); text-decoration:none}
+.rail-hack img{display:block; width:100%; height:auto}
+.rail-hack .rh-l{display:flex; align-items:center; justify-content:center; gap:.4rem; margin-top:4px; font:700 .6rem/1.1 var(--label); letter-spacing:.02em; text-transform:uppercase; white-space:nowrap; overflow:hidden}
+.rail-hack .kled{width:6px; height:6px; background:var(--led-a); box-shadow:0 0 7px var(--led-a)}
+.rail-hack:hover{background:var(--face-h); box-shadow:0 0 16px -1px var(--accent)}
+.vrail.open .rail-hack .rh-l{justify-content:flex-start; margin-top:6px; padding:0 .25rem .1rem; font-size:.78rem; letter-spacing:.04em}
 
 /* ── /tiers/: every framework entry by tier, and a vote on where each belongs ──
    --tc is a tier's ink and --tf its wash, the colours of the board's type badges */

@@ -64,11 +64,23 @@ class HackathonPageTests(unittest.TestCase):
         self.assertIn("%4Baffee", block)
         self.assertIn("caf%C3%E8", block)
 
+    def test_the_banner_tops_the_page_and_is_its_social_card(self):
+        html = page()
+        assets = ROOT / "site" / "root"
+        for path in (g.HACKATHON_BANNER, g.HACKATHON_BANNER_CARD, "/assets/hackathon/banner-rail.webp"):
+            self.assertTrue((assets / path.lstrip("/")).is_file(), path)
+        body = html[html.index("<article"):]
+        self.assertLess(body.index('class="hk-banner" src="%s"' % g.HACKATHON_BANNER), body.index("<h1"))
+        self.assertIn('<meta property="og:image" content="https://http-arena.com%s">' % g.HACKATHON_BANNER_CARD, html)
+
     def test_the_site_ships_the_page(self):
         sh = (ROOT / "scripts" / "assemble_site.sh").read_text(encoding="utf-8")
         self.assertIn('cp -r generated/hackathon "$out/hackathon"', sh)
         board = (ROOT / "site" / "leaderboard" / "index.html").read_text(encoding="utf-8")
         self.assertIn("href:'/hackathon/'", board)
+        # on top of the rail, open and collapsed: the card comes right before the composites
+        for mode in ("true", "false"):
+            self.assertIn("+ hackCard(%s)\n        + '<div class=\"rail-sec\"><div class=\"rail-h\">Composite</div>'" % mode, board)
 
 
 if __name__ == "__main__":
