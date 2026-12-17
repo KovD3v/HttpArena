@@ -40,7 +40,7 @@ Sizes other than 10 KB must work as well: validation runs 1 B, 1 KB, 10 KB, 100 
 
 ## It has to be a real echo
 
-The generator sends one constant body, so the benchmark run cannot by itself catch a cached response or one sized from `Content-Length` without reading. [Validation](../validation/) is the guard, and it posts **random** bodies compared byte for byte. Answering without reading is not penalised there, it fails.
+The generator sends one constant body, so its own run cannot tell a cached response, or one sized from `Content-Length` without reading, from an echo. Two checks can. [Validation](../validation/) posts **random** bodies and compares them byte for byte. And while each run goes, the generator's body is posted on connections of its own with 16 of its bytes changed at random places, a few dozen times a second, and every echo is compared byte for byte: telling those bodies from the generator's takes reading all of it. Answering without reading is not penalised, it fails. A run counts only if at least 20 answers were checked and every one was right.
 
 ## Parameters
 
@@ -56,6 +56,7 @@ The generator sends one constant body, so the benchmark run cannot by itself cat
 | Runs | 3, best kept |
 | Load generator | [zrk](/docs/load-generators/h1/zrk/) - paced, `-m POST -b @<body>` |
 | Metrics | rps, `rate_ratio`, latency (p50/p99/p99.9), CPU per request, memory |
+| Checked under load | the body with 16 bytes changed, echoed byte for byte ([answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs)) |
 
 ## Scoring
 

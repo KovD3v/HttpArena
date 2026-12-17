@@ -97,3 +97,8 @@ Body (the shared `/json` response shape):
 | Load generator | wrk + `requests/json-tls-rotate.lua` |
 | Certificates | mounted at `/certs/server.crt` + `/certs/server.key` |
 | Dataset | 50 items, mounted at `/data/dataset.json` |
+| Checked under load | every answer compared with the dataset; one wrong answer and the run does not count |
+
+## Checked while the benchmark runs
+
+While each run goes, wrk's seven URLs are sent over TLS on connections of their own, a few dozen a second, and every answer's `count`, items and `total` are compared with `data/dataset.json`, as validation compares them. A run counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).

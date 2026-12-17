@@ -44,6 +44,11 @@ Tails read differently here than at 1M: with no queueing to speak of, a tail is 
 | Runs | 3, and the highest-scoring one is kept |
 | Load generator | [zrk](/docs/load-generators/h1/zrk/) |
 | Metric | CPU microseconds per request, from cgroup `cpu.stat` |
+| Checked under load | the same request on connections of its own; every answer must be `3` |
+
+## Checked while the benchmark runs
+
+While each run goes, the same `GET /baseline11?a=1&b=2` is sent on connections of its own, ten times a second, a thousandth of the load, and every answer's last line must be `3`, as validation checks the sum. A run counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).
 
 ## Scoring
 

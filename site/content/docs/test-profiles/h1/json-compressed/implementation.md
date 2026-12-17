@@ -18,7 +18,7 @@ The JSON Compressed profile is the same workload as [JSON TLS](../json-tls/imple
    - Returns `Content-Type: application/json` and `Content-Encoding: gzip` (or `br`)
 3. When the client does **not** send `Accept-Encoding`, the server **must not** set `Content-Encoding` - compression is per-request, driven by the client header
 
-The benchmark round-robins across counts 25, 40, and 50 paired with multipliers 4, 8, and 6.
+The benchmark round-robins across counts 25, 40 and 50, each with a multiplier drawn on every request, from 2 to 9.
 
 ## What it measures
 
@@ -65,7 +65,8 @@ Decompressed body:
 | Parameter | Value |
 |-----------|-------|
 | Endpoint | `GET /json/{count}?m={multiplier}` |
-| Counts × multipliers | (25,4), (40,8), (50,6) (round-robin) |
+| Counts | 25, 40, 50 (round-robin) |
+| Multiplier | random on every request, 2 to 9 |
 | Connections | 4096, 16384 |
 | Pipeline | 1 |
 | Requests per connection | 25, then the connection closes and a new one opens |
@@ -73,6 +74,11 @@ Decompressed body:
 | Runs | 3 (best taken) |
 | Request headers | `Accept-Encoding: gzip, br` |
 | Dataset | 50 items, mounted at `/data/dataset.json` |
+| Checked under load | every answer, decoded, compared with the dataset; one wrong answer and the run does not count |
+
+## Checked while the benchmark runs
+
+While each run goes, the same requests, `m` drawn the same way, are sent on connections of their own, a few dozen a second. Every answer is decoded as its `Content-Encoding` says, and its `count`, its items and their `total` compared with `data/dataset.json`, as validation compares an uncompressed answer: a body cut short, one that does not decode, or one with fewer items than its `count` is wrong. A run counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).
 
 ## Scoring
 

@@ -69,9 +69,11 @@ Content-Length: 72
 {"id":{SEQ:100001},"name":"Bench","category":"test","price":100,"qty":50}
 ```
 
-Values are **zero-padded** to the digit width of the max value, so the substituted buffer is always the same length as the original placeholder. This means `Content-Length` stays correct for POST/PUT bodies without recalculation.
+Values are **zero-padded** to the digit width of the max value, so a request is always the same length whatever its values. This means `Content-Length` stays correct for POST/PUT bodies without recalculation, and that a range whose bounds have the same number of digits never sends a leading zero.
 
-One placeholder per template (the first `{RAND:` or `{SEQ:` found). Each template gets its own independent counter/RNG state. A per-connection scratch buffer is used for substitution - the shared template buffer is never modified.
+A template takes up to 1,024 placeholders, anywhere in it, and each is filled on every request with a value of its own (gcannon 0.15.0 or later; earlier builds fill the first alone). A per-connection scratch buffer is used for substitution - the shared template buffer is never modified. With `--seed`, each connection's values follow from the seed and the connection's index, so a run can be sent again exactly; without it, every run differs.
+
+Baseline and Short-lived draw `a`, `b` and the body this way, and JSON Compressed its multiplier, with a new seed every round (see [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs)); JSON draws its `k` and record ids.
 
 ## Pipelining
 

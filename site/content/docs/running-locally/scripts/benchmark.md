@@ -137,8 +137,8 @@ pipeline | req_per_conn | cpu_limit | connections | endpoint
 
 | Profile | Pipeline | Req/conn | CPU pinning | Connections | Tool | Endpoint |
 |---|---|---|---|---|---|---|
-| `baseline` | 1 | ∞ | `0-31,64-95` | 4096 | gcannon | `/baseline11` |
-| `limited-conn` | 1 | 10 | `0-31,64-95` | 4096 | gcannon | `/baseline11` (reconnect every 10 req) |
+| `baseline` | 1 | ∞ | `0-31,64-95` | 4096 | gcannon (≥ 0.15.0) | `/baseline11`, `a`, `b` and the body random on each request |
+| `limited-conn` | 1 | 10 | `0-31,64-95` | 4096 | gcannon (≥ 0.15.0) | `/baseline11`, `a`, `b` and the body random on each request (reconnect every 10 req) |
 | `uneven-con` | 1 | ∞ | `0-31,64-95` | 64000 | gcannon `--skew` (≥ 0.13.2) | `GET /baseline11?a=1&b=2`: a 10 s window with every connection busy, then another 10 s after the connections of all but two of the server's CPUs go quiet |
 | `async` | 1 | ∞ | `0-31,64-95` | 32000 | gcannon | `GET /delay/10`, 10s runs |
 | `latency-1m` | 1 | ∞ | `0-31,64-95` | 1024 | zrk | `/baseline11` paced at 1M req/s, 20s runs |
@@ -165,6 +165,8 @@ pipeline | req_per_conn | cpu_limit | connections | endpoint
 | `echo-ws` | 1 | ∞ | `0-31,64-95` | 512, 4096, 16384 | gcannon `--ws` | `/ws` |
 | `echo-ws-pipeline` | 16 | ∞ | `0-31,64-95` | 512, 4096, 16384 | gcannon `--ws` | `/ws`, 16 messages in flight |
 | `echo-ws-limited` | 1 | 10 | `0-31,64-95` | 512, 4096 | gcannon `--ws` | `/ws`, new connection every 10 messages |
+
+On every scored HTTP/1.1 profile the answers are checked while the load runs, and a run with a wrong answer, or with fewer than 20 checked, does not count: `json` by `scripts/json_checker.py`, the others by `scripts/answer_checker.py` (see [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs)). `json-comp`'s multiplier is random on each request, from 2 to 9 (gcannon ≥ 0.15.0). `ANSWER_SEED` sends a round's placeholders again; `ANSWER_CHECK_MIN` sets the minimum.
 
 **Subscription:** a framework only runs profiles listed in its `meta.json` `tests` array. Profiles it's not subscribed to are silently skipped.
 

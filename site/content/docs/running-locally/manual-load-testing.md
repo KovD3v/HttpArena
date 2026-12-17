@@ -90,7 +90,7 @@ Useful flags: `-r <N>` force-reconnect every N requests (`0` = keep-alive foreve
 
 #### Dynamic placeholders in raw templates
 
-Raw request files support `{RAND:min:max}` and `{SEQ:start}` placeholders that are substituted per-request at send time. Useful against your own endpoints when each request should target a different database row (none of the stock profiles use them):
+Raw request files support `{RAND:min:max}` and `{SEQ:start}` placeholders that are substituted per-request at send time. Useful against your own endpoints when each request should target a different database row (the stock `baseline`, `limited-conn`, `json-comp` and `json` profiles draw their numbers this way):
 
 ```bash
 # Template with {RAND} - each request reads a random item

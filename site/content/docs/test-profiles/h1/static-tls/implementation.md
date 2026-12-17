@@ -92,3 +92,8 @@ Content-Type: text/css
 | Runs | 3 (best taken) |
 | Load generator | wrk + `requests/static-rotate.lua` |
 | Certificates | mounted at `/certs/server.crt` + `/certs/server.key` |
+| Checked under load | every answer, decoded, as long as its file; one wrong answer and the run does not count |
+
+## Checked while the benchmark runs
+
+While each run goes, wrk's 20 files are requested over TLS on connections of their own, with its `Accept-Encoding`, a few dozen a second. Every answer is decoded as its `Content-Encoding` says and must be as long as its file in `data/static`, as validation checks it. A run counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).

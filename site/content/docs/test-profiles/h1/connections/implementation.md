@@ -102,6 +102,11 @@ The result is the **best window (the lowest p99) of the last step that passed**:
 | Window | 10s a step, failing over a p99 of 1 s (`CONN_RAMP_P99`); up to three for a failing step, and always three at the million (`CONN_RAMP_TRIES`) |
 | Runs | one ramp (`CONN_RAMP_RUNS`) |
 | Load generator | [gcannon](/docs/load-generators/h1/gcannon/) under `scripts/conn_hold.py`, 0.12.0 or later |
+| Checked under load | the same request on two connections of its own; every answer must be `3` |
+
+## Checked while the benchmark runs
+
+While the ramp runs, the same `GET /baseline11?a=1&b=2` is sent on two connections of its own, a few dozen times a second, and every answer's last line must be `3`, as validation checks the sum. The ramp counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).
 
 ## Scoring
 

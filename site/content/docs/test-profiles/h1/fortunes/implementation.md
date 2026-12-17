@@ -86,6 +86,8 @@ Total body size lands between roughly 18–40 KB depending on engine formatting.
 
 Validation does not enforce byte-for-byte equality - it checks features (Content-Type, DOCTYPE, row count, runtime-row text, escape correctness, body size band). See [Validation](validation/) for exact checks.
 
+While each run goes, `GET /fortunes` is also sent on connections of its own, a few dozen a second, and every page must have the features validation checks but the Content-Type: the DOCTYPE, 201 to 210 rows, the runtime row, the escaped script and the size band. A run counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).
+
 ## Standard vs Tuned
 
 **Standard** entries should look like idiomatic templated HTML in the framework - a `.cshtml` Razor page, a Jinja2 template loaded via `flask.render_template`, an ERB view in Sinatra, a `templ` component in Go, etc. The template lives in its own file and is composed (or compiled) by the engine. Auto-escaping is on; user content goes through `@variable` / `{{ variable }}` syntax that escapes by default. A framework without a template engine uses a published one for its language; an entry writes its own only where none works with the framework.

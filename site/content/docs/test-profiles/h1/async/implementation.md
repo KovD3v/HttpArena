@@ -61,8 +61,9 @@ The body is the parsed integer, in decimal, with no surrounding whitespace or JS
 | Requests per connection | unlimited (connections are held for the whole run) |
 | Duration | 10s |
 | Runs | 3 (best taken) |
+| Checked under load | `GET /delay/10` on connections of its own; every answer must name its delay and take 7 ms at least |
 
-The delay is flat, so the benchmark itself is not doing any anti-cheat work with the value - all of that lands on validation, which draws its own delays after the container is already running and asserts that the response time follows them.
+The delay is flat, so the value itself does no anti-cheat work in the benchmark: validation draws its own delays after the container is already running and asserts that the response time follows them. While each run goes, `GET /delay/10` is also sent on connections of its own, a few dozen a second, and every answer is timed: one that names another delay, or comes back in less than 7 ms, is wrong. A run counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).
 
 ## The throughput ceiling
 

@@ -4,6 +4,9 @@
 # and gRPC plaintext (indirectly via -H and -d, though we use h2load for
 # that in practice). This file owns the gcannon ↔ driver interface.
 
+# The checker the scored profiles' runs go under (--check--, tools/answers.sh)
+source "$(dirname "${BASH_SOURCE[0]}")/answers.sh"
+
 # connections-1m: how many connections a server holds, grown a step at a time
 # with gcannon's step ramp (>= 0.12.0: --ramp-p99 with --rate). From
 # CONN_RAMP_START connections, CONN_RAMP_STEP more a step, up to the profile's
@@ -79,13 +82,16 @@ gcannon_build_args() {
             # Mixed GET / POST-Content-Length / POST-Transfer-Encoding:chunked
             # rotation, matching the "Mixed GET/POST with query parsing" README
             # description and validate.sh's three-shape correctness suite.
-            args=("http://localhost:$PORT"
+            # a and b are placeholders, a random 3-digit number each on every
+            # request, and so is the 2-digit body (gcannon >= 0.15.0, a seed a
+            # round: gcannon_run).
+            args=(--check-- baseline "http://localhost:$PORT"
                   --raw "$REQUESTS_DIR/get.raw,$REQUESTS_DIR/post_cl.raw,$REQUESTS_DIR/post_chunked.raw"
                   -c "$conns" -t "$THREADS" -d "$duration" -p "$pipeline")
             [ "$req_per_conn" -gt 0 ] 2>/dev/null && args+=(-r "$req_per_conn")
             ;;
         async-db)
-            args=("http://localhost:$PORT"
+            args=(--check-- async-db "http://localhost:$PORT"
                   --raw "$REQUESTS_DIR/async-db-5.raw,$REQUESTS_DIR/async-db-10.raw,$REQUESTS_DIR/async-db-20.raw,$REQUESTS_DIR/async-db-35.raw,$REQUESTS_DIR/async-db-50.raw"
                   -c "$conns" -t "$THREADS" -d 10s -p "$pipeline" -r 25)
             ;;
@@ -109,7 +115,7 @@ gcannon_build_args() {
             # throughput from 1.42M at 8 threads to 2.16M at 16, so some of what
             # the profile reports is the generator rather than the server. The
             # default stays at THREADS so nothing changes unless it is set.
-            args=("http://localhost:$PORT"
+            args=(--check-- async "http://localhost:$PORT"
                   --raw "$REQUESTS_DIR/async-delay.raw"
                   -c "$conns" -t "${ASYNC_THREADS:-$THREADS}" -d 10s -p "$pipeline")
             ;;
@@ -117,7 +123,7 @@ gcannon_build_args() {
             # Single endpoint, fixed 12-row seed + 1 runtime-injected row.
             # No --raw rotation: every request is the same GET; the per-request
             # variance lives inside the handler (sort + render).
-            args=("http://localhost:$PORT/fortunes"
+            args=(--check-- fortunes "http://localhost:$PORT/fortunes"
                   -c "$conns" -t "$THREADS" -d "$duration" -p "$pipeline")
             ;;
         json)
@@ -134,7 +140,10 @@ gcannon_build_args() {
                   -c "$conns" -t "$THREADS" -d "$duration" -p "$pipeline" -r "$req_per_conn")
             ;;
         json-compressed)
-            args=("http://localhost:$PORT"
+            # Counts 25, 40 and 50, each with m a placeholder, a random number
+            # from 2 to 9 on every request: one digit, as the 4, 8 and 6 they
+            # replace, so the bodies keep their size.
+            args=(--check-- json-comp "http://localhost:$PORT"
                   --raw "$REQUESTS_DIR/json-gzip-25.raw,$REQUESTS_DIR/json-gzip-40.raw,$REQUESTS_DIR/json-gzip-50.raw"
                   -c "$conns" -t "$THREADS" -d "$duration" -p "$pipeline" -r 25)
             ;;
@@ -204,6 +213,12 @@ gcannon_run() {
         _gcannon_hold_run "${@:2}"
         return 0
     fi
+    # a scored profile: its answers are checked while the load runs (below)
+    local checked=""
+    if [ "${1:-}" = "--check--" ]; then
+        checked="$2"
+        shift 2
+    fi
     local -a args=("$@")
     # json: the corpus has to be there, and the one the profile measures
     # (scripts/json_bodies.py checks its fingerprint), and gcannon runs under
@@ -227,6 +242,14 @@ gcannon_run() {
         local cpu_stat=""
         [ -n "${CONTAINER_NAME:-}" ] && cpu_stat=$(_cgroup_cpu_path "$CONTAINER_NAME" 2>/dev/null)
         [ -n "$cpu_stat" ] && wrap=(python3 "$SCRIPT_DIR/window_cpu.py" --cpu-stat "$cpu_stat" --)
+    fi
+    # The other scored profiles: gcannon runs under scripts/answer_checker.py
+    # (tools/answers.sh), and the templates with placeholders get a seed a round.
+    if [ -n "$checked" ]; then
+        mapfile -t check < <(answers_checker "$checked")
+        case "$checked" in
+            baseline|json-comp) args+=(--seed "$(answers_seed "$checked")") ;;
+        esac
     fi
     if [ "$GCANNON_MODE" = "native" ]; then
         timeout "$limit" "${wrap[@]}" "${check[@]}" taskset -c "$GCANNON_CPUS" \
@@ -270,7 +293,10 @@ _gcannon_hold_run() {
     # The whole run's ceiling: the step ramp's every step at its slowest.
     local steps=$(( (conns - CONN_RAMP_START + CONN_RAMP_STEP - 1) / CONN_RAMP_STEP + 1 ))
     local limit=$(( steps * (warm + CONN_RAMP_SETTLE + CONN_RAMP_TRIES * CONN_RAMP_WINDOW) + 300 ))
-    timeout "$limit" python3 "$SCRIPT_DIR/conn_hold.py" \
+    # Its answers are checked while the ramp runs (tools/answers.sh)
+    local -a check
+    mapfile -t check < <(answers_checker "$profile")
+    timeout "$limit" "${check[@]}" python3 "$SCRIPT_DIR/conn_hold.py" \
         --profile "$profile" --conns "$conns" --rate "$rate" --port "$hport" \
         --probe "127.0.0.2,127.0.0.$addrs" --span "127.0.0.1-127.0.0.$addrs" \
         ${cpu_stat:+--cpu-stat "$cpu_stat"} --server-mem "${FRAMEWORK_MEM_LIMIT:-$mem}" \
@@ -415,6 +441,8 @@ gcannon_parse() {
     if [ "$endpoint" = "json" ]; then
         _gcannon_json_check "$output" || return 1
     fi
+    # the other scored profiles' answers, checked while the load ran (tools/answers.sh)
+    output=$(answers_verdict "$output") || return 1
 
     case "$endpoint" in
         connections-1m)

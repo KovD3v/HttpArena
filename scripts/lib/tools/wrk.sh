@@ -7,6 +7,9 @@
 
 : "${WRK_CMD:=}"
 
+# The checker json-tls's and static-tls's runs go under (--check--, tools/answers.sh)
+source "$(dirname "${BASH_SOURCE[0]}")/answers.sh"
+
 _wrk_cmd() {
     if [ -n "$WRK_CMD" ]; then
         printf '%s\n' $WRK_CMD
@@ -46,18 +49,28 @@ wrk_build_args() {
             fail "wrk_build_args: unknown endpoint '$endpoint'"
             ;;
     esac
+    # their answers are checked while the load runs (tools/answers.sh)
+    case "$endpoint" in
+        json-tls|static-tls) cmd=(--check-- "$endpoint" "${cmd[@]}") ;;
+    esac
 
     printf '%s\n' "${cmd[@]}"
 }
 
 wrk_run() {
-    timeout 45 taskset -c "$GCANNON_CPUS" "$@" 2>&1 || true
+    local -a check=()
+    if [ "${1:-}" = "--check--" ]; then
+        mapfile -t check < <(answers_checker "$2")
+        shift 2
+    fi
+    timeout 45 "${check[@]}" taskset -c "$GCANNON_CPUS" "$@" 2>&1 || true
 }
 
 # ── Parse output ────────────────────────────────────────────────────────────
 
 wrk_parse() {
     local output="$2"
+    output=$(answers_verdict "$output") || return 1     # the answers checked while the load ran
 
     # "Requests/sec: 1283707.14"
     echo "rps=$(echo "$output" | grep -oP 'Requests/sec:\s+\K[\d.]+' | cut -d. -f1 || echo 0)"

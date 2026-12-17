@@ -679,7 +679,8 @@ else: print(f'{bps}B/s')
         local avg_tpl_size
         avg_tpl_size=$(IFS=','; total=0; count=0
             for f in $raw_arg; do
-                s=$(wc -c < "$f" 2>/dev/null || echo 0)
+                # as sent: a {RAND:min:max} placeholder goes out as wide as max
+                s=$(sed -E 's/\{RAND:[0-9]+:([0-9]+)\}/\1/g' "$f" 2>/dev/null | wc -c)
                 total=$((total + s))
                 count=$((count + 1))
             done

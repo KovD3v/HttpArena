@@ -10,6 +10,9 @@
 
 : "${ZRK_CMD:=}"
 
+# The checker every zrk profile's runs go under (--check--, tools/answers.sh)
+source "$(dirname "${BASH_SOURCE[0]}")/answers.sh"
+
 # Resolve how to invoke zrk, and refuse rather than guess.
 #
 # The other adapters can fall through to a bare binary name because the bench
@@ -50,10 +53,12 @@ ZRK_RATE_8GBIT="${ZRK_RATE_8GBIT:-50000}"
 
 # The body zrk posts to /echo. zrk takes a single body (-b @FILE), so unlike the
 # wrk script this profile used to run there is no eight-way rotation making a
-# canned response wrong seven times out of eight. The anti-cheat therefore rests
-# entirely on validation, which posts RANDOM bodies and compares byte for byte:
-# a server answering from a cache, or sizing a reply from Content-Length without
-# reading, fails there. Keep the size in step with benchmark.sh's input_bw.
+# canned response wrong seven times out of eight. What makes one wrong is the
+# check while the load runs (scripts/answer_checker.py): it posts this body
+# with bytes changed at random places and compares the echo byte for byte, as
+# validation does with random bodies. A server answering from a cache, or
+# sizing a reply from Content-Length without reading, fails both. Keep the size
+# in step with benchmark.sh's input_bw.
 ZRK_ECHO_BODY_BYTES="${ZRK_ECHO_BODY_BYTES:-10240}"
 ZRK_ECHO_BODY_FILE="${ZRK_ECHO_BODY_FILE:-$REQUESTS_DIR/.echo-body.bin}"
 
@@ -117,6 +122,8 @@ zrk_build_args() {
             fail "zrk_build_args: unknown endpoint '$endpoint'"
             ;;
     esac
+    # every one's answers are checked while the load runs (tools/answers.sh)
+    cmd=(--check-- "$endpoint" "${cmd[@]}")
 
     printf '%s\n' "${cmd[@]}"
 }
@@ -126,10 +133,15 @@ zrk_build_args() {
 # dashboard out of the log -- but --format json already suppresses the
 # dashboard, so all that redirect ever hid was the reason a run failed.
 zrk_run() {
+    local -a check=()
+    if [ "${1:-}" = "--check--" ]; then
+        mapfile -t check < <(answers_checker "$2")
+        shift 2
+    fi
     if [ -n "$ZRK_CMD" ]; then
-        timeout 60 "$@" || true
+        timeout 60 "${check[@]}" "$@" || true
     else
-        timeout 60 taskset -c "$GCANNON_CPUS" "$@" || true
+        timeout 60 "${check[@]}" taskset -c "$GCANNON_CPUS" "$@" || true
     fi
 }
 
@@ -139,6 +151,7 @@ zrk_run() {
 # dashboard/progress, which zrk_run drops -- so `output` is the object alone.
 zrk_parse() {
     local output="$2"
+    output=$(answers_verdict "$output") || return 1     # the answers checked while the load ran
 
     python3 - "$output" <<'PY'
 import json, sys

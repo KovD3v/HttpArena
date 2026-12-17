@@ -150,3 +150,8 @@ on_request /async-db:
 | Duration | 10s |
 | Runs | 3 (best taken) |
 | Database | Postgres 18 (Debian, glibc), 100,000 rows, no index on `price` |
+| Checked under load | every answer's `count` is its limit, every item with its rating, tags and active flag |
+
+## Checked while the benchmark runs
+
+While each run goes, the same five requests are sent on connections of their own, a few dozen a second, and every answer must have its limit as `count` and every item its rating's score, its tags and its active flag, as validation checks them. A run counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).

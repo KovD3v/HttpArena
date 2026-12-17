@@ -1,8 +1,8 @@
-POST /baseline11?a=13&b=42 HTTP/1.1
+POST /baseline11?a={RAND:100:999}&b={RAND:100:999} HTTP/1.1
 Host: localhost:8080
 Transfer-Encoding: chunked
 
 2
-20
+{RAND:10:99}
 0
 

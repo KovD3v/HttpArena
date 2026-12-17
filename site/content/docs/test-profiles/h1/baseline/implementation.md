@@ -15,9 +15,11 @@ The primary throughput benchmark. Each connection sends one request at a time ov
 
 A mix of three request types, rotated across connections:
 
-- `GET /baseline11?a=13&b=42` - query parameter parsing, response: sum of values
-- `POST /baseline11?a=13&b=42` with Content-Length body - query params + body parsing
-- `POST /baseline11?a=13&b=42` with chunked Transfer-Encoding body - chunked decoding
+- `GET /baseline11?a={a}&b={b}` - query parameter parsing, response: sum of values
+- `POST /baseline11?a={a}&b={b}` with Content-Length body - query params + body parsing
+- `POST /baseline11?a={a}&b={b}` with chunked Transfer-Encoding body - chunked decoding
+
+`a` and `b` are random numbers from 100 to 999, drawn on every request, and the body a random number from 10 to 99. Their widths never change, so neither does a request's length.
 
 This exercises the full HTTP handling path: request line parsing, header parsing, query string extraction, body reading (both Content-Length and chunked), integer arithmetic, and response serialization.
 
@@ -59,3 +61,7 @@ Content-Type: text/plain
 - Full HTTP parsing pipeline performance
 - Keep-alive connection handling efficiency
 - Behaviour at a high connection count (4,096 concurrent keep-alive connections)
+
+## Checked while the benchmark runs
+
+While each run goes, the same three requests, their numbers drawn the same way, are sent on connections of their own, a few dozen a second, and the last line of every answer is compared with its sum, as validation compares it. A run counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).

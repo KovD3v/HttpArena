@@ -45,6 +45,11 @@ A result only counts if the rate was delivered. `rate_ratio` (achieved over targ
 | Runs | 3, and the **highest-scoring** one is kept |
 | Load generator | [zrk](/docs/load-generators/h1/zrk/) (constant throughput, coordinated-omission corrected) |
 | Metric | CPU microseconds per request, from cgroup `cpu.stat` |
+| Checked under load | the same request on connections of its own; every answer must be `3` |
+
+## Checked while the benchmark runs
+
+While each run goes, the same `GET /baseline11?a=1&b=2` is sent on connections of its own, a few dozen times a second, and every answer's last line must be `3`, as validation checks the sum. A run counts only if at least 20 answers were checked and every one was right. See [answers checked while the load runs](/docs/load-generators/h1/#answers-checked-while-the-load-runs).
 
 ## Scoring
 
