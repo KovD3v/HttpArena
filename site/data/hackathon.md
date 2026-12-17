@@ -1,10 +1,10 @@
 ## How it works
 
 1. **Vote for the language.** The [poll](https://polls.genhttp.run/p/jb4uv7fqdp) picks the one language every entry is written in. It closes when the hackathon starts.
-2. **December 25 to 31: build it.** Write the fastest server you can for the HTCPCP test below, in that language, any way you like: your own parser, a library, a framework. Test and benchmark it on your own machine with the HttpArena harness, under the `htcpcp` profile.
+2. **December 25 to 31: build it.** Write the fastest server you can for the HTCPCP test below, in that language, any way you like: your own parser, a library, a framework. Put it in `frameworks/<name>/` of your clone of HttpArena, with a Dockerfile and a `meta.json` that lists `htcpcp` in its tests, and try it on your own machine: `./scripts/validate.sh <name>` checks every rule, and `HK_CONNS=256 ./scripts/benchmark.sh <name>` measures it with fewer connections than the bench host uses.
 3. **Keep it to yourself.** A pull request is public the moment it opens, so don't open one before the last day.
-4. **December 31, until 18:00 UTC: open your pull request.** Add your entry under `frameworks/<name>/` like any other entry: a Dockerfile and a `meta.json` that lists `htcpcp` in its tests. Commits pushed after 18:00 UTC don't count.
-5. **That night, every entry is benchmarked** back to back on the same machine, and the table above fills in on January 1. Entries are ranked by requests per second. An entry that fails validation isn't ranked.
+4. **December 31, until 18:00 UTC: open your pull request** with your entry, and tick *Allow edits from maintainers*. Validation runs on it straight away. Comment `/benchmark` on it to get a run on the bench host; the numbers come back as a comment. Commits pushed after 18:00 UTC don't count.
+5. **At 18:00 UTC the pull requests are merged, and every entry is benchmarked again**, back to back on the same machine. Those are the numbers in the table above, on January 1, ranked by requests per second. An entry that fails validation isn't ranked.
 
 The rules every HttpArena entry follows still apply: each response is computed for its request, nothing is cached, and the benchmark's requests are treated like any others. See [Rules for every entry](/docs/add-framework/implementation-rules/all-entries/).
 
@@ -40,7 +40,7 @@ Whisky, Vanilla, Skim
 - **The coffee:** anything else gets `200 OK`. For `start`, the body is the additions with a q above 0, highest q first, equal weights in the order they were asked for, joined by `, `. With no additions, the body is `black`. For `stop`, the body is `stopped`.
 - **Safe:** every `200` carries a `Safe` header: `no` when the additions include alcohol (`Whisky`, `Rum`, `Kahlua` or `Aquavit`, with a q above 0), otherwise `if-user-awake`.
 
-Every body is `text/plain`. The load generator sends HTTP/1.1 over keep-alive connections, cycling through a fixed set of these requests.
+Every body is `text/plain`. The load generator, gcannon, sends 256 different requests over 4,096 keep-alive connections, 25 requests to a connection, with the pots and the weights drawn again for every request. A quarter of them go to the teapot or ask for something off the menu, and those count too: requests per second is every right answer, whatever its status.
 
 The 23 coffee schemes, byte for byte as section 3 of the RFC writes them, mistakes included: `caf%C3%E8` isn't valid UTF-8, and `%4Baffee` isn't a valid URI scheme. The RFC encoded the K on purpose, since "capitalization is important for German".
 

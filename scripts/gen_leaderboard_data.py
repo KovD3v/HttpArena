@@ -4215,9 +4215,9 @@ def build_sponsors_page():
 
 # ── /hackathon/ ──────────────────────────────────────────────────────────────
 # The December Hackathon: one test (HTCPCP), its table, and how the week works.
-# The board's rail links here. The table's rows are site/data/hackathon.json's
-# entries; the explanation under it is site/data/hackathon.md, written like a
-# Knowledge Base page.
+# The board's rail links here. The table's rows are the entries' htcpcp results,
+# saved like any others (scripts/hackathon/benchmark.sh writes them); the
+# explanation under it is site/data/hackathon.md, written like a Knowledge Base page.
 HACKATHON = ROOT / "site" / "data" / "hackathon.json"
 HACKATHON_MD = ROOT / "site" / "data" / "hackathon.md"
 HACKATHON_OUT = GEN / "hackathon"
@@ -4233,10 +4233,33 @@ def _doc_ids():
     return ids
 
 
+HACKATHON_PROFILE = "htcpcp"
+
+
+def _hackathon_rows():
+    """The entries' htcpcp results, as scripts/hackathon/benchmark.sh saved them, ranked by
+    requests per second; each with its directory and its maintainers from meta.json."""
+    frameworks = load("frameworks.json") or {}
+    rows = []
+    for key, results in RESULTS.items():
+        if key.rsplit("-", 1)[0] != HACKATHON_PROFILE:
+            continue
+        for r in results:
+            name = r.get("framework", "")
+            d = (frameworks.get(name) or {}).get("dir") or ""
+            try:
+                meta = json.loads((ROOT / "frameworks" / d / "meta.json").read_text(encoding="utf-8")) if d else {}
+            except (OSError, ValueError):
+                meta = {}
+            rows.append({"entry": name, "dir": d, "by": meta.get("maintainers") or [],
+                         "rps": r.get("rps") or 0, "p99": r.get("p99_latency") or ""})
+    return sorted(rows, key=lambda r: -float(r["rps"]))
+
+
 def _hackathon_table(hk):
     """The results: one row per entry, ranked by requests per second."""
     e = _html.escape
-    rows = sorted(hk.get("entries", []), key=lambda r: -float(r.get("rps") or 0))
+    rows = _hackathon_rows()
     head = ('<tr><th class="n">#</th><th>Entry</th><th>By</th>'
             '<th class="n">%s req/s</th><th class="n">p99</th></tr>' % e(hk.get("test", "")))
     if not rows:
@@ -4244,18 +4267,16 @@ def _hackathon_table(hk):
                 "they come in on the last day.</td></tr>")
     else:
         def entry(r):
-            name = e(r.get("entry", ""))
-            return ('<a href="https://github.com/http-arena/HttpArena/pull/%d">%s</a>'
-                    % (int(r["pr"]), name) if r.get("pr") else name)
+            return ('<a href="https://github.com/http-arena/HttpArena/tree/main/frameworks/%s">%s</a>'
+                    % (e(r["dir"]), e(r["entry"])) if r["dir"] else e(r["entry"]))
 
         def by(r):
-            gh = r.get("github")
-            return '<a href="https://github.com/%s">@%s</a>' % (e(gh), e(gh)) if gh else ""
+            return ", ".join('<a href="https://github.com/%s">@%s</a>' % (e(gh), e(gh)) for gh in r["by"])
 
         body = "".join(
             '<tr><td class="n">%d</td><td>%s</td><td>%s</td><td class="n">%s</td>'
             '<td class="n">%s</td></tr>'
-            % (i + 1, entry(r), by(r), "{:,}".format(int(r.get("rps") or 0)), e(str(r.get("p99", ""))))
+            % (i + 1, entry(r), by(r), "{:,}".format(int(r["rps"])), e(str(r["p99"])))
             for i, r in enumerate(rows))
     return _scroll('<table class="hk-table"><thead>%s</thead><tbody>%s</tbody></table>' % (head, body))
 
@@ -4307,13 +4328,13 @@ def _hackathon_page(hk, about):
 
 
 def build_hackathon_page():
-    """Write /hackathon/ from site/data/hackathon.json and hackathon.md; return how
-    many entries its table lists."""
+    """Write /hackathon/ from site/data/hackathon.json and hackathon.md, and the htcpcp
+    results; return how many entries its table lists."""
     hk = json.loads(HACKATHON.read_text(encoding="utf-8"))
     about = _static_links(_doc_html(HACKATHON_MD.read_text(encoding="utf-8"), "", "hackathon", _doc_ids()))
     HACKATHON_OUT.mkdir(parents=True, exist_ok=True)
     (HACKATHON_OUT / "index.html").write_text(_hackathon_page(hk, about), encoding="utf-8")
-    return len(hk.get("entries", []))
+    return len(_hackathon_rows())
 
 
 # ── /tiers/ ──────────────────────────────────────────────────────────────────

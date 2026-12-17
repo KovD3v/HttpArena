@@ -49,3 +49,6 @@ site/leaderboard/rounds/
 # scripts/json_bodies.py --ensure requests/json (4096 requests, ~56 MB), checked
 # against its fingerprint, never committed.
 /requests/json/
+# The December Hackathon's gcannon templates: written before each run by
+# scripts/hackathon/htcpcp.py requests requests/htcpcp (256 requests), never committed.
+/requests/htcpcp/

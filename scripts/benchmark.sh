@@ -14,6 +14,9 @@
 
 set -euo pipefail
 
+# A December Hackathon entry (meta.json lists htcpcp) has scripts of its own: scripts/hackathon/.
+grep -qs '"htcpcp"' "$(dirname "$0")/../frameworks/${1:-.}/meta.json" && exec "$(dirname "$0")/hackathon/benchmark.sh" "$@"
+
 # Source every library module in dependency order.
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/lib" && pwd)"
 source "$SOURCE_DIR/common.sh"

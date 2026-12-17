@@ -12,12 +12,16 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import gen_leaderboard_data as g  # noqa: E402
 
 
-def page(entries=None):
+def page(rows=None):
+    """The page, with rows as the saved htcpcp results (none when None)."""
     hk = json.loads(g.HACKATHON.read_text(encoding="utf-8"))
-    if entries is not None:
-        hk["entries"] = entries
     about = g._static_links(g._doc_html(g.HACKATHON_MD.read_text(encoding="utf-8"), "", "hackathon", g._doc_ids()))
-    return g._hackathon_page(hk, about)
+    saved = g.RESULTS
+    g.RESULTS = {"htcpcp-4096": rows or [], "baseline-4096": [{"framework": "actix", "rps": 9}]}
+    try:
+        return g._hackathon_page(hk, about)
+    finally:
+        g.RESULTS = saved
 
 
 class HackathonPageTests(unittest.TestCase):
@@ -39,17 +43,18 @@ class HackathonPageTests(unittest.TestCase):
         html = page([])
         self.assertIn('class="hk-empty"', html)
 
-    def test_entries_are_ranked_by_requests_per_second(self):
+    def test_the_saved_results_are_ranked_by_requests_per_second(self):
         html = page([
-            {"entry": "slow-pot", "github": "a", "rps": 1000, "p99": "9.1ms"},
-            {"entry": "fast-pot", "github": "b", "pr": 4242, "rps": 2500000, "p99": "0.8ms"},
+            {"framework": "slow-pot", "rps": 1000, "p99_latency": "9.1ms"},
+            {"framework": "fast-pot", "rps": 2500000, "p99_latency": "0.8ms"},
         ])
         rows = re.findall(r"<tr><td class=\"n\">(\d+)</td><td>(.*?)</td>", html)
         self.assertEqual([(n, re.sub(r"<[^>]+>", "", e)) for n, e in rows],
                          [("1", "fast-pot"), ("2", "slow-pot")])
-        self.assertIn('href="https://github.com/http-arena/HttpArena/pull/4242"', html)
         self.assertIn("2,500,000", html)
         self.assertNotIn('class="hk-empty"', html)
+        # another profile's results are not the hackathon's
+        self.assertNotIn(">actix<", html)
 
     def test_the_coffee_schemes_are_the_rfcs_twenty_three(self):
         md = g.HACKATHON_MD.read_text(encoding="utf-8")
