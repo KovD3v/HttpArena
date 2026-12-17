@@ -803,6 +803,10 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       g2.appendChild(wrap);
     });
     r2.appendChild(g2); nav.appendChild(r2);
+
+    var r3=document.createElement('div'); r3.className='kvm-row';
+    r3.innerHTML='<span class="kvm-l">'+esc(HACK.title)+'</span><div class="kvm-keys"><a class="kvm-key" href="'+HACK.href+'"><i class="kled"></i><span>'+esc(HACK.test)+'</span></a></div>';
+    nav.appendChild(r3);
     buildMobileNav(byCat);
     buildRail(byCat);
   }
@@ -816,6 +820,14 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   // and closes again on a pick.
   var railOpen=false, railFocus=null, railFrom=null;
   var RAIL_ABBR={all:'ALL',h1:'H/1.1',h2:'H/2',h3:'H/3',gw:'GW',grpc:'gRPC',ws:'WS',db:'DB'};
+  // The December Hackathon is a page of its own, /hackathon/: one test and its table.
+  // Its key in the rail, the KVM rows and the phone's select is a plain link there.
+  var HACK={href:'/hackathon/', title:'December Hackathon', test:'HTCPCP', abbr:'418'};
+  function hackSec(open){
+    var nm=HACK.title+': the '+HACK.test+' test';
+    return '<div class="rail-sec"><div class="rail-h">'+esc(HACK.title)+'</div>'
+      + '<a class="rail-key" href="'+HACK.href+'"'+(open ? '' : ' aria-label="'+esc(nm)+'" data-tip="'+esc(nm)+'"')+'><i class="kled"></i><span>'+esc(open ? HACK.test : HACK.abbr)+'</span></a></div>';
+  }
   // The address of a view: a profile at some connections, or a composite (conns 0).
   // rest is what else the address says, always in the hash. A view without a page - a
   // profile only an archived round has - is named in the hash of the front page.
@@ -890,7 +902,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
         });
         h+='</div></div>';
       });
-      h+='</div>';
+      h+='</div>'+hackSec(true);
     } else {
       // the view on screen on top, out of its list; a profile shows under its family
       var sel=null; fams.forEach(function(f){ if(f.mine) sel=f.fam; });
@@ -911,7 +923,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
         var nm=f.fam.label+' test profiles';
         h+='<button class="rail-key fam" type="button" data-fam="'+f.fam.k+'" aria-label="'+esc(nm)+'" data-tip="'+esc(nm)+'"><i class="kled"></i><span>'+esc(RAIL_ABBR[f.fam.k]||f.fam.label)+'</span></button>';
       });
-      h+='</div><button class="rail-tog" type="button" id="railTog" aria-expanded="false" aria-label="Open every view, by name" data-tip="Every view, by name">'+RAIL_MORE+'</button>';
+      h+='</div>'+hackSec(false)+'<button class="rail-tog" type="button" id="railTog" aria-expanded="false" aria-label="Open every view, by name" data-tip="Every view, by name">'+RAIL_MORE+'</button>';
     }
     // the rebuild takes the hovered key away before it can say mouseout: drop its tip
     var tp=document.getElementById('tip'); if(tp) tp.style.display='none';
@@ -1074,6 +1086,9 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       profs.forEach(function(p){ var o=document.createElement('option'); o.value='id:'+p.id; o.textContent=p.label; if(state.view==='profile'&&state.profile===p.id)o.selected=true; og.appendChild(o); });
       sel.appendChild(og);
     });
+    var hg=document.createElement('optgroup'); hg.label=HACK.title;
+    var ho=document.createElement('option'); ho.value='url:'+HACK.href; ho.textContent=HACK.test; hg.appendChild(ho);
+    sel.appendChild(hg);
     if(D.docs && D.docs.c && D.docs.c.length){
       var dg=document.createElement('optgroup'); dg.label=D.docs.t||'Knowledge Base';
       (function walk(nodes,depth){ nodes.forEach(function(n){
@@ -1083,7 +1098,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       }); })(D.docs.c,0);
       sel.appendChild(dg);
     }
-    sel.onchange=function(){ var v=sel.value; if(v.indexOf('doc:')===0){ pickDoc(v.slice(4)); } else if(v.indexOf('scope:')===0) pickScope(v.slice(6)); else pickProfile(v.slice(3)); };
+    sel.onchange=function(){ var v=sel.value; if(v.indexOf('url:')===0){ location.href=v.slice(4); } else if(v.indexOf('doc:')===0){ pickDoc(v.slice(4)); } else if(v.indexOf('scope:')===0) pickScope(v.slice(6)); else pickProfile(v.slice(3)); };
   }
 
   // ── page search ─────────────────────────────────────────

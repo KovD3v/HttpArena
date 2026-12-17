@@ -33,6 +33,7 @@ cp -r generated/badge "$out/badge"                                          # sh
 cp -r generated/frameworks "$out/frameworks"                                # a real page per entry at /frameworks/<slug>/, plus the index over them
 cp -r generated/compare "$out/compare"                                      # head-to-head pages, one per language, at /compare/<language>/
 cp -r generated/sponsors "$out/sponsors"                                    # the sponsors page at /sponsors/, from data/sponsors.json
+cp -r generated/hackathon "$out/hackathon"                                  # the December Hackathon at /hackathon/, from data/hackathon.json and .md
 cp -r generated/tiers "$out/tiers"                                          # every framework entry by tier at /tiers/, voted on through the lambda's api/votes
 cp generated/data.json "$out/data.json"                                     # every result as plain JSON: what the Dataset structured data points at
 cp generated/llms.txt generated/llms-full.txt "$out/"                       # the ranking and the Knowledge Base as text, for readers that never run JS

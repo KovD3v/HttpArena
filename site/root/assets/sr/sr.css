@@ -2052,6 +2052,15 @@ html.aisle .tools .a3d-btn{display:inline-flex}
 .doc-body .sp-btn svg{width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
 .doc-body .sp-btn:hover{background:var(--accent-weak)}
 
+/* ── /hackathon/: the December Hackathon - one test, its table, how the week works ── */
+.doc-body .hk-lede{font-size:1.02rem; color:var(--text)}
+.doc-body .hk-cta{margin:1.1rem 0 1.5rem}
+.doc-body .hk-btn{display:inline-flex; align-items:center; gap:.45rem; padding:.6rem 1rem; border:1px solid var(--accent); color:var(--accent); font:600 .92rem/1 var(--label); letter-spacing:.03em; text-transform:uppercase; text-decoration:none}
+.doc-body .hk-btn:hover{background:var(--accent-weak)}
+.doc-body td.hk-empty{padding:1.3rem .75rem; text-align:center; color:var(--muted)}
+/* its key on the board's KVM rows is a link, not a button */
+a.kvm-key{text-decoration:none}
+
 /* ── /tiers/: every framework entry by tier, and a vote on where each belongs ──
    --tc is a tier's ink and --tf its wash, the colours of the board's type badges */
 .tv-flagship{--tc:#1b7a4e; --tf:rgba(46,158,106,.14)}
