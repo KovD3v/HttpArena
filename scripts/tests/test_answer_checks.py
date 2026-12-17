@@ -390,10 +390,20 @@ def latency(port):
 
 
 ECHO_BODY = (b"echo-body:" * 1100)[:10240]
+_scratch = None
+
+
+def setUpModule():
+    global _scratch
+    _scratch = tempfile.TemporaryDirectory()
+
+
+def tearDownModule():
+    _scratch.cleanup()
 
 
 def gbit(port):
-    path = Path(tempfile.gettempdir()) / ("answer-checks-echo-%d.bin" % os.getpid())
+    path = Path(_scratch.name, "echo-body.bin")
     path.write_bytes(ECHO_BODY)
     return zrk("https://localhost:%d/echo" % port, "-m", "POST", "-b", "@%s" % path,
                "-H", "Content-Type: application/octet-stream", "-k")
