@@ -15,6 +15,7 @@ Run after scripts/rebuild_site_data.py (or any time site/data changes):
 """
 
 from __future__ import annotations
+import datetime
 import functools
 import json
 import math
@@ -30,6 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import latency_score as _lat  # noqa: E402  (reference impl for the fixed-rate scores)
 import og_cards  # noqa: E402  (the image a shared link unfurls into)
+from hackathon import htcpcp as _htcpcp  # noqa: E402  (the December Hackathon's rules: /hackathon/'s Try the pot)
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -4330,10 +4332,12 @@ def build_sponsors_page():
 
 
 # ── /hackathon/ ──────────────────────────────────────────────────────────────
-# The December Hackathon: one test (HTCPCP), its table, and how it works.
-# The board's rail links here. The table's rows are the entries' htcpcp results,
-# saved like any others (scripts/hackathon/benchmark.sh writes them); the
-# explanation under it is site/data/hackathon.md, written like a Knowledge Base page.
+# The December Hackathon: one test (HTCPCP), and a page that invites people to it. The board's
+# rail links here. The page is a hero (the banner, the dates, a countdown), the schedule, the rules
+# and the test from site/data/hackathon.md (written like a Knowledge Base page, its dates named as
+# {{start}} and the like and filled in from hackathon.json), Try the pot, a quick start, the
+# results (the entries' htcpcp results, saved like any others by scripts/hackathon/benchmark.sh;
+# a podium once the final run is in) and the FAQ from hackathon.md.
 HACKATHON = ROOT / "site" / "data" / "hackathon.json"
 HACKATHON_MD = ROOT / "site" / "data" / "hackathon.md"
 HACKATHON_OUT = GEN / "hackathon"
@@ -4378,36 +4382,352 @@ def _hackathon_rows():
     return sorted(rows, key=lambda r: -float(r["rps"]))
 
 
-def _hackathon_table(hk):
+def _hackathon_table(rows):
     """The results: one row per entry, ranked by requests per second."""
     e = _html.escape
-    rows = _hackathon_rows()
     head = ('<tr><th class="n">#</th><th>Entry</th><th>By</th>'
-            '<th class="n">%s req/s</th><th class="n">p99</th></tr>' % e(hk.get("test", "")))
-    if not rows:
-        body = ('<tr><td class="hk-empty" colspan="5">No entries yet: '
-                "the final run fills this table on January 1.</td></tr>")
-    else:
-        def entry(r):
-            return ('<a href="https://github.com/http-arena/HttpArena/tree/main/frameworks/%s">%s</a>'
-                    % (e(r["dir"]), e(r["entry"])) if r["dir"] else e(r["entry"]))
+            '<th class="n">req/s</th><th class="n">p99</th></tr>')
 
-        def by(r):
-            return ", ".join('<a href="https://github.com/%s">@%s</a>' % (e(gh), e(gh)) for gh in r["by"])
+    def entry(r):
+        return ('<a href="https://github.com/http-arena/HttpArena/tree/main/frameworks/%s">%s</a>'
+                % (e(r["dir"]), e(r["entry"])) if r["dir"] else e(r["entry"]))
 
-        body = "".join(
-            '<tr><td class="n">%d</td><td>%s</td><td>%s</td><td class="n">%s</td>'
-            '<td class="n">%s</td></tr>'
-            % (i + 1, entry(r), by(r), "{:,}".format(int(r["rps"])), e(str(r["p99"])))
-            for i, r in enumerate(rows))
+    def by(r):
+        return ", ".join('<a href="https://github.com/%s">@%s</a>' % (e(gh), e(gh)) for gh in r["by"])
+
+    body = "".join(
+        '<tr><td class="n">%d</td><td>%s</td><td>%s</td><td class="n">%s</td>'
+        '<td class="n">%s</td></tr>'
+        % (i + 1, entry(r), by(r), "{:,}".format(int(r["rps"])), e(str(r["p99"])))
+        for i, r in enumerate(rows))
     return _scroll('<table class="hk-table"><thead>%s</thead><tbody>%s</tbody></table>' % (head, body))
+
+
+# The page's script: the clock, the schedule, the copy buttons and Try the pot, whose answers are
+# htcpcp.py's (scripts/tests/test_hackathon_page.py checks that the two agree). The page reads
+# without it: <html> carries .hk-js only when scripts run, and what needs them shows only then.
+HACKATHON_JS = "/assets/hackathon/hackathon.js"
+_HK_JS_ON = '<script>document.documentElement.classList.add("hk-js")</script>'
+_HK_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
+              "September", "October", "November", "December")
+# the request Try the pot starts with: the page's own example
+_HK_TRY = ("BREW", "/pot-3", "message/coffeepot", "start", "Skim;q=0.5, Whisky, Vanilla;q=0.8")
+_HK_REASONS = {200: "OK", 406: "Not Acceptable", 418: "I'm a teapot"}
+_HK_ICON = {
+    "out": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+    "down": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5 12l7 7 7-7"/></svg>',
+    "dice": ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/>'
+             '<path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/></svg>'),
+}
+# a teapot, line-drawn in the text colour, with its steam rising (still under reduced motion)
+_HK_POT = ('<svg class="hk-pot" viewBox="0 0 64 64" aria-hidden="true">'
+           '<path class="st" d="M27 12c-2-2.5 2-4.5 0-7.5M35 12c-2-2.5 2-4.5 0-7.5"/>'
+           '<path d="M21 24c1.5-4 6-6.5 11-6.5s9.5 2.5 11 6.5"/><circle cx="32" cy="15" r="2.4"/>'
+           '<path d="M14 33c0-6 8-9 18-9s18 3 18 9v5c0 7-8 12-18 12s-18-5-18-12z"/>'
+           '<path d="M14 35c-4 0-7-3-8.5-8 3 .3 5.5 1.8 7.5 4.3"/>'
+           '<path d="M50 30c5 0 8 2.5 8 6.5S54.5 43 49.5 43"/><path d="M22 54h20"/></svg>')
+
+
+def _hk_time(value):
+    """A time in hackathon.json (ISO 8601, Z for UTC), as an aware datetime in UTC."""
+    return datetime.datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(datetime.timezone.utc)
+
+
+def _hk_words(hk):
+    """hackathon.json's dates, as the page writes them. hackathon.md names them {{start}},
+    {{dates}}, {{deadline}}, {{deadline_day}}, {{deadline_time}} and {{results}}, so every date
+    on the page comes from the one file."""
+    start, deadline = _hk_time(hk["start"]), _hk_time(hk["deadline"])
+    results = datetime.date.fromisoformat(hk["results"])
+
+    def day(d):
+        return "%s %d" % (_HK_MONTHS[d.month - 1], d.day)
+
+    at = "%02d:%02d UTC" % (deadline.hour, deadline.minute)
+    end = str(deadline.day) if (start.year, start.month) == (deadline.year, deadline.month) else day(deadline)
+    return {"start": day(start), "dates": day(start) + " to " + end, "deadline": day(deadline) + " at " + at,
+            "deadline_day": day(deadline), "deadline_time": at, "results": day(results)}
+
+
+def _hk_fill(html, words):
+    """{{name}} in rendered text, replaced with the date it names."""
+    return re.sub(r"\{\{(\w+)\}\}",
+                  lambda m: _html.escape(words[m.group(1)]) if m.group(1) in words else m.group(0), html)
+
+
+def _hk_sections(about):
+    """hackathon.md as _doc_html rendered it, cut at its ## headings: [(id, html)], in order."""
+    inner = re.sub(r'^<div class="doc-body">|</div>$', "", about.strip())
+    out = []
+    for part in re.split(r'(?=<h2 id=")', inner):
+        m = re.match(r'<h2 id="([^"]+)"', part)
+        if m or part.strip():
+            out.append((m.group(1) if m else "", part))
+    return out
+
+
+def _hk_response(answer):
+    """An answer as the pot sends it, as hackathon.js's response() writes it."""
+    status, safe, body = answer
+    lines = ["HTTP/1.1 %d %s" % (status, _HK_REASONS[status]), "Content-Type: text/plain"]
+    if safe is not None:
+        lines.append("Safe: " + safe)
+    lines.append("Content-Length: %d" % len(body.encode()))
+    return "\n".join(lines) + "\n\n" + body
+
+
+def _hk_try():
+    """Try the pot: a request to build, and the answer the validator wants for it. It starts
+    with the page's example, answered here already, so the script changes nothing on load."""
+    e = _html.escape
+    method, target, ctype, body, adds = _HK_TRY
+    want = _htcpcp.answer(target, body, adds)
+    sent = _htcpcp.request(method, target, ctype, body, adds).decode().replace("\r\n", "\n")
+    pots = "".join('<option value="%d"%s>pot-%d%s</option>'
+                   % (n, " selected" if "/pot-%d" % n == target else "", n, " (the teapot)" if n == 0 else "")
+                   for n in range(10))
+    schemes = '<option value="">none: /pot-N</option>' + "".join(
+        '<option value="%s">%s://</option>' % (e(s), e(s)) for s in _htcpcp.SCHEMES)
+    ctypes = "".join("<option>%s</option>" % e(c) for c in _htcpcp.CONTENT_TYPES)
+    chips = "".join('<button type="button" data-add="%s">%s</button>' % (e(n), e(n)) for n in _htcpcp.MENU)
+    off = _htcpcp.OFF_MENU[0]
+    return (
+        '<div class="hk-try">'
+        '<div class="hk-try-h"><h3 id="try">Try the pot</h3>'
+        '<button type="button" class="hk-dice" data-shuffle>' + _HK_ICON["dice"] + "Random request</button></div>"
+        "<p>Build a request, and see the answer the validator expects from your pot: these rules, "
+        "running in your browser.</p>"
+        '<form class="hk-try-f" id="hkTry" autocomplete="off">'
+        '<div class="hk-f">'
+        '<label><span>Method</span><select name="method"><option>BREW</option><option>POST</option></select></label>'
+        '<label><span>Pot</span><select name="pot">' + pots + "</select></label>"
+        '<label><span>Coffee URI</span><select name="scheme">' + schemes + "</select></label>"
+        '<label><span>Content-Type</span><select name="ctype">' + ctypes + "</select></label>"
+        '<fieldset><legend>Body</legend>'
+        '<label><input type="radio" name="body" value="start" checked> start</label>'
+        '<label><input type="radio" name="body" value="stop"> stop</label></fieldset>'
+        "</div>"
+        '<label class="hk-adds"><span>Accept-Additions</span>'
+        '<input name="adds" type="text" value="%s" spellcheck="false"></label>' % e(adds)
+        + '<div class="hk-chips" role="group" aria-label="Add to the cup">' + chips
+        + '<button type="button" class="off" data-add="%s">%s<span class="hk-sr"> (not on the menu)</span></button>' % (e(off), e(off))
+        + '<button type="button" class="tool" data-clear>Clear</button></div>'
+        "</form>"
+        '<div class="hk-x hk-try-out">'
+        '<figure class="hk-card"><figcaption>Request <span>what your pot receives</span></figcaption>'
+        '<pre><code id="hkReq">' + e(sent) + "</code></pre></figure>"
+        '<figure class="hk-card"><figcaption>Response <b id="hkCode" class="hk-status s%d">%d %s</b></figcaption>'
+        % (want[0], want[0], e(_HK_REASONS[want[0]]))
+        + '<pre><code id="hkRes">' + e(_hk_response(want)) + "</code></pre></figure>"
+        "</div>"
+        '<p class="hk-why" id="hkWhy" aria-live="polite">In the cup: every addition with a q above 0, highest q '
+        "first; equal weights keep the order they were asked for. Safe: no, since Whisky is alcohol.</p>"
+        "</div>")
+
+
+def _hk_test(sec):
+    """The test: its example as a request and a response side by side, the rules as cards with
+    Try the pot after them, and the coffee schemes as chips."""
+    def pair(m):
+        return ('<div class="hk-x">'
+                '<figure class="hk-card"><figcaption>Request <span>what your pot receives</span></figcaption>'
+                + m.group(1) + "</figure>"
+                '<figure class="hk-card"><figcaption>Response <span>what it sends back</span></figcaption>'
+                + m.group(2) + "</figure></div>")
+
+    def rules(m):
+        # each rule's name is its card's title: the colon goes, and the text after it starts a sentence
+        items = re.sub(r"<li><strong>(.*?):</strong>(\s*)([a-z]?)",
+                       lambda r: "<li><strong>%s</strong>%s%s" % (r.group(1), r.group(2), r.group(3).upper()), m.group(1))
+        return '<ul class="hk-rules">' + items + "</ul>" + _hk_try()
+
+    def schemes(m):
+        return ('<ul class="hk-schemes">' + "".join(
+            "<li><code>%s</code></li>" % s for s in m.group(1).split("\n") if s.strip()) + "</ul>")
+
+    sec = re.sub(r'(<pre><code class="language-http">.*?</code></pre>)\s*(<pre><code class="language-http">.*?</code></pre>)',
+                 pair, sec, count=1, flags=re.S)
+    sec = re.sub(r"<ul>(.*?)</ul>", rules, sec, count=1, flags=re.S)
+    return re.sub(r'<pre><code class="language-text">(.*?)</code></pre>', schemes, sec, count=1, flags=re.S)
+
+
+def _hk_faq(sec):
+    """The FAQ: each ### question opens to its answer."""
+    head, _, rest = sec.partition("</h2>")
+    intro, items = "", []
+    for part in re.split(r'(?=<h3 id=")', rest):
+        m = re.match(r'<h3 id="([^"]+)">(.*?)</h3>(.*)', part, re.S)
+        if not m:
+            intro += part
+            continue
+        items.append('<details class="hk-q" id="%s"><summary>%s</summary><div class="hk-a">%s</div></details>'
+                     % (m.group(1), m.group(2), m.group(3).strip()))
+    return head + "</h2>" + intro + '<div class="hk-faq">' + "".join(items) + "</div>"
+
+
+def _hk_code(text, what, path=None):
+    """A command or a file of the quick start, under a bar that names the file (or says it is for
+    the terminal) and holds the copy button hackathon.js adds, so the button never covers code."""
+    e = _html.escape
+    return ('<div class="hk-code" data-what="%s"><span class="hk-file">%s</span><pre><code>%s</code></pre></div>'
+            % (e(what), e(path or "Terminal"), e(text)))
+
+
+def _hk_quick_start(hk, words):
+    """From a fork of HttpArena to an open pull request, for someone who never sent one."""
+    lang = (hk.get("language") or "").strip()
+    meta = ("{\n"
+            '  "display_name": "my-teapot",\n'
+            '  "language": %s,\n'
+            '  "description": "An HTCPCP coffee pot for the %s",\n'
+            '  "enabled": true,\n'
+            '  "tests": ["htcpcp"],\n'
+            '  "maintainers": ["your-github-username"]\n'
+            "}") % (json.dumps(lang or "<the poll's language>"), hk.get("title", "December Hackathon"))
+    docker = ("# build your pot with your language's tools...\n"
+              "FROM <your language's build image> AS build\n"
+              "WORKDIR /src\n"
+              "COPY . .\n"
+              "RUN <your build command>\n"
+              "\n"
+              "# ...and run it: it answers on port 8080\n"
+              "FROM <a slim runtime image>\n"
+              "COPY --from=build /src/<your server> /pot\n"
+              "CMD [\"/pot\"]")
+    hidden = ("# the server, built and pushed by you; its source stays yours until the end\n"
+              "FROM ghcr.io/you/teapot@sha256:<the digest docker push printed>")
+    push = ("git switch -c my-teapot\n"
+            "git add frameworks/my-teapot\n"
+            'git commit -m "my-teapot: an HTCPCP pot for the hackathon"\n'
+            "git push -u origin my-teapot")
+    steps = [
+        ("Fork and clone",
+         '<p>Fork <a href="https://github.com/http-arena/HttpArena/fork" target="_blank" rel="noopener">'
+         "http-arena/HttpArena</a> on GitHub, then clone your fork.</p>"
+         + _hk_code("git clone https://github.com/YOUR-NAME/HttpArena.git\ncd HttpArena", "the clone commands")),
+        ("Make your pot",
+         "<p>An entry is a folder under <code>frameworks/</code>, named after it. It holds a <code>meta.json</code> "
+         "that lists <code>htcpcp</code> in its tests, and a Dockerfile whose image runs your server on port 8080.</p>"
+         + _hk_code("mkdir frameworks/my-teapot", "the mkdir command")
+         + _hk_code(meta, "meta.json", "frameworks/my-teapot/meta.json")
+         + _hk_code(docker, "the Dockerfile", "frameworks/my-teapot/Dockerfile")
+         + '<details class="hk-alt"><summary>Keeping your code to yourself until the end?</summary><div>'
+         "<p>A pull request is public, and so is the code in it. Send your pot compiled instead: push an image "
+         "of it, public and for linux/amd64, and pin it by digest. The digest ties the image to a commit, so an "
+         "image pushed after " + _html.escape(words["deadline_time"]) + " doesn't count. Make the source public by "
+         + _html.escape(words["results"]) + ", or the entry isn't ranked.</p>"
+         + _hk_code(hidden, "the Dockerfile that runs your image", "frameworks/my-teapot/Dockerfile") + "</div></details>"),
+        ("Check it",
+         _hk_code("./scripts/validate.sh my-teapot", "the validate command")
+         + "<p>It builds your image, starts it and runs every check the pull request runs: each rule, all 23 "
+         "coffee schemes, then 400 random requests. You need Docker and Python 3.</p>"),
+        ("Measure it",
+         _hk_code("HK_CONNS=256 ./scripts/benchmark.sh my-teapot", "the benchmark command")
+         + '<p>The bench host\'s requests, over 256 connections instead of 4,096. You need Linux and '
+         '<a href="https://gcannon.org" target="_blank" rel="noopener">gcannon</a>; '
+         "<code>SKIP_TUNE=true</code> in front leaves your machine's network settings alone.</p>"),
+        ("Open your pull request",
+         _hk_code(push, "the git commands")
+         + "<p>Then open a pull request from your fork to http-arena/HttpArena, with <em>Allow edits from "
+         "maintainers</em> ticked. Validation runs on it straight away. Comment <code>/benchmark -f my-teapot</code> "
+         "on it for a run on the bench host, as often as you like until " + _html.escape(words["deadline"]) + ".</p>"),
+    ]
+    return ('<h2 id="start">Quick start</h2>'
+            "<p>Never sent a pull request to HttpArena? Five steps take you from nothing to an entry, and you can "
+            "run every check on your own machine before anyone sees it.</p>"
+            '<ol class="hk-qs">' + "".join('<li><h3>%s</h3>%s</li>' % (t, b) for t, b in steps) + "</ol>")
+
+
+def _hk_results(hk, rows, words):
+    """The results: a podium and the table once the final run is in, an invitation before."""
+    e = _html.escape
+    title = '<h2 id="results">Results: ' + e(hk.get("test", "")) + "</h2>"
+    if not rows:
+        return (title + '<div class="hk-empty">' + _HK_POT
+                + '<div class="hk-empty-x"><p class="hk-empty-t">No entries yet</p>'
+                "<p>The final run fills this board on " + e(words["results"]) + ". Until then, every pull request "
+                "gets its own numbers from the bench host, as a comment on it.</p></div>"
+                '<a class="hk-btn hk-btn-p" href="#start">Be the first' + _HK_ICON["down"] + "</a></div>")
+
+    def place(i, r):
+        name = ('<a href="https://github.com/http-arena/HttpArena/tree/main/frameworks/%s">%s</a>'
+                % (e(r["dir"]), e(r["entry"])) if r["dir"] else e(r["entry"]))
+        by = " ".join('<a href="https://github.com/%s">@%s</a>' % (e(gh), e(gh)) for gh in r["by"])
+        return ('<li class="hk-p hk-p%d"><span class="hk-medal" aria-hidden="true">%d</span>'
+                '<span class="hk-sr">Place %d:</span><span class="hk-p-n">%s</span>%s'
+                '<span class="hk-p-rps"><b>%s</b> req/s</span><span class="hk-p-p99">p99 %s</span></li>'
+                % (i + 1, i + 1, i + 1, name, ('<span class="hk-p-by">%s</span>' % by) if by else "",
+                   "{:,}".format(int(r["rps"])), e(str(r["p99"]))))
+
+    return (title + '<ol class="hk-podium" aria-label="The top three">'
+            + "".join(place(i, r) for i, r in enumerate(rows[:3])) + "</ol>" + _hackathon_table(rows))
+
+
+def _hk_hero(hk, words, published):
+    """The banner, the title, the dates, the clock, and the way in."""
+    e = _html.escape
+    lang, poll = (hk.get("language") or "").strip(), hk.get("poll") or ""
+    if lang:
+        pick = ('<p class="hk-lang"><span>Language</span><b>%s</b>%s</p>'
+                % (e(lang), (' <a href="%s" target="_blank" rel="noopener">picked by the poll</a>' % e(poll)) if poll else ""))
+    elif poll:
+        pick = ('<a class="hk-btn hk-btn-p" href="%s" target="_blank" rel="noopener" data-vote>'
+                '<span>Vote for the language</span>%s</a>' % (e(poll), _HK_ICON["out"]))
+    else:
+        pick = ""
+
+    def seg(u, name):
+        return '<span class="hk-seg"><b data-u="%s" data-g="88">--</b><i>%s</i></span>' % (u, name)
+
+    colon = '<span class="hk-colon" aria-hidden="true">:</span>'
+    return (
+        '<section class="hk-hero" aria-labelledby="hkTitle">'
+        '<div class="hk-art"><img class="hk-banner" src="' + HACKATHON_BANNER + '" width="1600" height="900" '
+        'fetchpriority="high" alt="' + e(HACKATHON_BANNER_ALT) + '"></div>'
+        '<div class="hk-panel">'
+        '<p class="hk-kicker"><span class="hk-led" aria-hidden="true"></span>HttpArena · RFC 2324</p>'
+        '<h1 class="hk-title" id="hkTitle">' + e(hk.get("title", "December Hackathon")) + "</h1>"
+        '<p class="hk-pitch">One language, one very weird test: build the fastest server for <b>HTCPCP</b>, '
+        "the coffee pot protocol of RFC 2324.</p>"
+        '<ul class="hk-facts">'
+        "<li><span>Build</span><b>" + e(words["dates"]) + "</b></li>"
+        "<li><span>Pull requests</span><b>until " + e(words["deadline_day"]) + ", " + e(words["deadline_time"]) + "</b></li>"
+        "<li><span>Results</span><b>" + e(words["results"]) + "</b></li></ul>"
+        '<div class="hk-clock" role="timer" aria-labelledby="hkClockL" data-start="%s" data-deadline="%s" data-results="%d">'
+        % (e(hk["start"]), e(hk["deadline"]), 1 if published else 0)
+        + '<p class="hk-clock-l" id="hkClockL">Countdown</p><div class="hk-lcd">'
+        + seg("d", "days") + colon + seg("h", "hours") + colon + seg("m", "min") + colon + seg("s", "sec")
+        + '<p class="hk-lcd-msg" data-for="final">Every entry runs again, back to back</p>'
+        '<p class="hk-lcd-msg" data-for="results"><a href="#results">See the podium</a></p>'
+        "</div></div>"
+        '<div class="hk-ctas">' + pick
+        # once the language is picked, building is the way in
+        + '<a class="hk-btn %s" href="#start">Start building' % ("hk-btn-p" if lang else "hk-btn-s")
+        + _HK_ICON["down"] + "</a></div>"
+        "</div></section>")
+
+
+def _hk_phases(words):
+    """The schedule, in order; hackathon.js lights the step the hackathon is in."""
+    e = _html.escape
+    steps = [("vote", "Vote", "until " + words["start"]),
+             ("build", "Build", words["dates"]),
+             ("prs", "Pull requests", "any time until " + words["deadline_day"] + ", " + words["deadline_time"]),
+             ("final", "Final run", words["deadline_day"] + ", from " + words["deadline_time"]),
+             ("results", "Results", words["results"])]
+    return ('<ol class="hk-phases" aria-label="Schedule">' + "".join(
+        '<li class="hk-ph" data-ph="%s"><span class="hk-dot" aria-hidden="true"></span>'
+        '<span class="hk-ph-t"><b>%s</b><span>%s</span></span></li>' % (k, e(n), e(d)) for k, n, d in steps)
+        + "</ol>")
 
 
 def _hackathon_page(hk, about):
     e = _html.escape
     url = SITE + "/hackathon/"
     title = hk.get("title", "December Hackathon")
-    desc = ("December 19 to 31. One language, one very weird test: the fastest server for HTCPCP, "
+    words = _hk_words(hk)
+    rows = _hackathon_rows()
+    desc = (words["dates"] + ". One language, one very weird test: the fastest server for HTCPCP, "
             "the coffee pot protocol of RFC 2324 that gave the web 418 I'm a teapot.")
     graph = [
         {"@type": "WebPage", "@id": url + "#page", "name": title, "description": desc,
@@ -4415,11 +4735,17 @@ def _hackathon_page(hk, about):
          "publisher": {"@id": SITE + "/#org"}},
         {"@type": "BreadcrumbList", "@id": url + "#crumbs", "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": title, "item": url}]},
+        {"@type": "Event", "@id": url + "#event", "name": "HttpArena " + title, "description": desc,
+         "startDate": hk["start"], "endDate": hk["deadline"],
+         "eventAttendanceMode": "https://schema.org/OnlineEventAttendanceMode",
+         "eventStatus": "https://schema.org/EventScheduled",
+         "location": {"@type": "VirtualLocation", "url": url},
+         "image": SITE + HACKATHON_BANNER_CARD, "organizer": {"@id": SITE + "/#org"}, "url": url},
     ] + _org_nodes()
     head = ('<!doctype html><html lang="en" data-theme=""><head>'
             '<meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            + _THEME_INIT
+            + _THEME_INIT + _HK_JS_ON
             + "<title>" + e(title) + " – HttpArena</title>"
             + '<meta name="description" content="' + e(desc) + '">'
             + '<link rel="canonical" href="' + url + '">'
@@ -4437,21 +4763,44 @@ def _hackathon_page(hk, about):
             + _jsonld({"@context": "https://schema.org", "@graph": graph})
             + _CSS_LINK
             + "</head>")
-    poll = hk.get("poll")
-    body = ('<div class="docs-layout one-col"><main class="doc-main">'
-            '<article class="doc-wrap sheet-page">'
-            '<img class="hk-banner" src="' + HACKATHON_BANNER + '" width="1600" height="900" '
-            'fetchpriority="high" alt="' + e(HACKATHON_BANNER_ALT) + '">'
-            '<h1 class="doc-title">' + e(title) + "</h1>"
-            '<div class="doc-body hk-page">'
-            '<p class="hk-lede">December 19 to 31. One language, one very weird test: build the '
-            'fastest server for HTCPCP, the coffee pot protocol of RFC 2324.</p>'
-            + ('<p class="hk-cta"><a class="hk-btn" href="%s" target="_blank" rel="noopener">'
-               "Vote for the language</a></p>" % e(poll) if poll else "")
-            + '<h2 id="results">Results: ' + e(hk.get("test", "")) + "</h2>"
-            + _hackathon_table(hk)
-            + "</div>" + about
-            + "</article></main></div>")
+    # hackathon.md's sections, then the page's own: the results lead once the final run is in
+    secs = _hk_sections(_hk_fill(about, words))
+    known = {"how-it-works", "the-test-htcpcp", "faq"}
+    md = dict(secs)
+    blocks = []
+    results = _hk_results(hk, rows, words)
+    if rows:
+        blocks.append(results)
+    if md.get("how-it-works"):
+        blocks.append(md["how-it-works"].replace("<ol>", '<ol class="hk-steps">', 1))
+    if md.get("the-test-htcpcp"):
+        blocks.append(_hk_test(md["the-test-htcpcp"]))
+    blocks.append(_hk_quick_start(hk, words))
+    if not rows:
+        blocks.append(results)
+    blocks += [html for sid, html in secs if sid not in known]
+    if md.get("faq"):
+        blocks.append(_hk_faq(md["faq"]))
+    jump = [(sid, name) for sid, name in (("results", "Results"), ("how-it-works", "How it works"),
+                                          ("the-test-htcpcp", "The test"), ("try", "Try the pot"),
+                                          ("start", "Quick start"), ("faq", "FAQ"))]
+    order = "".join(blocks)
+    jump.sort(key=lambda j: order.find('id="%s"' % j[0]))
+    jump = [j for j in jump if 'id="%s"' % j[0] in order]
+    body = ('<div class="docs-layout one-col"><main class="doc-main wide">'
+            '<article class="hk">'
+            + _hk_hero(hk, words, bool(rows))
+            + _hk_phases(words)
+            + '<nav class="hk-jump" aria-label="On this page">'
+            # Try the pot is there only when scripts run, and so is its link
+            + "".join('<a href="#%s"%s>%s</a>' % (sid, ' class="hk-js-only"' if sid == "try" else "", e(name))
+                      for sid, name in jump) + "</nav>"
+            '<div class="doc-body hk-body">'
+            + "".join('<section class="hk-sec">%s</section>' % b for b in blocks)
+            + "</div>"
+            '<p class="hk-sr" id="hkSaid" aria-live="polite"></p>'
+            "</article></main></div>"
+            '<script src="' + HACKATHON_JS + '" defer></script>')
     return head + _header("hackathon") + body + _THEME_TOGGLE + "</body></html>"
 
 
