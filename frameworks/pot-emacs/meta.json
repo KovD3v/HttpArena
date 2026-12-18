@@ -1,0 +1,8 @@
+{
+  "display_name": "pot-emacs",
+  "language": "Emacs Lisp",
+  "description": "An HTCPCP coffee pot for the December Hackathon, in Emacs Lisp: one batch Emacs 30.1 per CPU on one listening socket, each serving its connections with make-network-process and a per-connection filter.",
+  "enabled": true,
+  "tests": ["htcpcp"],
+  "maintainers": ["MDA2AV"]
+}
