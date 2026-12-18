@@ -1,0 +1,8 @@
+{
+  "display_name": "pot-brainfuck",
+  "language": "Brainfuck",
+  "description": "An HTCPCP coffee pot for the December Hackathon, in Brainfuck: pot.bf parses each request, matches the menu and the coffee schemes, sorts the additions by q in a list on the tape and writes the answer, request after request on one connection. bf2c compiles it to native code; socat runs one per connection, the connection as its stdin and stdout.",
+  "enabled": true,
+  "tests": ["htcpcp"],
+  "maintainers": ["MDA2AV"]
+}
