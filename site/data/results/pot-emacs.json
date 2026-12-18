@@ -1,0 +1,24 @@
+{
+  "framework": "pot-emacs",
+  "results": {
+    "htcpcp-4096": {
+      "framework": "pot-emacs",
+      "language": "Emacs Lisp",
+      "rps": 948120,
+      "avg_latency": "4.31ms",
+      "p99_latency": "67.30ms",
+      "cpu": "6601.4%",
+      "memory": "5.2GiB",
+      "connections": 4096,
+      "threads": 64,
+      "duration": "10s",
+      "pipeline": 1,
+      "bandwidth": "99.04MB/s",
+      "reconnects": 379102,
+      "status_2xx": 7111751,
+      "status_3xx": 0,
+      "status_4xx": 2369455,
+      "status_5xx": 0
+    }
+  }
+}
