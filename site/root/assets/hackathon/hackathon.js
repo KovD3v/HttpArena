@@ -1,6 +1,5 @@
-/* The December Hackathon's page, /hackathon/: its clock and schedule, the highlight of the
-   section on screen, the copy buttons of the quick start, and "Try the pot", which answers a
-   request the way the validator does.
+/* The December Hackathon's page, /hackathon/: its clock and schedule, the copy buttons of its
+   commands, and "Try the pot", which answers a request the way the validator does.
 
    The answers are scripts/hackathon/htcpcp.py's, rule for rule: answer(), additions() and
    pot_of() below are that file's, ported. scripts/tests/test_hackathon_page.py runs both on
@@ -184,31 +183,6 @@
     setTimeout(function () { tick(); setInterval(tick, 1000); }, 1000 - Date.now() % 1000);
   })();
 
-  // The bar of section links: the section being read is lit, the last one at the end of the page.
-  (function () {
-    var links = $$(".hk-jump a[href^='#']");
-    if (!links.length) return;
-    var byId = {};
-    links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
-    // each section, by the id of its heading
-    var secs = $$(".hk-body > .hk-sec").map(function (s) {
-      var h = $("h2[id]", s);
-      return h && byId[h.id] ? { el: s, id: h.id } : null;
-    }).filter(Boolean);
-    var queued = false;
-    function light() {
-      queued = false;
-      var root = document.documentElement, on = null, line = innerHeight * 0.35;
-      if (innerHeight + scrollY >= root.scrollHeight - 4 && secs.length) on = secs[secs.length - 1].id;
-      else secs.forEach(function (s) { if (s.el.getBoundingClientRect().top <= line) on = s.id; });
-      links.forEach(function (a) { a.classList.toggle("on", a === byId[on]); });
-    }
-    function queue() { if (!queued) { queued = true; requestAnimationFrame(light); } }
-    addEventListener("scroll", queue, { passive: true });
-    addEventListener("resize", queue);
-    light();
-  })();
-
   // A question of the FAQ named in the address opens.
   function openAsked() {
     var id = decodeURIComponent(location.hash.slice(1)), d = id && document.getElementById(id);
@@ -217,7 +191,7 @@
   openAsked();
   window.addEventListener("hashchange", openAsked);
 
-  // Copy buttons on the quick start's commands and files.
+  // Copy buttons on the commands to get started.
   var said = $("#hkSaid");
   function copied(b, ok) {
     b.textContent = ok ? "Copied" : "Press Ctrl+C";

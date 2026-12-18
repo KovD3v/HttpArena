@@ -2053,12 +2053,13 @@ html.aisle .tools .a3d-btn{display:inline-flex}
 .doc-body .sp-btn:hover{background:var(--accent-weak)}
 
 /* ── /hackathon/: the December Hackathon ──────────────────────────────────────
-   A hero (the banner, the dates, a countdown, the way in), the schedule, the rules as numbered
-   cards, the test with Try the pot, a quick start, the results (a podium once the final run is
-   in) and the FAQ. The hero is the hall at night in both themes, as dark as its banner; the rest
-   follows the theme. What needs the page's script (the clock, Try the pot) shows only when
-   <html> has .hk-js, set in <head> by a line of script, so nothing moves when it runs. */
-.pg-hackathon .doc-main.wide{max-width:1200px}
+   A hero (the banner, the dates, a countdown, the way in), the schedule, the results (a podium
+   once the final run is in), how it works beside three commands to start, the test with Try the
+   pot closed, and a few questions; /hackathon/guide/ has the rest, as a sheet of the runbook. The
+   hero is the hall at night in both themes, as dark as its banner; the rest follows the theme.
+   What needs the page's script (the clock, Try the pot) shows only when <html> has .hk-js, set
+   in <head> by a line of script, so nothing moves when it runs. */
+.pg-hackathon .doc-main.wide{max-width:1200px; padding-bottom:2.5rem}
 .hk-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
 /* the hero */
 .hk-hero{display:grid; grid-template-columns:minmax(0,1.18fr) minmax(0,1fr); align-items:center; overflow:hidden; border:1px solid #1d2833; color:#f2f4f6; background:radial-gradient(720px 380px at 88% -12%, rgba(98,196,255,.16), transparent 70%), linear-gradient(160deg,#0b1218 0%,#0e1820 55%,#122130 100%); box-shadow:0 30px 60px -36px rgba(4,10,20,.85)}
@@ -2112,7 +2113,7 @@ html[data-hk-phase="results"] .hk-led{background:#62c4ff; box-shadow:0 0 9px #62
 .hk-lang b{font:700 1.15rem/1 var(--label); letter-spacing:.04em; text-transform:uppercase; color:#3dff8f}
 .hk-lang a{font-size:.8rem; color:#9fd6ff; text-decoration:underline; text-underline-offset:2px}
 /* the schedule: a line of LEDs, lit up to the step the hackathon is in */
-.hk-phases{--hk-fill:0; list-style:none; position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin:1.7rem 0 0; padding:0}
+.hk-phases{--hk-fill:0; list-style:none; position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin:1.5rem 0 0; padding:0}
 .hk-phases::before, .hk-phases::after{content:""; position:absolute; top:10px; left:10%; height:2px; background:var(--line)}
 .hk-phases::before{right:10%}
 .hk-phases::after{width:calc(20% * var(--hk-fill)); background:var(--led-g); transition:width .5s}
@@ -2127,45 +2128,49 @@ html[data-hk-phase="results"] .hk-led{background:#62c4ff; box-shadow:0 0 9px #62
 .hk-ph.now .hk-ph-t b{color:var(--text)}
 .hk-ph.now .hk-ph-t b::after{content:"now"; margin-left:.45rem; padding:.16rem .36rem .12rem; background:var(--led-a); color:#1b1200; font-size:.62rem; letter-spacing:.1em; vertical-align:.12em}
 @keyframes hkPulse{50%{box-shadow:0 0 0 9px color-mix(in srgb, var(--led-a) 0%, transparent), 0 0 22px var(--led-a)}}
-/* the bar of section links, which stays under the header */
-.hk-jump{position:sticky; top:var(--top-h); z-index:20; display:flex; gap:.4rem; margin:1.7rem -.5rem 0; padding:.65rem .5rem; overflow-x:auto; scrollbar-width:none; background:color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); border-bottom:1px solid var(--line)}
-.hk-jump::-webkit-scrollbar{display:none}
-.hk-jump a{flex:none; padding:.45rem .8rem; border:1px solid var(--line); background:var(--panel); color:var(--text-2); font:600 .74rem/1 var(--label); letter-spacing:.09em; text-transform:uppercase; text-decoration:none; white-space:nowrap}
-.hk-jump a:hover{border-color:var(--accent); color:var(--accent)}
-.hk-jump a.on{border-color:var(--accent); background:var(--accent-weak); color:var(--accent)}
-.hk-jump a:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
-.hk-jump a.hk-js-only{display:none}
-.hk-js .hk-jump a.hk-js-only{display:block}
-/* the sections */
-.hk-body>.hk-sec>h2:first-child{margin-top:2.5rem}
-.hk-body>.hk-sec>p{max-width:78ch}
-.doc-body .hk-steps{list-style:none; counter-reset:hk; display:grid; gap:.7rem; margin:1.1rem 0 1.3rem; padding:0}
-.doc-body .hk-steps>li{counter-increment:hk; position:relative; margin:0; padding:1rem 1.3rem 1.05rem 4.5rem; background:var(--panel); border:1px solid var(--line)}
-.doc-body .hk-steps>li::before{content:counter(hk, decimal-leading-zero); position:absolute; display:block; width:auto; height:auto; border:0; left:1.15rem; top:1.05rem; font:700 1.65rem/1 var(--seg); color:var(--accent)}
-/* the example, and Try the pot's answer: a request beside its response */
-.hk-x{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.9rem; margin:1.1rem 0 1.3rem}
+/* the sections under the results: short, two side by side where they fit */
+.hk-body .hk-sec>h2:first-child{margin-top:1.5rem}
+.hk-body .hk-sec>p{max-width:78ch}
+.hk-duo{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 2.4rem; align-items:start}
+.hk-duo>.hk-sec{min-width:0}
+.doc-body .hk-sec-how ol{list-style:none; counter-reset:hk; margin:.7rem 0 .3rem; padding:0}
+.doc-body .hk-sec-how ol>li{counter-increment:hk; position:relative; margin:0; padding:.5rem 0 .5rem 2.7rem; border-bottom:1px solid var(--line-soft); line-height:1.5}
+.doc-body .hk-sec-how ol>li:last-child{border-bottom:0}
+.doc-body .hk-sec-how ol>li::before{content:counter(hk); position:absolute; left:0; top:.45rem; display:grid; place-items:center; width:1.8rem; height:1.8rem; border:0; background:var(--accent); color:var(--panel); font:700 .9rem/1 var(--label)}
+.doc-body .hk-more{margin:.6rem 0 0}
+.doc-body .hk-more a{font:700 .8rem/1 var(--label); letter-spacing:.1em; text-transform:uppercase; text-decoration:none}
+.doc-body .hk-more a:hover{text-decoration:underline}
+/* get started: three commands, each under a bar that says what it is for */
+.doc-body .hk-cmds{list-style:none; display:grid; gap:.5rem; margin:.7rem 0 .3rem; padding:0}
+.doc-body .hk-cmds>li{min-width:0; margin:0; padding:0}
+.doc-body .hk-cmds>li::before{content:none; display:none}
+.hk-code{position:relative}
+.doc-body .hk-code pre{margin:0; padding:.6rem 1rem}
+.hk-file{display:block; padding:.45rem 5.4rem .45rem 1rem; background:#131a21; border:1px solid #20262c; border-bottom:0; font:600 .78rem/1.3 var(--sans); color:#cfd7de; overflow-wrap:anywhere}
+.doc-body .hk-file code{background:#1c242d; border-color:#2b3641; color:#e6edf3}
+.hk-copy{position:absolute; top:.3rem; right:.42rem; z-index:1; padding:.34rem .58rem; border:1px solid #34414d; background:#161d24; color:#cfd7de; font:600 .66rem/1 var(--label); letter-spacing:.11em; text-transform:uppercase; cursor:pointer}
+.hk-copy:hover{border-color:#62c4ff; color:#fff}
+.hk-copy:focus-visible{outline:2px solid #62c4ff; outline-offset:1px}
+.hk-copy.ok{border-color:#3dff8f; color:#3dff8f}
+/* the test's example, and Try the pot's answer: a request beside its response */
+.hk-x{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.9rem; margin:.8rem 0}
 .hk-card{display:flex; flex-direction:column; min-width:0; margin:0; overflow:hidden; border:1px solid #20262c; background:#0b0e11}
-.hk-card figcaption{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem .8rem; padding:.6rem .95rem; background:#131a21; border-bottom:1px solid #20262c; font:700 .7rem/1 var(--label); letter-spacing:.16em; text-transform:uppercase; color:#dfe6ec}
+.hk-card figcaption{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem .8rem; padding:.5rem .95rem; background:#131a21; border-bottom:1px solid #20262c; font:700 .7rem/1 var(--label); letter-spacing:.16em; text-transform:uppercase; color:#dfe6ec}
 .hk-card figcaption span{font:500 .74rem/1 var(--sans); letter-spacing:0; text-transform:none; color:#8f9eac}
-.doc-body .hk-card pre{flex:1; margin:0; border:0}
+.doc-body .hk-card pre{flex:1; margin:0; padding:.7rem 1rem; border:0; line-height:1.45}
 .doc-body .hk-card pre code{white-space:pre-wrap; overflow-wrap:anywhere}
-/* the rules, as cards that read at a glance */
-.doc-body .hk-rules{list-style:none; columns:3 250px; column-gap:.8rem; margin:1.1rem 0 .4rem; padding:0}
-.doc-body .hk-rules>li{break-inside:avoid; margin:0 0 .8rem; padding:.85rem 1rem .9rem; background:var(--panel); border:1px solid var(--line); border-top:3px solid var(--accent); font-size:.9rem; line-height:1.6}
-.doc-body .hk-rules>li>strong:first-child{display:block; margin-bottom:.3rem; font:700 .8rem/1.2 var(--label); letter-spacing:.12em; text-transform:uppercase; color:var(--text)}
-.doc-body .hk-schemes{list-style:none; display:flex; flex-wrap:wrap; gap:.4rem; margin:.9rem 0 1rem; padding:0}
-.doc-body .hk-schemes li{margin:0}
-.doc-body .hk-schemes code{display:inline-block; padding:.32rem .5rem; font-size:.8rem; background:var(--panel); border-color:var(--line)}
-/* Try the pot */
-.hk-try{display:none; margin:1.4rem 0 1.8rem; padding:1.25rem 1.35rem 1.3rem; background:var(--panel); border:1px solid var(--line); border-top:3px solid var(--led-a); box-shadow:var(--shadow)}
+/* Try the pot, closed until it is opened (and there only when scripts run) */
+.hk-try{display:none; background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--led-a)}
 .hk-js .hk-try{display:block}
-.hk-try-h{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem; margin:0 0 .3rem}
-.doc-body .hk-try h3{margin:0}
-.hk-dice{display:inline-flex; align-items:center; gap:.45rem; padding:.5rem .8rem; border:1px solid var(--accent); background:var(--accent-weak); color:var(--accent); font:700 .72rem/1 var(--label); letter-spacing:.1em; text-transform:uppercase; cursor:pointer}
-.hk-dice svg{width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
-.hk-dice:hover{background:var(--accent); color:var(--panel)}
-.hk-dice:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
-.doc-body .hk-try>p{margin:0 0 1rem}
+.hk-try>summary{display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .9rem; padding:.8rem 1.1rem; cursor:pointer; list-style:none}
+.hk-try>summary::-webkit-details-marker{display:none}
+.hk-try>summary b{display:inline-flex; align-items:center; gap:.55rem; font:700 .9rem/1 var(--label); letter-spacing:.1em; text-transform:uppercase; color:var(--text)}
+.hk-try>summary b::before{content:""; border-style:solid; border-width:.32rem 0 .32rem .5rem; border-color:transparent transparent transparent var(--led-a); transition:transform .15s}
+.hk-try[open]>summary b::before{transform:rotate(90deg)}
+.hk-try>summary span{font-size:.88rem; color:var(--muted)}
+.hk-try>summary:hover b{color:var(--accent)}
+.hk-try>summary:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+.hk-try-in{padding:.2rem 1.1rem 1.1rem}
 .hk-f{display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:.75rem; align-items:end}
 .hk-try label>span, .hk-try legend{display:block; margin:0 0 .35rem; padding:0; font:600 .66rem/1 var(--label); letter-spacing:.14em; text-transform:uppercase; color:var(--muted)}
 .hk-try select, .hk-adds input{display:block; width:100%; box-sizing:border-box; height:2.45rem; margin:0; padding:0 .6rem; border:1px solid var(--line); background:var(--panel-2); color:var(--text); font:500 .88rem/1 var(--mono)}
@@ -2181,6 +2186,8 @@ html[data-hk-phase="results"] .hk-led{background:#62c4ff; box-shadow:0 0 9px #62
 .hk-chips button:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
 .hk-chips button.off{border-style:dashed; border-color:var(--warn-line); background:var(--warn-bg); color:var(--warn-text)}
 .hk-chips button.tool{font:600 .68rem/1 var(--label); letter-spacing:.1em; text-transform:uppercase}
+.hk-chips button.hk-dice{display:inline-flex; align-items:center; gap:.4rem; border-color:var(--accent); background:var(--accent-weak); color:var(--accent)}
+.hk-dice svg{width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
 .hk-try-out{margin:1rem 0 .55rem}
 .hk-status{padding:.22rem .45rem; font:700 .74rem/1 var(--mono); letter-spacing:0; text-transform:none; white-space:nowrap}
 .hk-status.s200{background:rgba(61,255,143,.15); color:#3dff8f}
@@ -2188,29 +2195,9 @@ html[data-hk-phase="results"] .hk-led{background:#62c4ff; box-shadow:0 0 9px #62
 .hk-status.s418{background:rgba(98,196,255,.17); color:#8fd3ff}
 .hk-status.bad{background:rgba(255,82,71,.17); color:#ff8f87}
 .doc-body .hk-why{margin:.3rem 0 0; font-size:.92rem; color:var(--text-2)}
-/* the quick start */
-.doc-body .hk-qs{list-style:none; counter-reset:qs; margin:1.2rem 0 0; padding:0}
-.doc-body .hk-qs>li{counter-increment:qs; position:relative; margin:0; padding:0 0 1.5rem 3.4rem}
-.doc-body .hk-qs>li::before{content:counter(qs); position:absolute; border:0; left:0; top:0; display:grid; place-items:center; width:2.25rem; height:2.25rem; background:var(--accent); color:var(--panel); font:700 1.05rem/1 var(--label)}
-.doc-body .hk-qs>li:not(:last-child)::after{content:""; position:absolute; left:calc(1.125rem - 1px); top:2.7rem; bottom:.35rem; width:2px; background:var(--line)}
-.doc-body .hk-qs h3{margin:.35rem 0 .5rem}
-.doc-body .hk-qs p{margin:.45rem 0}
-.doc-body .hk-qs p code{white-space:nowrap}
-.hk-code{position:relative; margin:.6rem 0}
-.doc-body .hk-code pre{margin:0}
-.hk-file{display:block; padding:.5rem 5.2rem .5rem 1rem; background:#131a21; border:1px solid #20262c; border-bottom:0; font:500 .76rem/1.2 var(--mono); color:#a3b3c2; overflow-wrap:anywhere}
-.doc-body .hk-file+pre{border-top-left-radius:0; border-top-right-radius:0}
-.hk-copy{position:absolute; top:.42rem; right:.42rem; z-index:1; padding:.34rem .58rem; border:1px solid #34414d; background:#161d24; color:#cfd7de; font:600 .66rem/1 var(--label); letter-spacing:.11em; text-transform:uppercase; cursor:pointer}
-.hk-copy:hover{border-color:#62c4ff; color:#fff}
-.hk-copy:focus-visible{outline:2px solid #62c4ff; outline-offset:1px}
-.hk-copy.ok{border-color:#3dff8f; color:#3dff8f}
-.hk-alt{margin:.8rem 0 .2rem; border:1px dashed var(--line); background:var(--panel)}
-.hk-alt>summary{padding:.7rem .95rem; cursor:pointer; font-weight:600; color:var(--text)}
-.hk-alt>summary:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
-.hk-alt>div{padding:0 .95rem .85rem}
 /* the results: an invitation, then a podium and the table */
-.hk-empty{display:flex; flex-wrap:wrap; align-items:center; gap:1rem 1.4rem; margin:1.1rem 0; padding:1.35rem 1.45rem; background:var(--panel); border:1px dashed var(--line)}
-.hk-pot{flex:none; width:72px; height:72px; fill:none; stroke:var(--accent); stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round}
+.hk-empty{display:flex; flex-wrap:wrap; align-items:center; gap:1rem 1.4rem; margin:.8rem 0 0; padding:1rem 1.4rem; background:var(--panel); border:1px dashed var(--line)}
+.hk-pot{flex:none; width:64px; height:64px; fill:none; stroke:var(--accent); stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round}
 .hk-pot .st{stroke:var(--muted); animation:hkSteam 2.8s ease-in-out infinite}
 @keyframes hkSteam{0%{opacity:0; transform:translateY(3px)} 45%{opacity:1} 100%{opacity:0; transform:translateY(-4px)}}
 .hk-empty-x{flex:1 1 280px}
@@ -2232,21 +2219,45 @@ html[data-hk-phase="results"] .hk-led{background:#62c4ff; box-shadow:0 0 9px #62
 .hk-p-rps b{display:block; font:700 1.45rem/1.15 var(--mono); color:var(--text)}
 .doc-body .hk-p1 .hk-p-rps b{font-size:1.75rem}
 .hk-p-p99{font:500 .78rem/1 var(--mono); color:var(--muted)}
-/* the FAQ */
-.hk-faq{display:grid; gap:.55rem; margin:1.1rem 0 0}
+/* the FAQ: a few questions, two side by side */
+.hk-faq{display:grid; gap:.5rem; margin:.8rem 0 0}
+.hk-sec-faq .hk-faq{grid-template-columns:repeat(4,minmax(0,1fr)); align-items:start}
 .hk-q{background:var(--panel); border:1px solid var(--line)}
-.hk-q>summary{display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.9rem 1.15rem; cursor:pointer; list-style:none; font:600 1rem/1.35 var(--sans); color:var(--text)}
+.hk-q>summary{display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.7rem 1.1rem; cursor:pointer; list-style:none; font:600 .98rem/1.35 var(--sans); color:var(--text)}
 .hk-q>summary::-webkit-details-marker{display:none}
 .hk-q>summary::after{content:""; flex:none; width:8px; height:8px; margin-right:.2rem; border:solid var(--accent); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); transition:transform .2s}
 .hk-q[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .hk-q>summary:hover{color:var(--accent)}
 .hk-q>summary:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
-.hk-a{padding:0 1.15rem .95rem}
-.doc-body .hk-a p{margin:.1rem 0 .6rem}
+.hk-a{padding:0 1.1rem .85rem}
+.doc-body .hk-a p{margin:.1rem 0 .5rem}
+/* /hackathon/guide/: a sheet of the runbook, with its contents on top and its sections numbered */
+.hk-guide .doc-ctl-r a{color:var(--accent)}
+.hk-guide-lede{max-width:70ch; margin:-.3rem 0 1.1rem; font-size:1rem; line-height:1.6; color:var(--text-2)}
+.hk-guide-lede a, .hk-guide-back a{color:var(--accent); font-weight:500; text-decoration:underline; text-underline-offset:2px}
+.hk-toc{margin:0 0 1.8rem; padding:.85rem 1.15rem; border:1px solid var(--line); background:var(--panel-2)}
+.hk-toc ol{columns:2 200px; column-gap:2rem; margin:0; padding:0 0 0 1.4rem; font-size:.93rem; line-height:1.5}
+.hk-toc li{margin:.15rem 0; break-inside:avoid}
+.hk-toc li::marker{font-family:var(--mono); color:var(--accent)}
+.hk-toc a{color:var(--text); text-decoration:none}
+.hk-toc a:hover{color:var(--accent); text-decoration:underline}
+.hk-guide .doc-body{counter-reset:sec}
+.hk-guide .doc-body>h2{counter-increment:sec}
+.hk-guide .doc-body>h2::before{content:counter(sec, decimal-leading-zero); margin-right:.7rem; font:500 .95rem/1 var(--mono); color:var(--accent); vertical-align:.12em}
+.hk-guide-back{margin:2.4rem 0 0; font-size:.95rem}
+/* the menu is one long line, the body of every 406: it wraps rather than scrolls */
+.hk-guide .doc-body pre code.language-text{white-space:pre-wrap; overflow-wrap:anywhere}
+.doc-body .hk-rules{list-style:none; columns:2 240px; column-gap:.8rem; margin:1rem 0 .4rem; padding:0}
+.doc-body .hk-rules>li{break-inside:avoid; margin:0 0 .8rem; padding:.8rem 1rem .85rem; background:var(--panel); border:1px solid var(--line); border-top:3px solid var(--accent); font-size:.9rem; line-height:1.6}
+.doc-body .hk-rules>li>strong:first-child{display:block; margin-bottom:.3rem; font:700 .8rem/1.2 var(--label); letter-spacing:.12em; text-transform:uppercase; color:var(--text)}
+.doc-body .hk-schemes{list-style:none; display:flex; flex-wrap:wrap; gap:.4rem; margin:.9rem 0 1rem; padding:0}
+.doc-body .hk-schemes li{margin:0}
+.doc-body .hk-schemes code{display:inline-block; padding:.32rem .5rem; font-size:.8rem; background:var(--panel); border-color:var(--line)}
 @media (max-width:980px){
   .hk-hero{grid-template-columns:1fr}
   .hk-panel{padding:1.35rem 1.3rem 1.5rem}
-  .hk-x{grid-template-columns:1fr}
+  .hk-x, .hk-duo{grid-template-columns:1fr}
+  .hk-sec-faq .hk-faq{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:720px){
   .hk-phases{grid-template-columns:1fr; gap:1rem; margin-top:1.4rem}
@@ -2254,6 +2265,7 @@ html[data-hk-phase="results"] .hk-led{background:#62c4ff; box-shadow:0 0 9px #62
   .hk-phases::after{display:none}
   .hk-ph{flex-direction:row; align-items:flex-start; gap:.85rem; padding:0; text-align:left}
   .hk-ph-t{padding-top:.1rem}
+  .hk-sec-faq .hk-faq{grid-template-columns:1fr}
   .doc-body .hk-podium{grid-template-columns:1fr}
   .doc-body .hk-p1, .doc-body .hk-p2, .doc-body .hk-p3{order:0}
   .doc-body .hk-p1{padding-top:1.15rem}
@@ -2264,13 +2276,10 @@ html[data-hk-phase="results"] .hk-led{background:#62c4ff; box-shadow:0 0 9px #62
   .hk-lcd{padding:.65rem .75rem .5rem}
   .hk-seg b, .hk-colon{font-size:1.85rem}
   .hk-ctas .hk-btn{flex:1 1 auto}
-  .doc-body .hk-steps>li{padding:.9rem 1rem .95rem 3.5rem}
-  .doc-body .hk-steps>li::before{left:.85rem; font-size:1.35rem}
-  .doc-body .hk-qs>li{padding-left:2.9rem}
 }
 @media (prefers-reduced-motion:reduce){
   .hk-led, .hk-ph.now .hk-dot, .hk-pot .st{animation:none}
-  .hk-btn, .hk-phases::after, .hk-q>summary::after{transition:none}
+  .hk-btn, .hk-phases::after, .hk-q>summary::after, .hk-try>summary b::before{transition:none}
   .hk-btn:hover{transform:none}
 }
 /* its key on the board's KVM rows is a link, not a button; the first row, lit */

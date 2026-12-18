@@ -1,5 +1,6 @@
-"""/hackathon/: the December Hackathon's page - its dates, the poll, how it works, the test and
-Try the pot, the quick start, the results and the FAQ."""
+"""/hackathon/ and its guide: the page (its dates, the poll, the results, how it works, how to
+start, the test with Try the pot, a few questions), /hackathon/guide/ (everything in detail) and
+/hackathon/llms.txt (the guide as markdown, for agents)."""
 
 import html as _html
 import json
@@ -23,10 +24,14 @@ JS = ROOT / "site" / "root" / g.HACKATHON_JS.lstrip("/")
 NODE = shutil.which("node")
 
 
+def hackathon():
+    return json.loads(g.HACKATHON.read_text(encoding="utf-8"))
+
+
 def page(rows=None, hk=None):
     """The page, with rows as the saved htcpcp results (none when None), and hackathon.json as
     it is unless hk is given."""
-    hk = hk or json.loads(g.HACKATHON.read_text(encoding="utf-8"))
+    hk = hk or hackathon()
     about = g._static_links(g._doc_html(g.HACKATHON_MD.read_text(encoding="utf-8"), "", "hackathon", g._doc_ids()))
     saved = g.RESULTS
     g.RESULTS = {"htcpcp-4096": rows or [], "baseline-4096": [{"framework": "actix", "rps": 9}]}
@@ -36,20 +41,23 @@ def page(rows=None, hk=None):
         g.RESULTS = saved
 
 
+def guide(hk=None):
+    """The guide page, as build_hackathon_page() writes it."""
+    md = g.HACKATHON_GUIDE_MD.read_text(encoding="utf-8")
+    return g._hackathon_guide_page(hk or hackathon(), g._static_links(g._doc_html(md, "", "hackathon-guide", g._doc_ids())))
+
+
+def llms(hk=None):
+    return g._hackathon_llms(hk or hackathon(), g.HACKATHON_GUIDE_MD.read_text(encoding="utf-8"))
+
+
 class HackathonPageTests(unittest.TestCase):
     def test_the_page_links_the_poll_and_says_how_it_works(self):
         html = page()
-        hk = json.loads(g.HACKATHON.read_text(encoding="utf-8"))
-        self.assertIn('href="%s"' % hk["poll"], html)
+        self.assertIn('href="%s"' % hackathon()["poll"], html)
         self.assertIn('<link rel="canonical" href="https://http-arena.com/hackathon/">', html)
         self.assertIn(">How it works</h2>", html)
         self.assertIn(">The test: HTCPCP</h2>", html)
-
-    def test_its_links_to_the_knowledge_base_resolve(self):
-        # an internal link that does not resolve is printed as plain text
-        html = page()
-        self.assertIn('href="/docs/add-framework/implementation-rules/all-entries/"', html)
-        self.assertNotIn('href="#doc=', html)
 
     def test_an_empty_table_says_so(self):
         html = page([])
@@ -67,14 +75,6 @@ class HackathonPageTests(unittest.TestCase):
         self.assertNotIn('class="hk-empty"', html)
         # another profile's results are not the hackathon's
         self.assertNotIn(">actix<", html)
-
-    def test_the_coffee_schemes_are_the_rfcs_twenty_three(self):
-        md = g.HACKATHON_MD.read_text(encoding="utf-8")
-        block = re.search(r"```text\n(.*?)```", md, re.S).group(1).split()
-        self.assertEqual(len(block), 23)
-        self.assertEqual(len(set(block)), 23)
-        self.assertIn("%4Baffee", block)
-        self.assertIn("caf%C3%E8", block)
 
     def test_the_banner_tops_the_page_and_is_its_social_card(self):
         html = page()
@@ -94,24 +94,29 @@ class HackathonPageTests(unittest.TestCase):
         for mode in ("true", "false"):
             self.assertIn("+ hackCard(%s)\n        + '<div class=\"rail-sec\"><div class=\"rail-h\">Composite</div>'" % mode, board)
 
-
     def test_the_dates_are_written_out_from_hackathon_json(self):
         w = g._hk_words({"start": "2026-12-19T00:00:00Z", "deadline": "2026-12-31T18:00:00Z", "results": "2027-01-01"})
-        self.assertEqual(w, {"start": "December 19", "dates": "December 19 to 31", "deadline": "December 31 at 18:00 UTC",
-                             "deadline_day": "December 31", "deadline_time": "18:00 UTC", "results": "January 1"})
-        w = g._hk_words({"start": "2027-01-28T09:00:00Z", "deadline": "2027-02-03T17:30:00Z", "results": "2027-02-04"})
-        self.assertEqual((w["dates"], w["deadline_time"]), ("January 28 to February 3", "17:30 UTC"))
+        self.assertEqual(w, {"start": "December 19", "start_at": "December 19 at 00:00 UTC", "start_iso": "2026-12-19T00:00:00Z",
+                             "dates": "December 19 to 31", "deadline": "December 31 at 18:00 UTC",
+                             "deadline_day": "December 31", "deadline_time": "18:00 UTC", "deadline_iso": "2026-12-31T18:00:00Z",
+                             "results": "January 1", "language": "the language the poll picks",
+                             "language_meta": "<the poll's language>"})
+        w = g._hk_words({"start": "2027-01-28T09:00:00Z", "deadline": "2027-02-03T17:30:00Z", "results": "2027-02-04",
+                         "language": "Zig"})
+        self.assertEqual((w["dates"], w["deadline_time"], w["language"], w["language_meta"]),
+                         ("January 28 to February 3", "17:30 UTC", "Zig", "Zig"))
 
-    def test_the_page_names_no_date_of_its_own(self):
-        # every {{name}} in hackathon.md is one hackathon.json fills in, and the clock counts to its times
-        hk = json.loads(g.HACKATHON.read_text(encoding="utf-8"))
-        md = g.HACKATHON_MD.read_text(encoding="utf-8")
-        names = set(re.findall(r"\{\{(\w+)\}\}", md))
-        self.assertTrue(names)
-        self.assertLessEqual(names, set(g._hk_words(hk)))
-        html = page()
-        self.assertNotIn("{{", html)
-        self.assertIn('data-start="%s" data-deadline="%s" data-results="0"' % (hk["start"], hk["deadline"]), html)
+    def test_the_pages_name_no_date_of_their_own(self):
+        # every {{name}} in hackathon.md and hackathon-guide.md is one hackathon.json fills in, and
+        # the clock counts to its times
+        hk = hackathon()
+        for src in (g.HACKATHON_MD, g.HACKATHON_GUIDE_MD):
+            names = set(re.findall(r"\{\{(\w+)\}\}", src.read_text(encoding="utf-8")))
+            self.assertTrue(names, src.name)
+            self.assertLessEqual(names, set(g._hk_words(hk)), src.name)
+        for text in (page(), guide(), llms()):
+            self.assertNotIn("{{", text)
+        self.assertIn('data-start="%s" data-deadline="%s" data-results="0"' % (hk["start"], hk["deadline"]), page())
         self.assertIn('data-results="1"', page([{"framework": "pot", "rps": 1, "p99_latency": "1ms"}]))
 
     def test_the_dates_read_without_the_script(self):
@@ -120,7 +125,7 @@ class HackathonPageTests(unittest.TestCase):
         head = html[:html.index("</head>")]
         self.assertIn('classList.add("hk-js")', head)
         self.assertIn('<script src="%s" defer></script>' % g.HACKATHON_JS, html)
-        w = g._hk_words(json.loads(g.HACKATHON.read_text(encoding="utf-8")))
+        w = g._hk_words(hackathon())
         hero = html[html.index('class="hk-hero"'):html.index('class="hk-clock"')]
         for text in (w["dates"], w["deadline_day"], w["results"]):
             self.assertIn(text, hero)
@@ -134,35 +139,41 @@ class HackathonPageTests(unittest.TestCase):
         self.assertIn('cp -r root/. "$out/"', sh)
 
     def test_the_language_replaces_the_vote_once_it_is_set(self):
-        hk = json.loads(g.HACKATHON.read_text(encoding="utf-8"))
+        hk = hackathon()
         hk["language"] = ""
-        html = page(hk=hk)
-        self.assertIn("data-vote", html)
-        self.assertIn("&quot;language&quot;: &quot;&lt;the poll&#x27;s language&gt;&quot;", html)
+        self.assertIn("data-vote", page(hk=hk))
+        self.assertIn('"language": "<the poll\'s language>"', llms(hk))
         hk["language"] = "Zig"
         html = page(hk=hk)
         self.assertNotIn("data-vote", html)
         self.assertIn('<p class="hk-lang"><span>Language</span><b>Zig</b>', html)
         self.assertIn('href="%s"' % hk["poll"], html)
-        self.assertIn("&quot;language&quot;: &quot;Zig&quot;", html)
+        # the guide's meta.json, and its rules for agents, name it
+        self.assertIn('"language": "Zig"', llms(hk))
+        self.assertIn("&quot;language&quot;: &quot;Zig&quot;", guide(hk))
+        self.assertIn("Use one language: Zig.", llms(hk))
 
-    def test_the_quick_starts_meta_json_takes_part(self):
-        block = re.search(r'<span class="hk-file">frameworks/my-teapot/meta.json</span><pre><code>(.*?)</code></pre>',
-                          page(), re.S).group(1)
-        meta = json.loads(_html.unescape(block))
-        # what scripts/hackathon/lib.sh's hk_entry and the final run (enabled entries) need
-        self.assertEqual(meta["tests"], ["htcpcp"])
-        self.assertIs(meta["enabled"], True)
-        self.assertEqual(meta["display_name"], "my-teapot")
-
-    def test_without_results_the_page_still_leads_with_them(self):
+    def test_the_page_is_short(self):
         html = page([])
-        self.assertLess(html.index('id="results"'), html.index('id="how-it-works"'))
-        self.assertLess(html.index('id="how-it-works"'), html.index('id="the-test-htcpcp"'))
-        self.assertLess(html.index('id="the-test-htcpcp"'), html.index('id="start"'))
-        self.assertLess(html.index('id="start"'), html.index('id="faq"'))
-        self.assertNotIn("hk-podium", html)
+        # the results lead; how it works and how to start side by side; the test; the questions
+        order = [html.index('id="%s"' % s) for s in ("results", "how-it-works", "start", "the-test-htcpcp", "faq")]
+        self.assertEqual(order, sorted(order))
+        duo = re.search(r'<div class="hk-duo">.*?id="the-test-htcpcp"', html, re.S).group(0)
+        self.assertIn('id="how-it-works"', duo)
+        self.assertIn('id="start"', duo)
         self.assertIn('href="#start">Be the first', html)
+        self.assertNotIn("hk-podium", html)
+        # no bar of section links, and the details are on the guide
+        for gone in ("hk-jump", "hk-rules", "hk-schemes", "hk-qs", "sha256"):
+            self.assertFalse(gone in html, gone)
+        how = re.search(r'id="how-it-works".*?</ol>', html, re.S).group(0)
+        self.assertEqual(len(re.findall(r"<li>", how)), 4)
+        self.assertEqual(len(re.findall(r'<div class="hk-code"', html)), 3)
+
+    def test_try_the_pot_is_closed_until_opened(self):
+        html = page()
+        self.assertIn('<details class="hk-try" id="try"><summary>', html)
+        self.assertNotRegex(html, r'<details class="hk-try"[^>]* open')
 
     def test_the_top_three_stand_on_a_podium_ahead_of_everything(self):
         rows = [{"framework": "pot-%d" % i, "rps": 1000 * i, "p99_latency": "1ms"} for i in range(1, 6)]
@@ -170,25 +181,137 @@ class HackathonPageTests(unittest.TestCase):
         podium = re.search(r'<ol class="hk-podium".*?</ol>', html, re.S).group(0)
         self.assertEqual(re.findall(r'class="hk-p-n">(.*?)</span>', podium), ["pot-5", "pot-4", "pot-3"])
         self.assertLess(html.index('id="results"'), html.index('id="how-it-works"'))
-        # the bar of section links follows the page's order
-        bar = re.search(r'<nav class="hk-jump".*?</nav>', html, re.S).group(0)
-        self.assertEqual(re.findall(r'href="#([^"]+)"', bar), ["results", "how-it-works", "the-test-htcpcp", "try", "start", "faq"])
 
-    def test_the_faq_opens_question_by_question(self):
+    def test_a_few_questions_open_one_by_one(self):
         md = g.HACKATHON_MD.read_text(encoding="utf-8")
         questions = re.findall(r"^### (.+)$", md.split("## FAQ", 1)[1], re.M)
-        self.assertGreaterEqual(len(questions), 5)
-        summaries = re.findall(r'<details class="hk-q" id="[^"]+"><summary>(.*?)</summary>', page())
-        self.assertEqual([_html.unescape(s) for s in summaries], questions)
-
-    def test_the_rules_are_cards_and_the_schemes_chips(self):
+        self.assertTrue(3 <= len(questions) <= 5, questions)
         html = page()
-        rules = re.search(r'<ul class="hk-rules">(.*?)</ul>', html, re.S).group(1)
+        summaries = re.findall(r'<details class="hk-q" id="[^"]+"><summary>(.*?)</summary>', html)
+        self.assertEqual([_html.unescape(s) for s in summaries], questions)
+        for answer in re.findall(r'<div class="hk-a">(.*?)</div>', html, re.S):
+            self.assertLessEqual(len(re.sub(r"<[^>]+>", "", answer)), 200, answer)
+
+    def test_the_page_and_the_guide_link_each_other(self):
+        html, gd = page(), guide()
+        for href in ('/hackathon/guide/"', '/hackathon/guide/#rules"', '/hackathon/guide/#faq"'):
+            self.assertIn('href="' + href, html)
+        self.assertIn('href="/hackathon/"', gd)
+        self.assertIn('href="/hackathon/llms.txt"', gd)
+        # between the two pages, a link opens where it is
+        for text in (html, gd):
+            self.assertNotRegex(text, r'href="/hackathon/[^"]*" target="_blank"')
+        # every #anchor the guide links to is one of its own headings
+        ids = set(re.findall(r'id="([^"]+)"', gd))
+        for anchor in re.findall(r'href="#([^"]+)"', gd):
+            self.assertIn(anchor, ids)
+        for anchor in re.findall(r'href="/hackathon/guide/#([^"]+)"', html):
+            self.assertIn(anchor, ids)
+
+
+class HackathonGuideTests(unittest.TestCase):
+    def test_the_guide_has_its_own_head(self):
+        gd = guide()
+        self.assertIn('<link rel="canonical" href="https://http-arena.com/hackathon/guide/">', gd)
+        self.assertIn('<meta property="og:url" content="https://http-arena.com/hackathon/guide/">', gd)
+        self.assertIn('<meta property="og:image" content="https://http-arena.com%s">' % g.HACKATHON_BANNER_CARD, gd)
+        self.assertIn("<title>Hackathon guide – HttpArena</title>", gd)
+        desc = re.search(r'<meta name="description" content="([^"]+)">', gd).group(1)
+        self.assertNotEqual(desc, re.search(r'<meta name="description" content="([^"]+)">', page()).group(1))
+        # a sheet of the runbook, not the hero
+        self.assertIn("doc-wrap sheet-page hk-guide", gd)
+        self.assertNotIn("hk-hero", gd)
+
+    def test_the_guide_holds_everything(self):
+        gd = guide()
+        sections = re.findall(r'<h2 id="([^"]+)">', gd)
+        self.assertEqual(sections, ["schedule", "rules", "the-test", "build-an-entry", "test-locally", "submit",
+                                    "ranking", "faq", "for-ai-agents"])
+        # the contents list them all
+        toc = re.search(r'<nav class="hk-toc".*?</nav>', gd, re.S).group(0)
+        self.assertEqual(re.findall(r'href="#([^"]+)"', toc), sections)
+        w = g._hk_words(hackathon())
+        text = _html.unescape(re.sub(r"<[^>]+>", " ", gd))
+        for fact in (w["start_at"], w["deadline"], w["results"], "pinned by digest", "linux/amd64",
+                     "isn't ranked", "Allow edits from maintainers", "/benchmark -f my-teapot", "HK_CONNS=256",
+                     "SKIP_TUNE=true", "PASS: my-teapot answers HTCPCP by the rules", "short and stout", "if-user-awake",
+                     "4,096 keep-alive connections", "Threadripper"):
+            self.assertIn(fact, text, fact)
+        self.assertIn('href="/docs/add-framework/implementation-rules/all-entries/"', gd)
+        self.assertNotIn('href="#doc=', gd)
+
+    def test_the_guide_shows_the_rules_as_cards_and_the_schemes_as_chips(self):
+        gd = guide()
+        rules = re.search(r'<ul class="hk-rules">(.*?)</ul>', gd, re.S).group(1)
         self.assertEqual(re.findall(r"<li><strong>(.*?)</strong>", rules),
                          ["Method", "Content type", "Body", "Target", "The teapot", "Additions", "The coffee", "Safe"])
         self.assertIn("<strong>The coffee</strong> Anything else", rules)
-        chips = re.search(r'<ul class="hk-schemes">(.*?)</ul>', html, re.S).group(1)
+        chips = re.search(r'<ul class="hk-schemes">(.*?)</ul>', gd, re.S).group(1)
         self.assertEqual(re.findall(r"<code>(.*?)</code>", chips), h.SCHEMES)
+        # the menu is the body of every 406, as htcpcp.py writes it
+        self.assertIn('<code class="language-text">%s</code>' % ", ".join(h.MENU), gd)
+
+    def test_the_coffee_schemes_are_the_rfcs_twenty_three(self):
+        md = g.HACKATHON_GUIDE_MD.read_text(encoding="utf-8")
+        # the guide's text blocks are the menu (one line) and the schemes (a line each)
+        blocks = [b.split("\n") for b in re.findall(r"```text\n(.*?)\n```", md, re.S)]
+        block = next(b for b in blocks if len(b) > 1)
+        self.assertEqual(block, h.SCHEMES)
+        self.assertEqual(len(set(block)), 23)
+        self.assertIn("%4Baffee", block)
+        self.assertIn("caf%C3%E8", block)
+
+    def test_the_guides_meta_json_takes_part(self):
+        block = re.search(r"```json\n(.*?)```", llms(), re.S).group(1)
+        meta = json.loads(block)
+        # what scripts/hackathon/lib.sh's hk_entry and the final run (enabled entries) need
+        self.assertEqual(meta["tests"], ["htcpcp"])
+        self.assertIs(meta["enabled"], True)
+        self.assertEqual(meta["display_name"], "my-teapot")
+
+    def test_the_agents_checklist_goes_from_a_clone_to_a_pull_request(self):
+        md = llms()
+        agents = md.split("## For AI agents", 1)[1]
+        steps = re.findall(r"^\d+\. (.+)$", agents, re.M)
+        self.assertGreaterEqual(len(steps), 6)
+        self.assertIn("Fork", steps[0])
+        self.assertIn("pull request", steps[-1])
+        for must in ("**Goal:**", "./scripts/validate.sh my-teapot", "Acceptance:", "exits 0", "Constraints:",
+                     "frameworks/my-teapot/meta.json", "frameworks/my-teapot/Dockerfile", hackathon()["deadline"]):
+            self.assertIn(must, agents, must)
+
+    def test_llms_txt_is_the_guide_as_markdown(self):
+        md = llms()
+        self.assertTrue(md.startswith("# HttpArena December Hackathon: guide\n\n> "))
+        # plain ASCII, so it reads the same whatever charset it is served with
+        md.encode("ascii")
+        # every link is absolute: an agent fetches this file on its own
+        self.assertNotRegex(md, r"\]\((?!https?://)")
+        self.assertIn("](https://http-arena.com/hackathon/guide/#the-test)", md)
+        self.assertIn("](https://http-arena.com/docs/add-framework/implementation-rules/all-entries/)", md)
+        # the guide's sections, as the markdown has them
+        for heading in re.findall(r"^## .+$", g.HACKATHON_GUIDE_MD.read_text(encoding="utf-8"), re.M):
+            self.assertIn("\n" + heading + "\n", md)
+
+    def test_the_build_writes_the_page_the_guide_and_llms_txt(self):
+        with tempfile.TemporaryDirectory() as d:
+            saved = g.HACKATHON_OUT
+            g.HACKATHON_OUT = Path(d) / "hackathon"
+            try:
+                g.build_hackathon_page()
+            finally:
+                g.HACKATHON_OUT = saved
+            out = Path(d) / "hackathon"
+            self.assertTrue((out / "index.html").is_file())
+            self.assertIn("<h1 class=\"doc-title\">Hackathon guide</h1>", (out / "guide" / "index.html").read_text(encoding="utf-8"))
+            self.assertEqual((out / "llms.txt").read_text(encoding="utf-8"), llms())
+
+    def test_the_sitemap_lists_the_guide(self):
+        src = (ROOT / "scripts" / "gen_leaderboard_data.py").read_text(encoding="utf-8")
+        sitemap = src[src.index("def write_sitemap("):]
+        sitemap = sitemap[:sitemap.index("\ndef ")]
+        self.assertIn('urls.append((SITE + "/hackathon/"', sitemap)
+        self.assertIn("urls.append((SITE + HACKATHON_GUIDE_URL", sitemap)
 
 
 def fields(raw):
