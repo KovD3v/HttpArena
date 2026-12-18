@@ -155,12 +155,12 @@ class HackathonPageTests(unittest.TestCase):
         self.assertIs(meta["enabled"], True)
         self.assertEqual(meta["display_name"], "my-teapot")
 
-    def test_without_results_the_page_leads_with_how_it_works(self):
+    def test_without_results_the_page_still_leads_with_them(self):
         html = page([])
+        self.assertLess(html.index('id="results"'), html.index('id="how-it-works"'))
         self.assertLess(html.index('id="how-it-works"'), html.index('id="the-test-htcpcp"'))
         self.assertLess(html.index('id="the-test-htcpcp"'), html.index('id="start"'))
-        self.assertLess(html.index('id="start"'), html.index('id="results"'))
-        self.assertLess(html.index('id="results"'), html.index('id="faq"'))
+        self.assertLess(html.index('id="start"'), html.index('id="faq"'))
         self.assertNotIn("hk-podium", html)
         self.assertIn('href="#start">Be the first', html)
 

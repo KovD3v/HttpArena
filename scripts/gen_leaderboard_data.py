@@ -4763,21 +4763,17 @@ def _hackathon_page(hk, about):
             + _jsonld({"@context": "https://schema.org", "@graph": graph})
             + _CSS_LINK
             + "</head>")
-    # hackathon.md's sections, then the page's own: the results lead once the final run is in
+    # the results lead, an invitation until the final run is in; then hackathon.md's sections
+    # and the page's own
     secs = _hk_sections(_hk_fill(about, words))
     known = {"how-it-works", "the-test-htcpcp", "faq"}
     md = dict(secs)
-    blocks = []
-    results = _hk_results(hk, rows, words)
-    if rows:
-        blocks.append(results)
+    blocks = [_hk_results(hk, rows, words)]
     if md.get("how-it-works"):
         blocks.append(md["how-it-works"].replace("<ol>", '<ol class="hk-steps">', 1))
     if md.get("the-test-htcpcp"):
         blocks.append(_hk_test(md["the-test-htcpcp"]))
     blocks.append(_hk_quick_start(hk, words))
-    if not rows:
-        blocks.append(results)
     blocks += [html for sid, html in secs if sid not in known]
     if md.get("faq"):
         blocks.append(_hk_faq(md["faq"]))
