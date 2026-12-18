@@ -1,0 +1,24 @@
+{
+  "framework": "pot-brainfuck",
+  "results": {
+    "htcpcp-4096": {
+      "framework": "pot-brainfuck",
+      "language": "Brainfuck",
+      "rps": 786371,
+      "avg_latency": "5.16ms",
+      "p99_latency": "209.70ms",
+      "cpu": "6442.6%",
+      "memory": "203MiB",
+      "connections": 4096,
+      "threads": 64,
+      "duration": "10s",
+      "pipeline": 1,
+      "bandwidth": "82.13MB/s",
+      "reconnects": 314735,
+      "status_2xx": 5898170,
+      "status_3xx": 0,
+      "status_4xx": 1965545,
+      "status_5xx": 0
+    }
+  }
+}

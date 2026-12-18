@@ -2277,6 +2277,13 @@
       "response": true
     }
   },
+  "pot-brainfuck": {
+    "dir": "pot-brainfuck",
+    "description": "An HTCPCP coffee pot for the December Hackathon, in Brainfuck: pot.bf parses each request, matches the menu and the coffee schemes, sorts the additions by q in a list on the tape and writes the answer, request after request on one connection. bf2c compiles it to native code; socat runs one per connection, the connection as its stdin and stdout.",
+    "repo": "",
+    "type": "emerging",
+    "engine": ""
+  },
   "Proa": {
     "dir": "proa",
     "description": "Compiled Proa HTML components served over thread-per-core Axum/Hyper workers with mimalloc v2, sonic-rs JSON serialization, thread-local libdeflater gzip compression, TLS 1.3 (AES-128-GCM via aws-lc-rs) for HTTP/1.1 (:8081), HTTP/2 (:8443), h2c (:8082), HTTP/3/QUIC via quinn+h3 (:8443/udp), gRPC, batched WebSocket echo, and per-worker deadpool-postgres pools.",
