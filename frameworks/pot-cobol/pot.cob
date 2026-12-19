@@ -37,6 +37,9 @@ WORKING-STORAGE SECTION.
 78 EPOLL-CTL-MOD    VALUE 3.
 78 MSG-NOSIGNAL     VALUE 16384.            *> a peer that is gone is an error, not SIGPIPE
 78 E-INTR           VALUE 4.
+78 SYS-RECVFROM     VALUE 45.               *> recv, send and epoll_wait go through
+78 SYS-SENDTO       VALUE 44.               *> syscall(): glibc's own wrappers add a
+78 SYS-EPOLL-WAIT   VALUE 232.              *> cancellation point, ~20 instructions each
 78 E-AGAIN          VALUE 11.
 
 *> ── Sizes ───────────────────────────────────────────────────────────────────
@@ -417,8 +420,8 @@ OPEN-LISTENER.
 
 EVENT-LOOP.
     PERFORM FOREVER
-        CALL "epoll_wait" USING BY VALUE EPOLL-FD BY REFERENCE EVENT-LIST
-            BY VALUE MAX-EVENTS BY VALUE -1 RETURNING CALL-RESULT
+        CALL "syscall" USING BY VALUE SYS-EPOLL-WAIT BY VALUE EPOLL-FD
+            BY REFERENCE EVENT-LIST BY VALUE MAX-EVENTS BY VALUE -1 RETURNING CALL-RESULT
         MOVE RESULT TO EVENT-COUNT
         PERFORM VARYING EVENT-I FROM ONE BY 1 UNTIL EVENT-I > EVENT-COUNT
             MOVE EV-FD(EVENT-I) TO SOCK
@@ -464,8 +467,8 @@ READ-REQUESTS.
     MOVE ZERO TO IO-LEN
     ADD RBUF-CAP TO IO-LEN
     SUBTRACT RLEN FROM IO-LEN
-    CALL "recv" USING BY VALUE SOCK BY REFERENCE RBUF(RLEN + 1:) BY VALUE IO-LEN
-        BY VALUE 0 RETURNING CALL-RESULT
+    CALL "syscall" USING BY VALUE SYS-RECVFROM BY VALUE SOCK BY REFERENCE RBUF(RLEN + 1:)
+        BY VALUE IO-LEN BY VALUE 0 BY VALUE 0 BY VALUE 0 RETURNING CALL-RESULT
     IF RESULT <= 0
         IF RESULT < 0 AND (SYS-ERRNO = E-AGAIN OR SYS-ERRNO = E-INTR)
             EXIT PARAGRAPH                      *> nothing after all: the kept bytes stay
@@ -536,8 +539,8 @@ SEND-ANSWERS.
     PERFORM UNTIL SENT >= WLEN
         MOVE WLEN TO IO-LEN
         SUBTRACT SENT FROM IO-LEN
-        CALL "send" USING BY VALUE SOCK BY REFERENCE WBUF(SENT + 1:) BY VALUE IO-LEN
-            BY VALUE MSG-NOSIGNAL RETURNING CALL-RESULT
+        CALL "syscall" USING BY VALUE SYS-SENDTO BY VALUE SOCK BY REFERENCE WBUF(SENT + 1:)
+            BY VALUE IO-LEN BY VALUE MSG-NOSIGNAL BY VALUE 0 BY VALUE 0 RETURNING CALL-RESULT
         EVALUATE TRUE
             WHEN RESULT > 0
                 ADD RESULT TO SENT
@@ -571,8 +574,9 @@ SEND-HELD.
     PERFORM UNTIL C-OUT-OFF(CX) >= C-OUT-LEN(CX)
         MOVE C-OUT-LEN(CX) TO IO-LEN
         SUBTRACT C-OUT-OFF(CX) FROM IO-LEN
-        CALL "send" USING BY VALUE SOCK BY REFERENCE HOLD-OUT(C-OUT-OFF(CX) + 1:)
-            BY VALUE IO-LEN BY VALUE MSG-NOSIGNAL RETURNING CALL-RESULT
+        CALL "syscall" USING BY VALUE SYS-SENDTO BY VALUE SOCK
+            BY REFERENCE HOLD-OUT(C-OUT-OFF(CX) + 1:) BY VALUE IO-LEN BY VALUE MSG-NOSIGNAL
+            BY VALUE 0 BY VALUE 0 RETURNING CALL-RESULT
         EVALUATE TRUE
             WHEN RESULT > 0
                 ADD RESULT TO C-OUT-OFF(CX)
@@ -667,8 +671,24 @@ PARSE-REQUEST.
         END-IF
         ADD 1 TO P
     END-IF
-    *> the target
+    *> the target. /pot- and digits, the usual, tell the pot on the way; any other
+    *> target is left to FIND-POT (POT-KIND U).
     MOVE P TO R-TARGET-POS
+    MOVE 'U' TO POT-KIND
+    IF RBUF(P:5) = "/pot-"
+        ADD 5 TO P
+        MOVE P TO Q                             *> where the digits start
+        MOVE 'T' TO POT-KIND
+        PERFORM UNTIL RBUF(P:1) < "0" OR RBUF(P:1) > "9"
+            IF RBUF(P:1) NOT = "0"
+                MOVE 'C' TO POT-KIND            *> the teapot is every digit 0
+            END-IF
+            ADD 1 TO P
+        END-PERFORM
+        IF P = Q OR RBUF(P:1) NOT = SPACE
+            MOVE 'U' TO POT-KIND
+        END-IF
+    END-IF
     PERFORM UNTIL RBUF(P:1) = SPACE OR RBUF(P:1) = X"0A"
         ADD 1 TO P
     END-PERFORM
@@ -706,8 +726,17 @@ PARSE-REQUEST.
         EVALUATE RBUF(P:1)
             WHEN "H"
                 IF RBUF(P:5) = "Host:"
+                    *> the value does not matter: to the line's end, four bytes a
+                    *> step (the bytes past the scans' stop are in RBUF too)
                     ADD 5 TO P
-                    PERFORM SKIP-LINE
+                    PERFORM UNTIL RBUF(P:1) = X"0A" OR RBUF(P + 1:1) = X"0A"
+                                  OR RBUF(P + 2:1) = X"0A" OR RBUF(P + 3:1) = X"0A"
+                        ADD 4 TO P
+                    END-PERFORM
+                    PERFORM UNTIL RBUF(P:1) = X"0A"
+                        ADD 1 TO P
+                    END-PERFORM
+                    ADD 1 TO P
                 ELSE
                     PERFORM READ-HEADER
                 END-IF
@@ -1042,22 +1071,40 @@ READ-ITEM.
     *> one item at P: its name runs to ";" or "," or the line's end, OWS at its end
     *> left out. P is left at the "," or the line's end after it.
     MOVE P TO NAME-AT
-    PERFORM UNTIL RBUF(P:1) = ";" OR RBUF(P:1) = "," OR RBUF(P:1) = X"0D"
-                  OR RBUF(P:1) = X"0A"
-        ADD 1 TO P
-    END-PERFORM
-    MOVE P TO Q
-    PERFORM UNTIL Q <= NAME-AT
-        IF RBUF(Q - 1:1) NOT = SPACE AND RBUF(Q - 1:1) NOT = X"09"
-            EXIT PERFORM
+    *> a name on the menu, the usual, is found by its first letter, and holds when
+    *> what follows it, past OWS, ends the name
+    PERFORM GUESS-ADDITION
+    IF ITEM-MENU > 0
+        MOVE NAME-AT TO P
+        ADD MENU-LEN(ITEM-MENU) TO P
+        PERFORM UNTIL RBUF(P:1) NOT = SPACE AND RBUF(P:1) NOT = X"09"
+            ADD 1 TO P
+        END-PERFORM
+        IF RBUF(P:1) NOT = ";" AND RBUF(P:1) NOT = "," AND RBUF(P:1) NOT = X"0D"
+           AND RBUF(P:1) NOT = X"0A"
+            MOVE ZERO TO ITEM-MENU
+            MOVE NAME-AT TO P
         END-IF
-        SUBTRACT 1 FROM Q
-    END-PERFORM
-    MOVE Q TO NAME-LEN
-    SUBTRACT NAME-AT FROM NAME-LEN
-    PERFORM FIND-ADDITION
+    END-IF
     IF ITEM-MENU = 0
-        MOVE 'Y' TO OFF-MENU
+        *> the long way: to the name's end, then the menu by the name's length
+        PERFORM UNTIL RBUF(P:1) = ";" OR RBUF(P:1) = "," OR RBUF(P:1) = X"0D"
+                      OR RBUF(P:1) = X"0A"
+            ADD 1 TO P
+        END-PERFORM
+        MOVE P TO Q
+        PERFORM UNTIL Q <= NAME-AT
+            IF RBUF(Q - 1:1) NOT = SPACE AND RBUF(Q - 1:1) NOT = X"09"
+                EXIT PERFORM
+            END-IF
+            SUBTRACT 1 FROM Q
+        END-PERFORM
+        MOVE Q TO NAME-LEN
+        SUBTRACT NAME-AT FROM NAME-LEN
+        PERFORM FIND-ADDITION
+        IF ITEM-MENU = 0
+            MOVE 'Y' TO OFF-MENU
+        END-IF
     END-IF
     *> its parameters
     MOVE ZERO TO ITEM-QF
@@ -1073,6 +1120,65 @@ READ-ITEM.
         MOVE ITEM-QI TO IT-QI(IT-COUNT)
         MOVE ITEM-QF TO IT-QF(IT-COUNT)
     END-IF.
+
+GUESS-ADDITION.
+    *> the menu's name that RBUF(NAME-AT:) starts with, by its first letter: ITEM-MENU,
+    *> or 0. Whether the name ends there is READ-ITEM's to ask.
+    MOVE ZERO TO ITEM-MENU
+    EVALUATE RBUF(NAME-AT:1)
+        WHEN "C"
+            EVALUATE TRUE
+                WHEN RBUF(NAME-AT:5) = "Cream"
+                    ADD 1 TO ITEM-MENU
+                WHEN RBUF(NAME-AT:9) = "Chocolate"
+                    ADD 10 TO ITEM-MENU
+            END-EVALUATE
+        WHEN "H"
+            IF RBUF(NAME-AT:13) = "Half-and-half"
+                ADD 2 TO ITEM-MENU
+            END-IF
+        WHEN "W"
+            EVALUATE TRUE
+                WHEN RBUF(NAME-AT:10) = "Whole-milk"
+                    ADD 3 TO ITEM-MENU
+                WHEN RBUF(NAME-AT:6) = "Whisky"
+                    ADD 11 TO ITEM-MENU
+            END-EVALUATE
+        WHEN "P"
+            IF RBUF(NAME-AT:9) = "Part-Skim"
+                ADD 4 TO ITEM-MENU
+            END-IF
+        WHEN "S"
+            IF RBUF(NAME-AT:4) = "Skim"
+                ADD 5 TO ITEM-MENU
+            END-IF
+        WHEN "N"
+            IF RBUF(NAME-AT:9) = "Non-Dairy"
+                ADD 6 TO ITEM-MENU
+            END-IF
+        WHEN "V"
+            IF RBUF(NAME-AT:7) = "Vanilla"
+                ADD 7 TO ITEM-MENU
+            END-IF
+        WHEN "A"
+            EVALUATE TRUE
+                WHEN RBUF(NAME-AT:6) = "Almond"
+                    ADD 8 TO ITEM-MENU
+                WHEN RBUF(NAME-AT:7) = "Aquavit"
+                    ADD 14 TO ITEM-MENU
+            END-EVALUATE
+        WHEN "R"
+            EVALUATE TRUE
+                WHEN RBUF(NAME-AT:9) = "Raspberry"
+                    ADD 9 TO ITEM-MENU
+                WHEN RBUF(NAME-AT:3) = "Rum"
+                    ADD 12 TO ITEM-MENU
+            END-EVALUATE
+        WHEN "K"
+            IF RBUF(NAME-AT:6) = "Kahlua"
+                ADD 13 TO ITEM-MENU
+            END-IF
+    END-EVALUATE.
 
 FIND-ADDITION.
     *> RBUF(NAME-AT:NAME-LEN) on the menu, in its case: ITEM-MENU, or 0
@@ -1268,7 +1374,9 @@ ANSWER-REQUEST.
         PERFORM ANSWER-ERROR
         EXIT PARAGRAPH
     END-IF
-    PERFORM FIND-POT
+    IF POT-KIND = 'U'
+        PERFORM FIND-POT
+    END-IF
     EVALUATE TRUE
         WHEN POT-KIND = 'N'
             MOVE S-NOT-FOUND TO R-STATUS
