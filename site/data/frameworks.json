@@ -2284,30 +2284,30 @@
     "type": "emerging",
     "engine": ""
   },
-  "pot-proto-acc4": {
-    "dir": "pot-proto-acc4",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay bufs acceptn=4 stats), to find the I/O design the COBOL pot should use.",
+  "pot-proto-once": {
+    "dir": "pot-proto-once",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll once stats), to find the I/O design the COBOL pot should use.",
     "repo": "",
     "type": "emerging",
     "engine": ""
   },
-  "pot-proto-lopts": {
-    "dir": "pot-proto-lopts",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay bufs once stats), to find the I/O design the COBOL pot should use.",
+  "pot-proto-oncelnd": {
+    "dir": "pot-proto-oncelnd",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay once stats), to find the I/O design the COBOL pot should use.",
     "repo": "",
     "type": "emerging",
     "engine": ""
   },
-  "pot-proto-noonce": {
-    "dir": "pot-proto-noonce",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay bufs stats), to find the I/O design the COBOL pot should use.",
+  "pot-proto-oncercv": {
+    "dir": "pot-proto-oncercv",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay once rcvbuf=65536 stats), to find the I/O design the COBOL pot should use.",
     "repo": "",
     "type": "emerging",
     "engine": ""
   },
-  "pot-proto-reno": {
-    "dir": "pot-proto-reno",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay bufs once cc=reno stats), to find the I/O design the COBOL pot should use.",
+  "pot-proto-oncesnd": {
+    "dir": "pot-proto-oncesnd",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay once sndbuf=65536 stats), to find the I/O design the COBOL pot should use.",
     "repo": "",
     "type": "emerging",
     "engine": ""

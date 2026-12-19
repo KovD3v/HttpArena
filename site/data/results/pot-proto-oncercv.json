@@ -1,0 +1,24 @@
+{
+  "framework": "pot-proto-oncercv",
+  "results": {
+    "htcpcp-4096": {
+      "framework": "pot-proto-oncercv",
+      "language": "C",
+      "rps": 1957834,
+      "avg_latency": "2.08ms",
+      "p99_latency": "70.10ms",
+      "cpu": "3390.0%",
+      "memory": "34MiB",
+      "connections": 4096,
+      "threads": 96,
+      "duration": "10s",
+      "pipeline": 1,
+      "bandwidth": "204.52MB/s",
+      "reconnects": 784553,
+      "status_2xx": 14683065,
+      "status_3xx": 0,
+      "status_4xx": 4895283,
+      "status_5xx": 0
+    }
+  }
+}

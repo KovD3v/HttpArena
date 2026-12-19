@@ -1,0 +1,12 @@
+pot-proto: epoll, 32 processes: lnodelay once sndbuf=65536 stats
+stats w0: 5s req=285742 conn=11444 waits=11866 ev/wait=26.0 user=0.44s sys=4.16s us/req user=1.54 sys=14.57 nvcsw=397 nivcsw=124
+stats w0: 5s req=309290 conn=12372 waits=12372 ev/wait=27.0 user=0.42s sys=4.57s us/req user=1.36 sys=14.78 nvcsw=1 nivcsw=86
+stats w0: 15s req=18745 conn=922 waits=975 ev/wait=21.1 user=0.02s sys=0.28s us/req user=1.29 sys=15.07 nvcsw=27 nivcsw=3
+stats w0: 5s req=267174 conn=10701 waits=11688 ev/wait=24.7 user=0.39s sys=3.90s us/req user=1.46 sys=14.61 nvcsw=877 nivcsw=175
+stats w0: 5s req=309258 conn=12371 waits=12371 ev/wait=27.0 user=0.43s sys=4.56s us/req user=1.40 sys=14.76 nvcsw=0 nivcsw=53
+stats w0: 16s req=46520 conn=2048 waits=2087 ev/wait=24.3 user=0.08s sys=0.68s us/req user=1.68 sys=14.57 nvcsw=22 nivcsw=12
+stats w0: 5s req=303422 conn=12151 waits=12523 ev/wait=26.2 user=0.44s sys=4.44s us/req user=1.46 sys=14.63 nvcsw=348 nivcsw=69
+stats w0: 5s req=309300 conn=12372 waits=12372 ev/wait=27.0 user=0.46s sys=4.54s us/req user=1.49 sys=14.67 nvcsw=0 nivcsw=57
+stats w0: 15s req=9015 conn=523 waits=574 ev/wait=17.5 user=0.01s sys=0.13s us/req user=1.55 sys=14.96 nvcsw=30 nivcsw=2
+stats w0: 5s req=273951 conn=10972 waits=11844 ev/wait=25.0 user=0.40s sys=4.02s us/req user=1.47 sys=14.66 nvcsw=819 nivcsw=264
+stats w0: 5s req=308816 conn=12353 waits=12353 ev/wait=27.0 user=0.43s sys=4.57s us/req user=1.38 sys=14.80 nvcsw=0 nivcsw=106
