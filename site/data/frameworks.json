@@ -1478,6 +1478,20 @@
       "response": true
     }
   },
+  "ioxide-balance-busy": {
+    "dir": "ioxide-balance-busy",
+    "description": "Bench only, not for the board: plaintext /baseline11 on ioxide built from MDA2AV/ioxide#797, with TcpOptions.AcceptBalance measuring how busy every reactor was (LoadReading.BusyTime: two clock reads around each wait of its loop, and two syscalls a tick) but never handing a socket on. Its pair, ioxide-balance-cpu, reads each reactor's CPU time instead (LoadReading.CpuTime); the two differ only in what the reading costs.",
+    "repo": "https://github.com/MDA2AV/ioxide",
+    "type": "engine",
+    "engine": "io_uring"
+  },
+  "ioxide-balance-cpu": {
+    "dir": "ioxide-balance-cpu",
+    "description": "Bench only, not for the board: plaintext /baseline11 on ioxide built from MDA2AV/ioxide#797, with TcpOptions.AcceptBalance measuring every reactor by its thread's CPU time (LoadReading.CpuTime: one syscall a tick) but never handing a socket on. Its pair, ioxide-balance-busy, reads how busy each reactor was instead (LoadReading.BusyTime); the two differ only in what the reading costs.",
+    "repo": "https://github.com/MDA2AV/ioxide",
+    "type": "engine",
+    "engine": "io_uring"
+  },
   "ioxide-pipes": {
     "dir": "ioxide-pipes",
     "description": "ioxide-pipes \u2014 the ioxide io_uring runtime served through System.IO.Pipelines instead of its raw recv/send API, with Glyph11 parsing what comes off it. One reactor per core, each owning its ring and its share of the SO_REUSEPORT listeners. The pipe carries the design twice over: its reader owns the carry, so a request split across several recvs is handed over as one ReadOnlySequence with no copy and no buffer of the entry's own, and the TLS door on :8081 needs no second serve loop because TlsConnectionDualPipe is an IDuplexPipe like any other. TLS terminates ring-natively with kernel TX offload where the kernel offers the ULP (OpenSSL otherwise) and OpenSSL receive. Glyph11 takes that sequence as-is \u2014 query string already split, chunked bodies walked a chunk at a time without linearizing \u2014 so the entry is a transport loop and a routing decision rather than a parser. The async profile's wait is an IORING_OP_TIMEOUT through ioxide.timer, so a held connection costs a kernel deadline rather than a thread. Companion to the edixoi entry, which is the same profiles hand-written on the raw API.",
