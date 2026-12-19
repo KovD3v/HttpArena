@@ -1,0 +1,24 @@
+{
+  "framework": "pot-proto-uring",
+  "results": {
+    "htcpcp-4096": {
+      "framework": "pot-proto-uring",
+      "language": "C",
+      "rps": 1866770,
+      "avg_latency": "2.19ms",
+      "p99_latency": "4.59ms",
+      "cpu": "3355.5%",
+      "memory": "155MiB",
+      "connections": 4096,
+      "threads": 96,
+      "duration": "10s",
+      "pipeline": 1,
+      "bandwidth": "195.01MB/s",
+      "reconnects": 746732,
+      "status_2xx": 14000570,
+      "status_3xx": 0,
+      "status_4xx": 4667139,
+      "status_5xx": 0
+    }
+  }
+}

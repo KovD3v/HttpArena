@@ -1,0 +1,24 @@
+{
+  "framework": "pot-proto-epoll-pin",
+  "results": {
+    "htcpcp-4096": {
+      "framework": "pot-proto-epoll-pin",
+      "language": "C",
+      "rps": 1938994,
+      "avg_latency": "2.11ms",
+      "p99_latency": "7.47ms",
+      "cpu": "3400.3%",
+      "memory": "60MiB",
+      "connections": 4096,
+      "threads": 96,
+      "duration": "10s",
+      "pipeline": 1,
+      "bandwidth": "202.55MB/s",
+      "reconnects": 775798,
+      "status_2xx": 14542121,
+      "status_3xx": 0,
+      "status_4xx": 4847819,
+      "status_5xx": 0
+    }
+  }
+}

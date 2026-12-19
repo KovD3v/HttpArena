@@ -2284,6 +2284,34 @@
     "type": "emerging",
     "engine": ""
   },
+  "pot-proto-epoll-pin": {
+    "dir": "pot-proto-epoll-pin",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll pin defer), to find the I/O design the COBOL pot should use.",
+    "repo": "",
+    "type": "emerging",
+    "engine": ""
+  },
+  "pot-proto-epoll": {
+    "dir": "pot-proto-epoll",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll), to find the I/O design the COBOL pot should use.",
+    "repo": "",
+    "type": "emerging",
+    "engine": ""
+  },
+  "pot-proto-uring-pin": {
+    "dir": "pot-proto-uring-pin",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (uring pin defer), to find the I/O design the COBOL pot should use.",
+    "repo": "",
+    "type": "emerging",
+    "engine": ""
+  },
+  "pot-proto-uring": {
+    "dir": "pot-proto-uring",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (uring), to find the I/O design the COBOL pot should use.",
+    "repo": "",
+    "type": "emerging",
+    "engine": ""
+  },
   "Proa": {
     "dir": "proa",
     "description": "Compiled Proa HTML components served over thread-per-core Axum/Hyper workers with mimalloc v2, sonic-rs JSON serialization, thread-local libdeflater gzip compression, TLS 1.3 (AES-128-GCM via aws-lc-rs) for HTTP/1.1 (:8081), HTTP/2 (:8443), h2c (:8082), HTTP/3/QUIC via quinn+h3 (:8443/udp), gRPC, batched WebSocket echo, and per-worker deadpool-postgres pools.",
