@@ -100,6 +100,17 @@ A fleet that large needs four more options. `--addr-span` spreads it over consec
 
 The held-connection profile needs gcannon 0.12.0 or later, for its step ramp. `gcannon --version` prints the version.
 
+## Session mode (`--session-rate`)
+
+The other modes keep a fixed fleet of connections. Session mode opens and closes them the way a server's visitors do: sessions arrive at a rate, each opens a connection, makes its requests on it and closes it. The [churn profile](/docs/test-profiles/h1/churn/implementation/) runs this way.
+
+- **A session** draws, as it arrives, its number of requests (`--session-requests`, weighted ranges such as `1-9:20,25:15`) and one `--raw` template for life (`--session-mix`, a weight per template). It sends a request, waits for the response, then for its think time (`--think`: exponential around a mean, or a weighted mix of them such as `10ms:50,2s:50`), and sends the next. After its last response the client closes the connection. A connection the server closes first is reopened when the session's next request is due, and the session goes on.
+- **A step** is one value of `--session-rate`, new sessions a second: `--settle` unmeasured, then a `-d` window. `-c` is the most sessions open at once; an arrival with no free slot is dropped, and fails its step.
+- **The run stops** at the first step whose p99 is over `--ramp-p99` in each of up to `--ramp-tries` windows, or whose sessions fail.
+- **Marks.** On stderr, `gcannon: step N begins, R sessions/s`, `gcannon: step N window open, R sessions/s` and `gcannon: step N window closed`; a window measured again marks a pair of its own. `scripts/churn.py` reads the server's CPU, memory and threads at them. `--json` adds a `sessions` block with every window's figures, latency by template among them.
+
+Session mode needs gcannon 0.17.0 or later.
+
 ## Command-line reference
 
 ```
@@ -108,6 +119,8 @@ Usage: gcannon <url> -c <conns> -t <threads> -d <duration>
               [-R|--raw file1,file2,...]
               [--rate <req/s>] [--addr-span <n>] [--connect-limit <n>]
               [--warmup-max <duration>] [--settle <duration>] [--json]
+              [--session-rate <r1,r2,...> --session-requests <n:w,...>
+               --think <duration|dur:w,...> --session-mix <w1,...>]
 ```
 
 | Flag | Description | Default |
@@ -123,5 +136,9 @@ Usage: gcannon <url> -c <conns> -t <threads> -d <duration>
 | `--connect-limit` | First connects in flight per thread; over `https://`, until the handshake is done | all at once |
 | `--warmup-max` | Longest the warmup waits for connections to open | 10s |
 | `--settle` | How long the load keeps running after every connection is up, before the window opens | 0 |
+| `--session-rate` | Session mode: new sessions a second, one value a step | off |
+| `--session-requests` | Requests per session, as weighted counts and ranges (`25:15,26-99:25`) | -- |
+| `--think` | Pause between a response and a session's next request: a mean, or weighted means (`10ms:50,2s:50`) | -- |
+| `--session-mix` | A weight per `--raw` template: the one a session sends for life | -- |
 | `--json` | Print the results as one JSON object | off |
 | `--version` | Print the version and exit | -- |

@@ -1,0 +1,81 @@
+---
+title: Implementation Guidelines
+seo_title: "Connection Churn Benchmark: Implementation Guide"
+description: "What the churn profile asks of an entry - the /spin endpoint and a listener on every loopback address - how its sessions are sent, what is read on the server, and how it ranks."
+---
+{{< type-rules standard="Bind `/spin/{us}` with the framework's own router and run it where every other handler runs: loop on the monotonic clock until `us` microseconds have passed, with no sleeping, yielding or caching, and no pool or thread of its own for this route. `us` may have leading zeros. Listen on 0.0.0.0 or [::]. Keep-alive limits and idle timeouts may stay as they are: a session whose connection is closed reconnects, and the reconnects are counted." tuned="Bind `/spin/{us}` with the framework's own router and run it where every other handler runs: loop on the monotonic clock until `us` microseconds have passed, with no sleeping, yielding or caching, and no pool or thread of its own for this route. `us` may have leading zeros. Listen on 0.0.0.0 or [::]. How the server spreads connections over its threads, and when it moves them, may be tuned: that is what the profile measures. The spin itself may not, and neither may the thread /spin runs on." engine="Bind `/spin/{us}` and run it where every other handler runs: loop on the monotonic clock until `us` microseconds have passed, with no sleeping, yielding or caching, and no pool or thread of its own for this route. `us` may have leading zeros. Listen on 0.0.0.0 or [::]. Keep-alive limits and idle timeouts may stay as they are: a session whose connection is closed reconnects, and the reconnects are counted." infrastructure="Bind `/spin/{us}` and run it where every other handler runs: loop on the monotonic clock until `us` microseconds have passed, with no sleeping, yielding or caching, and no pool or thread of its own for this route. `us` may have leading zeros. Listen on 0.0.0.0 or [::]." >}}
+
+Sessions arrive the way connections reach a real server: one after another, at a rate that rises a step at a time. Each opens a connection, makes its own number of requests on it, pausing between them, and closes it. Most send the cheap [baseline](/docs/test-profiles/h1/baseline/implementation/) GET; some send a request that costs far more CPU, `GET /spin/{us}`. The profile measures how far up the plan a server holds, and how long a cheap request waits once the server is busy.
+
+## The /spin endpoint
+
+`GET /spin/{us}` keeps the thread that runs the handler busy for `us` microseconds, then answers `200` with the number `us` as the body, `text/plain`:
+
+```rust
+let end = Instant::now() + Duration::from_micros(us);
+while Instant::now() < end {}
+```
+
+- **Busy, on the monotonic clock.** Loop until `us` microseconds of the monotonic clock have passed since the handler started (`Instant`, `Stopwatch`, `performance.now()`, `time.Now()`). Never sleep or yield in the loop, and never answer from a cache. The request has to cost the CPU it names, and a loop on the clock costs the same in every language.
+- **Where every other handler runs.** On an event loop the loop's own thread spins, and its other connections wait, as they would behind any CPU-heavy handler. Sending this route alone to a pool or a thread of its own (`spawn_blocking`, `Task.Run`, a worker) dodges what the profile measures, and isn't allowed. A server that runs every handler on a pool or a goroutine dodges nothing: that is how it always runs.
+- **`us` is 0 to 1,000,000** (a second), and may have leading zeros: the load generator pads the number it draws to the digits of its range's top, so `/spin/050` and `/spin/05000` arrive and mean 50 and 5,000. Anything else may be refused with a `4xx`.
+
+## What your server must allow
+
+- **Listen on every address.** The sessions are spread over `127.0.0.1` to `127.0.0.32` (one client address holds only about 64.5K connections to one server address and port), so a listener on `0.0.0.0` or `[::]` takes them all and one bound to `127.0.0.1` or `localhost` refuses most of them. [Validation](../validation/) checks it, and the run checks it again before it starts.
+- **Closing connections is allowed.** A keep-alive limit, an idle timeout shorter than a session's pauses, a `Connection: close`: the session reconnects when its next request is due, as a browser would, and goes on. The reconnects are counted, and cost what they cost.
+- **File descriptors and memory.** The container is started with `--ulimit nofile` at 2,097,152 (capped at the host's `fs.nr_open`) and a 96 GiB memory cap.
+
+## How the load is run
+
+[gcannon](/docs/load-generators/h1/gcannon/)'s session mode (0.17.0 or later) sends the sessions. Each draws, as it arrives:
+
+| | Weights | Mean |
+|---|---|---|
+| Its request, for life | the GET 80%; `/spin/{50-450}` 15%, `/spin/{1000-3000}` 4%, `/spin/{5000-15000}` 1% | 217.5 µs of spin a request |
+| Its number of requests | 1-9: 20, 10-24: 20, 25: 15, 26-99: 25, 100: 15, 101-200: 5 | 46.3 (median ~25) |
+| Each pause between a response and the next request | about 10 ms (a page fetching its assets) or about 2 s (a person reading), half and half | ~1 s |
+
+A `/spin` draws its length afresh for every request. The client closes the connection after the session's last response; the longest sessions last about three minutes.
+
+A session asks for 46.3 × 217.5 µs = 10.07 ms of CPU on average, so a rate of *r* sessions a second asks for *r* × 10.07 ms of CPU a second. The plan's steps are shares of the server's 64 CPUs, counting the `/spin` alone (the GETs and the HTTP work on top are each server's own):
+
+| Step | Sessions a second | `/spin` CPU | Requests a second | Sessions open |
+|---|---|---|---|---|
+| 1 | 636 | 10% | ~29K | ~30K |
+| 2 | 1,589 | 25% | ~74K | ~74K |
+| 3 | 2,542 | 40% | ~118K | ~118K |
+| 4 | 3,496 | 55% | ~162K | ~163K |
+| 5 | 4,449 | 70% | ~206K | ~207K |
+| 6, 7, 8 (the hold) | 5,084 | 80% | ~235K | ~236K |
+| 9 | 5,720 | 90% | ~265K | ~266K |
+
+Each step runs 60 s before its 30 s window, so the window measures mostly sessions that arrived at its rate, not the last step's. A window fails when its p99 over all requests is over 1 s, or when its sessions fail: an arrival with no free slot (gcannon holds up to 524,288 sessions at once, twice the plan's most), connections that error, answers that aren't 2xx, requests left unanswered. A failing window is measured once more, and the step holds if either passes. The first step that doesn't hold ends the run. One run, about 13.5 minutes, with no warm-up round: the first steps warm the server.
+
+The random draws start from a fixed seed (`--seed 20261219`), the same for every entry.
+
+## What is read on the server
+
+Over every window, from the server container's cgroup:
+
+- **CPU**: the cgroup's CPU time from the window's start to its end.
+- **Memory** as the window ends: the cgroup's memory less its inactive file cache, as `docker stats` reports it.
+- **Threads**: every second, the time on CPU of every thread in the cgroup. Among its 64 busiest threads (one per CPU it has), the busiest one's average share of a CPU over the window (busiest), and the share of their one-second samples at 95% or more (hot). A server that keeps connections on the threads that accepted them runs some threads flat out while others have time; one that hands work to whichever thread is free keeps them level, and few of its seconds are hot. Per thread, not per CPU: a thread that isn't pinned moves between CPUs, and a per-CPU reading would average its load away.
+
+## How it ranks
+
+On the steps held, out of nine, then on the GET's p99 over the hold: the worst of the 80% windows held. An entry that never held the 80% step has no hold p99 and ranks after those that did. The board's cell reads `9/9 · 1.2 ms`, or `4/9` for an entry that stopped before the hold; its popup lists every window. The row's rps, CPU and memory are the last window held's.
+
+## Parameters
+
+| Parameter | Value |
+|---|---|
+| Requests | `GET /baseline11?a=13&b=42`; `GET /spin/{us}`, `us` drawn on every request from 50-450, 1,000-3,000 or 5,000-15,000 |
+| Sessions | arriving at 636, 1,589, 2,542, 3,496, 4,449, 5,084 (three steps) and 5,720 a second; up to 524,288 open |
+| Server addresses | 127.0.0.1-.32, port 8080 |
+| Steps | 60 s to settle, then a 30 s window; a second window for a step that fails the first |
+| A step fails | p99 over 1 s, or sessions failing |
+| CPU pinning | `0-31,64-95` |
+| Load generator | gcannon 0.17.0 or later, session mode (`--session-rate 636,1589,2542,3496,4449,5084,5084,5084,5720 --session-mix 80,15,4,1 --session-requests 1-9:20,10-24:20,25:15,26-99:25,100:15,101-200:5 --think 10ms:50,2s:50 -c 524288 -t 64 -d 30s --settle 60s --ramp-p99 1s --ramp-tries 2 --addr-span 32 --seed 20261219`) |
+| Runs | 1 |
+| Scored | no (reference) |

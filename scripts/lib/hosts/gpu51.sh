@@ -18,6 +18,8 @@
 #     latency-10k stays: 10K req/s is a real load here.
 #   - uneven-con is reference-only and wants 64,000 ephemeral ports, the
 #     whole local range on this host.
+#   - churn is reference-only and is planned in shares of 64 server CPUs: up
+#     to ~266K sessions open, and the fleet host's tuning for them.
 #   - async keeps the held-connection shape at 16384: the bench host's 32000
 #     ramps on 64 generator threads; 8 threads carry 16384 here.
 #   - async-db shares the generators cores with Postgres (DB_THREADS=8): no
@@ -66,7 +68,7 @@ PROFILES[unary-grpc-tls]="1|0|$SERVER_CPUS|256,1024|grpc-tls"
 PROFILES[echo-ws]="1|0|$SERVER_CPUS|512,4096,16384|ws-echo"
 PROFILES[echo-ws-pipeline]="16|0|$SERVER_CPUS|512,4096,16384|ws-echo"
 PROFILES[echo-ws-limited]="1|10|$SERVER_CPUS|512,4096|ws-echo"
-# uneven-con, connections-1m, latency-1m and 8gbit keep their bench-host
+# uneven-con, churn, connections-1m, latency-1m and 8gbit keep their bench-host
 # definitions but are not in PROFILE_ORDER, so they never run here.
 
 PROFILE_ORDER=(

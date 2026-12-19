@@ -56,11 +56,59 @@ UNEVEN_CONNECT_LIMIT="${UNEVEN_CONNECT_LIMIT:-64}"
 UNEVEN_WARMUP_MAX="${UNEVEN_WARMUP_MAX:-60}"
 UNEVEN_SKEW_SETTLE="${UNEVEN_SKEW_SETTLE:-10}"
 
+# churn: sessions arriving at a rising rate, each for its own number of requests
+# and with one request for life (gcannon >= 0.17.0, session mode), under
+# scripts/churn.py, which reads the server's side of every window. Each value of
+# CHURN_RATES is a step's new sessions a second, held for CHURN_SETTLE seconds and
+# then measured for CHURN_WINDOW. A session sends the GET or a /spin of one of
+# three sizes (CHURN_MIX, the weights of the templates in requests/churn/), makes
+# CHURN_REQUESTS requests ("lo-hi:weight"), and waits CHURN_THINK between a
+# response and its next request: 10 ms half the time, a page fetching its assets,
+# 2 s the other half, a person reading. The run stops at the first step whose p99
+# is over CHURN_P99 in CHURN_TRIES windows, or whose sessions fail. Spread over
+# 127.0.0.1-.CHURN_ADDR_SPAN; CHURN_SEED fixes the draws. profiles.sh has the
+# arithmetic behind the numbers.
+CHURN_RATES="${CHURN_RATES:-636,1589,2542,3496,4449,5084,5084,5084,5720}"
+CHURN_SETTLE="${CHURN_SETTLE:-60}"
+CHURN_WINDOW="${CHURN_WINDOW:-30}"
+CHURN_MIX="${CHURN_MIX:-80,15,4,1}"
+CHURN_REQUESTS="${CHURN_REQUESTS:-1-9:20,10-24:20,25:15,26-99:25,100:15,101-200:5}"
+CHURN_THINK="${CHURN_THINK:-10ms:50,2s:50}"
+CHURN_P99="${CHURN_P99:-1s}"
+CHURN_TRIES="${CHURN_TRIES:-2}"
+CHURN_ADDR_SPAN="${CHURN_ADDR_SPAN:-32}"
+CHURN_SEED="${CHURN_SEED:-20261219}"
+
 # json: the seed gcannon fills the placeholders from, so every run sends the
 # same values; and how many answers scripts/json_checker.py must have checked,
 # all of them right, for a run to count.
 JSON_SEED="${JSON_SEED:-2026}"
 JSON_CHECK_MIN="${JSON_CHECK_MIN:-20}"
+
+# How many CPUs the server has: the profile's cpuset when this box has every CPU
+# in it, every CPU otherwise (framework_start does the same).
+_server_cpu_count() {
+    local set="${PROF_CPU:-}" top part n=0
+    local -a parts
+    top=$(grep -oE '[0-9]+' <<< "$set" | sort -n | tail -1)
+    if [[ "$set" == *[-,]* ]] && [ -n "$top" ] && [ "$top" -lt "$(nproc)" ]; then
+        IFS=',' read -ra parts <<< "$set"
+        for part in "${parts[@]}"; do
+            if [[ "$part" == *-* ]]; then n=$(( n + ${part#*-} - ${part%-*} + 1 )); else n=$(( n + 1 )); fi
+        done
+        echo "$n"
+    else
+        nproc
+    fi
+}
+
+# The longest a churn run can take: every step settling, then taking all its
+# windows, and a margin for gcannon to start, close its sessions and report.
+_churn_timeout() {
+    local steps
+    steps=$(tr ',' '\n' <<< "$CHURN_RATES" | grep -c .)
+    echo $(( steps * (CHURN_SETTLE + CHURN_TRIES * CHURN_WINDOW) + 300 ))
+}
 
 # ── Build arguments ─────────────────────────────────────────────────────────
 
@@ -170,6 +218,23 @@ gcannon_build_args() {
                 args+=(--skew-cpus "$PROF_CPU")
             fi
             ;;
+        churn)
+            # gcannon_run hands the --args-- part to scripts/churn.py, which owns
+            # everything around the load. -c is the most sessions open at once
+            # (an arrival with none free is dropped, and fails its step), -d
+            # each step's window. A session keeps its request for life: the GET
+            # (requests/churn/get.raw, baseline's) or a /spin whose length is
+            # drawn on every request, the {RAND} in its path.
+            local d="$REQUESTS_DIR/churn"
+            args=(--churn-- "$conns" "$PORT" "$CHURN_ADDR_SPAN" "$(_server_cpu_count)"
+                  --args-- "http://127.0.0.1:$PORT/"
+                  --raw "$d/get.raw,$d/spin-medium.raw,$d/spin-heavy.raw,$d/spin-huge.raw"
+                  --session-rate "$CHURN_RATES" --session-mix "$CHURN_MIX"
+                  --session-requests "$CHURN_REQUESTS" --think "$CHURN_THINK"
+                  -c "$conns" -t "$THREADS" -d "${CHURN_WINDOW}s" --settle "${CHURN_SETTLE}s"
+                  --ramp-p99 "$CHURN_P99" --ramp-tries "$CHURN_TRIES"
+                  --addr-span "$CHURN_ADDR_SPAN" --seed "$CHURN_SEED" --json)
+            ;;
         connections-1m)
             # The baseline GET: what varies here is how many connections are
             # held, so the request stays the one subscribers are already
@@ -202,6 +267,10 @@ gcannon_build_args() {
 gcannon_run() {
     if [ "${1:-}" = "--hold--" ]; then
         _gcannon_hold_run "${@:2}"
+        return 0
+    fi
+    if [ "${1:-}" = "--churn--" ]; then
+        _gcannon_churn_run "${@:2}"
         return 0
     fi
     local -a args=("$@")
@@ -275,6 +344,40 @@ _gcannon_hold_run() {
         --probe "127.0.0.2,127.0.0.$addrs" --span "127.0.0.1-127.0.0.$addrs" \
         ${cpu_stat:+--cpu-stat "$cpu_stat"} --server-mem "${FRAMEWORK_MEM_LIMIT:-$mem}" \
         --kib-per-conn 4 --kernel-kib-per-conn "$kernel_kib" \
+        -- "${prefix[@]}" --args-- "$@" || true
+}
+
+# churn: gcannon's session mode under scripts/churn.py, which probes the
+# listener on every address, raises the open-file limit, and reads the server's
+# CPU, memory and threads over every window at gcannon's marks. It runs on
+# gcannon's CPUs, away from the server's. stdout is its JSON summary; stderr
+# (gcannon's lines and its own) goes straight to the log.
+_gcannon_churn_run() {
+    local conns="$1" hport="$2" addrs="$3" cpus="$4"
+    shift 4
+    [ "${1:-}" = "--args--" ] && shift
+    local -a prefix
+    if [ "$GCANNON_MODE" = "native" ]; then
+        prefix=(taskset -c "$GCANNON_CPUS" env LD_LIBRARY_PATH=/usr/lib "$GCANNON")
+    else
+        local nofile _mem
+        read -r nofile _mem <<< "$(held_conn_limits)"
+        prefix=(docker run --rm --network host --cpuset-cpus="$GCANNON_CPUS"
+                --security-opt seccomp=unconfined
+                --ulimit memlock=-1:-1 --ulimit nofile="$nofile:$nofile"
+                -v "$REQUESTS_DIR:$REQUESTS_DIR:ro" "$GCANNON_IMAGE")
+    fi
+    local cpu_stat=""
+    if [ -n "${CONTAINER_NAME:-}" ]; then
+        cpu_stat=$(_cgroup_cpu_path "$CONTAINER_NAME" 2>/dev/null) || cpu_stat=""
+    fi
+    local probe=""
+    [ "$addrs" -gt 1 ] 2>/dev/null && probe="127.0.0.2,127.0.0.$addrs"
+    # On the timeout churn.py stops gcannon, which reports what it measured; a
+    # minute later both are killed.
+    timeout -k 60 "$(_churn_timeout)" taskset -c "$GCANNON_CPUS" python3 "$SCRIPT_DIR/churn.py" \
+        --conns "$conns" --port "$hport" --server-cpus "$cpus" ${probe:+--probe "$probe"} \
+        ${cpu_stat:+--cpu-stat "$cpu_stat"} \
         -- "${prefix[@]}" --args-- "$@" || true
 }
 
@@ -386,6 +489,52 @@ if ev and ev.get("sec"):
 PY
 }
 
+# churn: scripts/churn.py's summary. The row's rps, latencies, CPU and memory are
+# the last window that passed, its status classes and reconnects those of every
+# window that passed; churn_* are what it ranks on (the steps held, the GET's p99
+# over the hold) and every window (churn_steps, one line of JSON), and
+# churn_summary the "=== Churn:" line. Fails when churn.py reports no run: a
+# gcannon older than 0.17.0, no listener on every address, gcannon stopped
+# early. A run whose first step failed is a result, with no step held.
+_gcannon_churn_parse() {
+    python3 - "$1" <<'PY'
+import json, sys
+raw = sys.argv[1]
+s, e = raw.find("{"), raw.rfind("}")
+try:
+    d = json.loads(raw[s:e + 1]) if s >= 0 and e > s else {}
+except ValueError:
+    d = {}
+if d.get("churn_error") or not isinstance(d.get("steps"), list):
+    sys.stderr.write("[churn] %s\n" % (d.get("churn_error") or "no summary from scripts/churn.py in the output: "
+                                       + (raw.strip()[:300] or "<empty>")))
+    sys.exit(1)
+last = d.get("last") or {}
+st = d.get("status") or {}
+us = lambda v: "%.1fus" % v if v is not None else ""
+print("rps=%d" % (last.get("rps") or 0))
+print("p50_lat=%s" % us(last.get("p50_us")))
+print("p99_lat=%s" % us(last.get("p99_us")))
+print("p999_lat=%s" % us(last.get("p999_us")))
+print("reconnects=%d" % (d.get("reconnects") or 0))
+for c in ("2xx", "3xx", "4xx", "5xx"):
+    print("status_%s=%d" % (c, st.get(c) or 0))
+if d.get("window_sec"):
+    print("duration=%ds" % d["window_sec"])
+if last.get("cpu_pct") is not None:
+    print("cpu_pct_window=%.1f" % last["cpu_pct"])
+if last.get("mem_mib") is not None:
+    print("server_mem_mib=%.1f" % last["mem_mib"])
+print("churn_steps_held=%d" % d.get("steps_held", 0))
+print("churn_steps_total=%d" % d.get("steps_total", 0))
+print("churn_get_p99_us=%s" % (int(d["get_p99_us"]) if d.get("get_p99_us") is not None else "null"))
+print("churn_max_rate=%d" % (d.get("max_rate") or 0))
+print("churn_stopped=%s" % "".join(c for c in str(d.get("stopped") or "unknown") if c.isalnum() or c in "-_"))
+print("churn_steps=%s" % json.dumps(d["steps"], separators=(",", ":")))
+print("churn_summary=%s" % " ".join(str(d.get("line") or "").split()))
+PY
+}
+
 # Usage: gcannon_parse <endpoint> <output>
 # Echoes KEY=VALUE lines. Caller reads into an assoc array.
 # json: the verdict of scripts/json_checker.py, the last line of the output. A
@@ -427,6 +576,10 @@ gcannon_parse() {
             ;;
         uneven-con)
             _gcannon_skew_parse "$output"
+            return $?
+            ;;
+        churn)
+            _gcannon_churn_parse "$output"
             return $?
             ;;
     esac

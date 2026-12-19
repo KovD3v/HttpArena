@@ -110,10 +110,12 @@ _raise_sysctl() {
 }
 
 # The limits a million held connections run into, raised only when the run
-# includes the held-connection profile (connections-1m). Each one is a
-# ceiling rather than a setting, so a host left with them raised measures
-# every other profile exactly as before; like the governor, they are not put
-# back.
+# includes a fleet profile (fleet_profile in profiles.sh: connections-1m, and
+# churn, whose ~5,700 closes a second over conntrack's 120 s TIME_WAIT plus
+# ~266K open come to about a million entries, against a default 262,144). Each
+# one is a ceiling rather than a setting, so a host left with them raised
+# measures every other profile exactly as before; like the governor, they are
+# not put back.
 #
 #   fs.nr_open                  the most fds a process may be given, and the
 #                               ceiling on RLIMIT_NOFILE. A million sockets
@@ -132,7 +134,7 @@ _raise_sysctl() {
 #   nf_conntrack hashsize       so those entries are not chained deep in a
 #                               table sized for a quarter of a million
 system_tune_held_connections() {
-    info "raising host limits for the held-connection profile"
+    info "raising host limits for the fleet profiles"
     _raise_sysctl fs.nr_open 16777216
     _raise_sysctl vm.max_map_count 4194304
     if [ -e /proc/sys/net/netfilter/nf_conntrack_max ]; then

@@ -101,19 +101,20 @@ HARD_NOFILE=$(ulimit -Hn 2>/dev/null || echo 1048576)
 [[ "$HARD_NOFILE" =~ ^[0-9]+$ ]] || HARD_NOFILE=1048576
 ulimit -n "$HARD_NOFILE" 2>/dev/null || true
 
-# The held-connection profile's server container. HARD_NOFILE is whatever the
-# shell running the harness was given, which can be below the fleet; the
-# profile needs a socket per connection plus the server's own, so the container
-# gets these instead (capped at fs.nr_open, which system_tune_held_connections
-# raises). The memory cap keeps an entry from taking the host down with it: it
-# is OOM-killed and the run reports what it held. The fleet itself takes ~4 KiB
-# of gcannon and ~8 KiB of kernel (both sockets and a conntrack entry) per
-# connection, ~11 GiB at a million, besides the server.
+# The fleet profiles' server container (fleet_profile in profiles.sh: the
+# held-connection one and churn). HARD_NOFILE is whatever the shell running the
+# harness was given, which can be below the fleet; the profile needs a socket
+# per connection plus the server's own, so the container gets these instead
+# (capped at fs.nr_open, which system_tune_held_connections raises). The memory
+# cap keeps an entry from taking the host down with it: it is OOM-killed and
+# the run reports what it held. The fleet itself takes ~4 KiB of gcannon and
+# ~8 KiB of kernel (both sockets and a conntrack entry) per connection, ~11 GiB
+# at a million, besides the server.
 CONN1M_NOFILE="${CONN1M_NOFILE:-2097152}"
 CONN1M_MEM_LIMIT="${CONN1M_MEM_LIMIT:-96g}"
 
-# Between held-connection runs the harness waits for the host's TCP socket
-# count to come back down (system.sh, held_conn_drain) instead of sleeping: to
+# Before and after a fleet profile's runs the harness waits for the host's TCP
+# socket count to come back down (system.sh, held_conn_drain) instead of sleeping: to
 # within HELD_CONN_DRAIN_SLACK of what it held before the first profile, giving
 # up after HELD_CONN_DRAIN_STALL seconds without progress or
 # HELD_CONN_DRAIN_TIMEOUT seconds in all.
@@ -121,7 +122,7 @@ HELD_CONN_DRAIN_SLACK="${HELD_CONN_DRAIN_SLACK:-50000}"
 HELD_CONN_DRAIN_STALL="${HELD_CONN_DRAIN_STALL:-30}"
 HELD_CONN_DRAIN_TIMEOUT="${HELD_CONN_DRAIN_TIMEOUT:-600}"
 
-# "<nofile> <memory cap>" for the held-connection profile's server container.
+# "<nofile> <memory cap>" for a fleet profile's server container.
 held_conn_limits() {
     echo "$CONN1M_NOFILE $CONN1M_MEM_LIMIT"
 }

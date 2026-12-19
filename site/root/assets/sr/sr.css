@@ -462,6 +462,15 @@ html[data-theme="dark"]{
   #dtip td.v, #spanel td.v{text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap}
   #dtip .dfoot, #spanel .dfoot{margin-top:.4rem; padding-top:.32rem; border-top:1px solid var(--line-soft);
     color:var(--muted); font-size:.67rem}
+  /* CHURN's windows, a row each under its figures: wider than the rest of a
+     card, which widens for them. A window that failed is greyed. */
+  #dtip:has(.dsteps), .a3dtip:has(.dsteps){max-width:480px}
+  #dtip .dsteps th, .a3dtip .dsteps th{color:var(--muted); font-weight:500; text-align:right; padding:0 0 .1rem .6rem; white-space:nowrap}
+  #dtip .dsteps td, .a3dtip .dsteps td{text-align:right; padding:.05rem 0 .05rem .6rem; font-family:var(--mono);
+    font-variant-numeric:tabular-nums; white-space:nowrap}
+  #dtip .dsteps th:first-child, #dtip .dsteps td:first-child,
+  .a3dtip .dsteps th:first-child, .a3dtip .dsteps td:first-child{padding-left:0; text-align:left}
+  #dtip .dsteps tr.fail td, .a3dtip .dsteps tr.fail td{color:var(--muted)}
   /* The Spec cell's panel: #dtip's card, but it can be pinned with a click, so
      it takes the pointer and holds links. */
   #spanel{position:fixed; z-index:102; display:none; background:var(--panel); color:var(--text);

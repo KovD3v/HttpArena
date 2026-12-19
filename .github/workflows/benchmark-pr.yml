@@ -599,6 +599,20 @@ jobs:
                           m4 = re.search(r"readings agree (\S+)", line)
                           u["agree"] = m4.group(1) if m4 else ""
                           rows[-1]["uneven"] = u
+                      # churn ranks on how far up its plan an entry held, then on
+                      # the GET p99 at the 80% hold; its rps is the last step held.
+                      if line.startswith("=== Churn: ") and rows:
+                          c = {}
+                          m5 = re.search(r"held (\d+/\d+) steps \(stopped: ([^)]*)\)", line)
+                          if m5:
+                              c["held"], c["stopped"] = m5.group(1), m5.group(2)
+                          m5 = re.search(r"GET p99 (\S+), hot (\S+), busiest thread (\S+) \|", line)
+                          if m5:
+                              c["get_p99"], c["hot"], c["busiest"] = m5.group(1), m5.group(2), m5.group(3)
+                          m5 = re.search(r"top held (\d+)/s, (\S+):", line)
+                          if m5:
+                              c["top"] = "{:,}/s ({})".format(int(m5.group(1)), m5.group(2))
+                          rows[-1]["churn"] = c
               return rows
 
           def micros(v):
@@ -638,12 +652,26 @@ jobs:
                       r["rps"], r["cpu"], r["mem"], d.get("rps", ""), d.get("mem", "")))
               return "\n".join(out)
 
+          def churn_table(rows):
+              out = ["| Test | Held | Stopped | GET p99 at 80% | Hot at 80% | Busiest at 80% | Top rate held | RPS | CPU | Mem |",
+                     "|------|------|---------|----------------|------------|----------------|---------------|-----|-----|-----|"]
+              for r in rows:
+                  c = r["churn"]
+                  out.append("| {} | {} | {} | {} | {} | {} | {} | {:,} | {}% | {} |".format(
+                      r["prof"], c.get("held", "—"), c.get("stopped", "—"),
+                      micros(c.get("get_p99", "")) if "get_p99" in c else "not reached",
+                      share(c.get("hot", "")) if "hot" in c else "—", c.get("busiest", "—"),
+                      c.get("top", "—"), r["rps"], r["cpu"], r["mem"]))
+              return "\n".join(out)
+
           def table(rows, deltas):
-              # uneven-cost rows have columns of their own, so a table of their own.
-              plain = [r for r in rows if "uneven" not in r]
+              # uneven-cost and churn rows have columns of their own, so tables of their own.
+              plain = [r for r in rows if "uneven" not in r and "churn" not in r]
               uneven = [r for r in rows if "uneven" in r]
+              churn = [r for r in rows if "churn" in r]
               return "\n\n".join(([rate_table(plain, deltas)] if plain else []) +
-                                 ([uneven_table(uneven, deltas)] if uneven else []))
+                                 ([uneven_table(uneven, deltas)] if uneven else []) +
+                                 ([churn_table(churn)] if churn else []))
 
           def rate_table(rows, deltas):
               paced = any("cpureq" in r for r in rows)
@@ -708,13 +736,20 @@ jobs:
                          "**Same CPU**: how consistently each connection was served on one CPU. Near 1, the move really "
                          "put the work on two CPUs; low, the runtime spreads work by itself._\n\n")
 
+          # ...and what the churn columns mean.
+          CHURN_NOTE = ("_churn: **Held**, the steps of its plan whose window passed (p99 within 1 s, no session failing), "
+                        "sessions arriving at 10% to 90% of the server’s 64 CPUs. **GET p99 at 80%**: the worst of the three 80% "
+                        "windows. **Hot**: the share of the 64 busiest server threads’ seconds at 95% busy or more there, near 0 "
+                        "when the work is spread; **Busiest**: the busiest thread’s average. RPS, CPU and Mem are the last step held._\n\n")
+
           def note():
               if spec_only:
                   return ""
+              kinds = set()
               for fw in fws:
-                  if any("uneven" in r for r in parse_rows(logs_dir + "/" + fw + ".log", fw)):
-                      return UNEVEN_NOTE
-              return ""
+                  for r in parse_rows(logs_dir + "/" + fw + ".log", fw):
+                      kinds.update(k for k in ("uneven", "churn") if k in r)
+              return (UNEVEN_NOTE if "uneven" in kinds else "") + (CHURN_NOTE if "churn" in kinds else "")
 
           def build(limit, tails):
               if len(fws) == 1:

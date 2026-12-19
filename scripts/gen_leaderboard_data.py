@@ -70,6 +70,15 @@ CATALOG = [
         # the first field is measured.
         ("uneven-con", "UNEVEN-CON", "The baseline GET once the connections of all but two of the server's CPUs have gone quiet, 1,024 busy (reference).",
                                                     [64000],             [64000],         False,False,False),
+        # Churn: sessions arriving at a rate that rises a step at a time, each for
+        # its own number of requests, one in five with a costly /spin, up to 90%
+        # of the server's CPUs. The board ranks it on the steps held, then the
+        # GET's p99 over the 80% hold (churnRank() in index.html, _churn_rank()
+        # here), and prints both (churnText(), _churn_text()); the row's rps is
+        # only the last step held's. Reference-only while the first field is
+        # measured.
+        ("churn", "CHURN", "Sessions arriving at a rising rate up to 90% of the server's CPUs, each for its own number of requests, some costly: the steps held, and the GET's p99 at 80% (reference).",
+                                                    [524288],            [524288],        False,False,False),
         # The held-connection profile: a fleet of keep-alive connections held
         # open, with the baseline GET paced across it at one request per
         # connection every four seconds. It sits here because what it varies is
@@ -209,7 +218,12 @@ EFF_FIELDS = ("cpu_usec", "cpu_per_req_us", "rate_ratio", "target_rate",
               # uneven-con: the window with every connection busy (its rate and
               # the server's CPU over it), and the skewed one's rps (the
               # row's) over it
-              "even_rps", "skew_ratio", "even_cpu", "even_cpu_per_req_us")
+              "even_rps", "skew_ratio", "even_cpu", "even_cpu_per_req_us",
+              # churn: the steps of its plan held and how many it has, why it
+              # stopped, the GET's p99 over the hold, the top rate held, and
+              # every window it measured (the cell's popup lists them)
+              "churn_steps_held", "churn_steps_total", "churn_stopped", "churn_get_p99_us",
+              "churn_max_rate", "churn_steps")
 
 # Map each benchmark profile to its Knowledge Base "Implementation Guidelines"
 # page (docs ids differ from profile ids; TLS gRPC variants share one page).
@@ -217,6 +231,7 @@ PROFILE_DOC = {
     "baseline":         "test-profiles/h1/baseline/implementation",
     "limited-conn":     "test-profiles/h1/short-lived/implementation",
     "uneven-con":       "test-profiles/h1/uneven-con/implementation",
+    "churn":            "test-profiles/h1/churn/implementation",
     "json":             "test-profiles/h1/json/implementation",
     "json-comp":        "test-profiles/h1/json-compressed/implementation",
     "json-tls":         "test-profiles/h1/json-tls/implementation",
@@ -5243,6 +5258,30 @@ def board_views(profiles):
     return dict(zip(ids, paths))
 
 
+def _churn_rank(r):
+    """churnRank() on the board as a sort key: the steps of its plan held, most first,
+    then the GET's p99 over the 80% hold, lowest first, an entry that never got there
+    after any that did."""
+    p99 = r.get("churn_get_p99_us")
+    return (-int(r.get("churn_steps_held") or 0), min(float(p99) if p99 is not None else float("inf"), 9.9e7))
+
+
+def _fmt_us(u):
+    """fmtUs() on the board: 850 \u00b5s, 1.2 ms, 117 ms, 1.05 s. Half up, as toFixed()."""
+    if u < 1000:
+        return "%d \u00b5s" % int(u + 0.5)
+    if u < 1e5:
+        return _fixed(u / 1e3, 1) + " ms"
+    if u < 1e6:
+        return "%d ms" % int(u / 1e3 + 0.5)
+    return _fixed(u / 1e6, 2) + " s"
+
+
+def _churn_text(r):
+    """The steps held, as the board's column prints them: "8/9"."""
+    return "%d/%s" % (int(r.get("churn_steps_held") or 0), r.get("churn_steps_total") or "?")
+
+
 def _profile_rows(p, results, meta):
     """The board's own view of a profile at its first connection count: profileModel() with
     nothing filtered but the default leagues. [(rank, row, figure)] - the rank is taken
@@ -5250,10 +5289,13 @@ def _profile_rows(p, results, meta):
     rows = results.get("%s-%d" % (p["id"], p["conns"][0]), [])
     paced = lat_scores(p["id"]) if p["id"] in _lat.FULL_RATE else None
     figure = lambda r: paced.get(r["fw"], 0.0) if paced is not None else (r.get("rps") or 0)
-    ranked = sorted(rows, key=lambda r: -figure(r))
+    key = lambda r: -figure(r)
+    if p["id"] == "churn":
+        figure, key = (lambda r: int(r.get("churn_steps_held") or 0)), _churn_rank
+    ranked = sorted(rows, key=key)
     rank = {r["fw"]: i + 1 for i, r in enumerate(ranked)}
     shown = [r for r in rows if meta.get(r["fw"], {}).get("type", "emerging") in DEFAULT_TYPES]
-    shown.sort(key=lambda r: (-figure(r), -(r.get("rps") or 0)))
+    shown.sort(key=lambda r: (key(r), -(r.get("rps") or 0)))
     return [(rank[r["fw"]], r, figure(r)) for r in shown], paced is not None
 
 
@@ -5351,11 +5393,20 @@ def build_view_pages(profiles, results, meta, families, fw_lang, round_name, upd
                            for r in results.get("%s-%d" % (p["id"], p["conns"][0]), [])])
         p99s = [_lat_cell(_lat.to_us(r.get("p99_latency")), p99_u) for _k, r, _v in rows]
         doc = '<a href="/docs/%s/">Implementation guidelines →</a>' % p["doc"] if p.get("doc") else ""
-        table = _static_table(
-            ("Score" if paced else "Requests/s", "p99"),
-            [(rank, r["fw"], [("%.1f" % v if paced else "{:,}".format(round(v)), ""), (p99, "")])
-             for (rank, r, v), p99 in zip(rows, p99s)], fw_lang,
-            "%s, %d entries at %s connections, best first." % (e(round_name), len(rows), "{:,}".format(p["conns"][0])))
+        caption = "%s, %d entries at %s connections, best first." % (e(round_name), len(rows), "{:,}".format(p["conns"][0]))
+        if p["id"] == "churn":
+            # the board's columns for it: the steps held, then the GET's p99 at the hold
+            table = _static_table(
+                ("Steps held", "GET p99 at 80%"),
+                [(rank, r["fw"], [(_churn_text(r), ""),
+                                  (_fmt_us(float(r["churn_get_p99_us"])) if r.get("churn_get_p99_us") is not None
+                                   else "-", "")]) for rank, r, _v in rows],
+                fw_lang, caption.replace("connections", "sessions at most"))
+        else:
+            table = _static_table(
+                ("Score" if paced else "Requests/s", "p99"),
+                [(rank, r["fw"], [("%.1f" % v if paced else "{:,}".format(round(v)), ""), (p99, "")])
+                 for (rank, r, v), p99 in zip(rows, p99s)], fw_lang, caption)
         family = [link(q["id"], _view_name(q) + " benchmark") for q in profiles
                   if _scope_of(q) == scope and q["id"] != p["id"]]
         seo = ("<h2>Who leads</h2>" + podium(title, [r["fw"] for _k, r, _v in rows])

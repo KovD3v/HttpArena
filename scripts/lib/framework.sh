@@ -82,11 +82,11 @@ framework_start() {
     docker stop -t 5 "$CONTAINER_NAME" 2>/dev/null || true
     docker rm   -f  "$CONTAINER_NAME" 2>/dev/null || true
 
-    # The held-connection profile holds a million sockets, more than
-    # HARD_NOFILE may allow; its own limit is capped at fs.nr_open, the
-    # ceiling the kernel enforces (common.sh held_conn_limits).
+    # The fleet profiles hold up to a million sockets, more than HARD_NOFILE
+    # may allow; their own limit is capped at fs.nr_open, the ceiling the
+    # kernel enforces (common.sh held_conn_limits).
     local nofile="$HARD_NOFILE" mem_limit="${FRAMEWORK_MEM_LIMIT:-}"
-    if held_conn_profile "$endpoint"; then
+    if fleet_profile "$endpoint"; then
         local nr_open held_nofile held_mem
         nr_open=$(cat /proc/sys/fs/nr_open 2>/dev/null || echo "$HARD_NOFILE")
         read -r held_nofile held_mem <<< "$(held_conn_limits)"
@@ -115,8 +115,8 @@ framework_start() {
     # Empty is the default and leaves every other caller (benchmark, validate,
     # spec) exactly as before. --memory-swap equal to --memory disables swap, so
     # an over-limit server is OOM-killed deterministically instead of silently
-    # swapping and merely getting slow. The held-connection profile sets one
-    # of its own (held_conn_limits) when the caller did not.
+    # swapping and merely getting slow. The fleet profiles set one of their
+    # own (held_conn_limits) when the caller did not.
     if [ -n "$mem_limit" ]; then
         args+=(--memory="$mem_limit" --memory-swap="$mem_limit")
     fi

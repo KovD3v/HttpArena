@@ -99,6 +99,8 @@ The tables below show whether a profile counts for framework entries. Engines an
 | JSON TLS | Yes | 0.5 | JSON workload over HTTP/1.1 + TLS on port 8081 |
 | 8Gbit | Yes | 1 | 10 KB echoed over TLS at a fixed 50K req/s; scored on CPU cost and latency (0-100 score, see above) |
 | Static TLS | No (*) | 0 | 20 static files over HTTP/1.1 + TLS. Reference-only for frameworks and engines, scored for infrastructure |
+| UNEVEN-CON | No (*) | 0 | The baseline GET on 64,000 connections, measured again once the connections of all but two of the server's CPUs go quiet |
+| CHURN | No (*) | 0 | Sessions arriving at a rising rate up to 90% of the server's CPUs, each for its own number of requests, one in five costly; ranked on the steps held, then the GET's p99 at 80% |
 
 ### H/2
 
@@ -148,7 +150,7 @@ The tables below show whether a profile counts for framework entries. Engines an
 
 Async DB and Fortunes rank on their own board and count toward no other composite. The database and its driver dominate them far more than the framework does: a framework's `async-db` number mostly reports which Postgres driver its language has, which rules them out of a ranking of HTTP paths and is what this board ranks instead.
 
-Static TLS and UNEVEN-CON are the reference-only profiles for framework entries - shown on the board as faded columns for comparison, but not counted in the composite score.
+Static TLS, UNEVEN-CON and CHURN are the reference-only profiles for framework entries - shown on the board as faded columns for comparison, but not counted in the composite score. CHURN's column ranks on the steps of its plan an entry held, then on the GET's p99 at 80% of the server's CPUs.
 
 ## Memory efficiency bonus
 
