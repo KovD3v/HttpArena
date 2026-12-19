@@ -23,7 +23,7 @@ Sends `GET /spin/0` and verifies the body is `0`.
 
 ## Leading zeros
 
-Sends `GET /spin/0050` and verifies the body is `50`. The load generator pads the number it draws to the digits of its range's top, so `/spin/050` and `/spin/05000` reach the server.
+Sends `GET /spin/0050` and verifies the body is `50`: the number is read in decimal, leading zeros and all. The load generator pads the number it draws to the digits of its range's top, so `/spin/050` and `/spin/05000` reach the server.
 
 ## Content-Type header
 
