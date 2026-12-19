@@ -18,7 +18,7 @@
   "resilience": true,
   "tests": [
     "baseline",
-    "limited-conn", "uneven-con", "async", "latency-1m", "latency-10k",
+    "limited-conn", "uneven-con", "churn", "async", "latency-1m", "latency-10k",
     "connections-1m",
     "json",
     "json-comp",
