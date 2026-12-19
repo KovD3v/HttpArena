@@ -7,7 +7,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends gnucobol3=3.2-3 make curl ca-certificates \
       libssl-dev libisal-dev \
  && rm -rf /var/lib/apt/lists/*
-ARG NECRONOMICON_COMMIT=a378974fd661edf5277fd704da9eafd8d961a8ba
+ARG NECRONOMICON_COMMIT=33218bc34d8321452942b412a2fdfdfe53d8e345
 RUN mkdir -p /src/necronomicon \
  && curl -LSs "https://github.com/MDA2AV/Necronomicon/archive/${NECRONOMICON_COMMIT}.tar.gz" \
       | tar --strip-components=1 -xz -C /src/necronomicon \
