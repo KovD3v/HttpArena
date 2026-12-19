@@ -2284,9 +2284,16 @@
     "type": "emerging",
     "engine": ""
   },
-  "pot-proto-once": {
-    "dir": "pot-proto-once",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll once stats), to find the I/O design the COBOL pot should use.",
+  "pot-proto-cobol-all": {
+    "dir": "pot-proto-cobol-all",
+    "description": "Measurement only, not a hackathon entry: pot-cobol from #2084 accepting every waiting connection per event instead of one.",
+    "repo": "",
+    "type": "emerging",
+    "engine": ""
+  },
+  "pot-proto-every2": {
+    "dir": "pot-proto-every2",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay once every=2 stats), to find the I/O design the COBOL pot should use.",
     "repo": "",
     "type": "emerging",
     "engine": ""
@@ -2294,20 +2301,6 @@
   "pot-proto-oncelnd": {
     "dir": "pot-proto-oncelnd",
     "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay once stats), to find the I/O design the COBOL pot should use.",
-    "repo": "",
-    "type": "emerging",
-    "engine": ""
-  },
-  "pot-proto-oncercv": {
-    "dir": "pot-proto-oncercv",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay once rcvbuf=65536 stats), to find the I/O design the COBOL pot should use.",
-    "repo": "",
-    "type": "emerging",
-    "engine": ""
-  },
-  "pot-proto-oncesnd": {
-    "dir": "pot-proto-oncesnd",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay once sndbuf=65536 stats), to find the I/O design the COBOL pot should use.",
     "repo": "",
     "type": "emerging",
     "engine": ""
