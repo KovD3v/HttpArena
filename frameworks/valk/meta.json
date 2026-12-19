@@ -27,6 +27,7 @@
     "limited-conn",
     "async",
     "uneven-con",
+    "churn",
     "connections-1m",
     "latency-1m",
     "latency-10k",

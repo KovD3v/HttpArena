@@ -1,0 +1,27 @@
+use valk.time
+
+// GET /spin/@us: the costly request of the churn profile. The handler keeps its worker busy
+// for us microseconds of the monotonic clock (time.mono_ns, CLOCK_MONOTONIC), then answers
+// the number. It runs where every other handler runs and neither sleeps nor yields: the
+// profile measures where CPU-heavy requests land, so this one has to cost the CPU it names.
+
+// The longest spin a request may ask for: one second.
+value SPIN_MAX_US (1_000_000)
+
++ fn spin(ctx: &RouteCtx) {
+    // to_uint reads decimal digits, so /spin/0050 is 50; anything that is not a number from 0
+    // to 1,000,000 gets a 400
+    let us = (ctx.route.param_view(ctx.req.path, "us") !? "").to_uint() ! {
+        ctx.res.send("", 400, "text/plain")
+        return
+    }
+    if us > SPIN_MAX_US {
+        ctx.res.send("", 400, "text/plain")
+        return
+    }
+    let end = time.mono_ns() + us * 1000
+    while time.mono_ns() < end {}
+    resp_buf.clear()
+    resp_buf.write_uint_ascii(us)
+    ctx.res.send(resp_buf, 200, "text/plain")
+}
