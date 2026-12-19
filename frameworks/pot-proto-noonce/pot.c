@@ -194,7 +194,8 @@ bad:
     return n;
 }
 
-static int opt_pin, opt_defer, opt_nodelay_listener, opt_et, opt_bufs, opt_rst, opt_once, opt_stats, me_worker, opt_bufsize = 65536, opt_workers;
+static int opt_pin, opt_defer, opt_nodelay_listener, opt_et, opt_bufs, opt_rst, opt_once, opt_stats, me_worker, opt_bufsize = 65536, opt_workers, opt_acceptn;
+static const char *opt_cc;
 static long st_req, st_conn, st_wait, st_ev;
 
 static int listener(void) {
@@ -204,6 +205,7 @@ static int listener(void) {
     setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &one, 4);
     if (opt_nodelay_listener) setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, 4);
     if (opt_defer) { int s = 1; setsockopt(fd, IPPROTO_TCP, TCP_DEFER_ACCEPT, &s, 4); }
+    if (opt_cc && setsockopt(fd, IPPROTO_TCP, TCP_CONGESTION, opt_cc, strlen(opt_cc)) < 0) perror("TCP_CONGESTION");
     if (opt_bufs) { int b = opt_bufsize; setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &b, 4); setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &b, 4); }
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(8080)};
     if (bind(fd, (void *)&a, sizeof a) < 0) { perror("bind"); exit(1); }
@@ -251,6 +253,7 @@ static void serve_epoll(void) {
         for (int i = 0; i < n; i++) {
             int fd = evs[i].data.fd;
             if (fd == lfd) {
+                int accepted = 0;
                 for (;;) {
                     int c = accept4(lfd, 0, 0, SOCK_NONBLOCK);
                     if (c < 0) break;
@@ -260,6 +263,7 @@ static void serve_epoll(void) {
                     epoll_ctl(ep, EPOLL_CTL_ADD, c, &ev);
                     st_conn++;
                     if (opt_once) break;
+                    if (opt_acceptn && ++accepted >= opt_acceptn) break;
                 }
                 continue;
             }
@@ -494,6 +498,8 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "stats")) opt_stats = 1;
         if (!strncmp(argv[i], "bufsize=", 8)) { opt_bufs = 1; opt_bufsize = atoi(argv[i] + 8); }
         if (!strncmp(argv[i], "workers=", 8)) opt_workers = atoi(argv[i] + 8);
+        if (!strncmp(argv[i], "acceptn=", 8)) opt_acceptn = atoi(argv[i] + 8);
+        if (!strncmp(argv[i], "cc=", 3)) opt_cc = argv[i] + 3;
     }
     cpu_set_t set; CPU_ZERO(&set); sched_getaffinity(0, sizeof set, &set);
     int cpus[1024], n = 0;

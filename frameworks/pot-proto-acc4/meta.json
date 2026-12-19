@@ -1,0 +1,8 @@
+{
+  "display_name": "pot-proto-acc4",
+  "language": "C",
+  "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay bufs acceptn=4 stats), to find the I/O design the COBOL pot should use.",
+  "enabled": true,
+  "tests": ["htcpcp"],
+  "maintainers": []
+}
