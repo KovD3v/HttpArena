@@ -80,15 +80,15 @@ class CommentTableTests(unittest.TestCase):
 
     def test_churn_rows_show_the_steps_held_and_the_hold(self):
         body = self.body({
-            "alpha": CHURN.format(fw="alpha", rps=264836, held="9/9", stopped="end",
+            "alpha": CHURN.format(fw="alpha", rps=264836, held="19/19", stopped="end",
                                   hold="GET p99 1234.0us, busiest thread 91.5%",
-                                  last="last held, step 9: 264836 req/s, p99 3400.0us, CPU 5800.0%"),
-            "beta": CHURN.format(fw="beta", rps=206000, held="5/9", stopped="p99", hold="not reached",
+                                  last="last held, step 19: 264836 req/s, p99 3400.0us, CPU 5800.0%"),
+            "beta": CHURN.format(fw="beta", rps=206000, held="5/19", stopped="p99", hold="not reached",
                                  last="last held, step 5: 206000 req/s, p99 640000.0us, CPU 4400.0%"),
         })
         self.assertIn("| Test | Held | GET p99 at 80% | Busiest at 80% | RPS | CPU | Mem |", body)
-        self.assertIn("| churn | 9/9 | 1.2 ms | 91.5% | 264,836 | 4100.0% | 1.2GiB |", body)
-        self.assertIn("| churn | 5/9 (p99) | not reached | — | 206,000 |", body)
+        self.assertIn("| churn | 19/19 | 1.2 ms | 91.5% | 264,836 | 4100.0% | 1.2GiB |", body)
+        self.assertIn("| churn | 5/19 (p99) | not reached | — | 206,000 |", body)
         self.assertNotIn("Hot", body)
         self.assertNotIn("Top rate", body)
         self.assertNotIn("| Test | Conn | RPS | CPU | Mem |", body)
@@ -98,11 +98,11 @@ class CommentTableTests(unittest.TestCase):
     def test_churn_next_to_other_profiles(self):
         body = self.body({"alpha": BASELINE.format(fw="alpha")
                           + UNEVEN.format(fw="alpha", rps=251741, spin="0.4749", spin_p99="5000000.0us")
-                          + CHURN.format(fw="alpha", rps=264836, held="9/9", stopped="end",
+                          + CHURN.format(fw="alpha", rps=264836, held="19/19", stopped="end",
                                          hold="GET p99 1234.0us, busiest thread 91.5%",
-                                         last="last held, step 9: 264836 req/s, p99 3400.0us, CPU 5800.0%")})
+                                         last="last held, step 19: 264836 req/s, p99 3400.0us, CPU 5800.0%")})
         self.assertLess(body.index("| baseline |"), body.index("| uneven-cost |"))
-        self.assertLess(body.index("| uneven-cost |"), body.index("| churn | 9/9 |"))
+        self.assertLess(body.index("| uneven-cost |"), body.index("| churn | 19/19 |"))
         self.assertTrue(body.startswith("_uneven-cost, before → after"))
         self.assertIn("_churn: **Held**", body)
 

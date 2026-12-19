@@ -61,15 +61,15 @@ UNEVEN_SKEW_SETTLE="${UNEVEN_SKEW_SETTLE:-10}"
 # between a response and its next request, and sends one request for life: the
 # baseline GET or one of three /spin sizes, by the CHURN_MIX weights (GET 80%;
 # 250 us, 2 ms, 10 ms of CPU on average at 15/4/1%: 217.5 us a request). So a
-# session asks for 46.3 x 217.5 us = 10.07 ms of CPU, and the CHURN_RATES steps,
-# new sessions a second, ask for 10, 25, 40, 55 and 70% of the server's 64 CPUs,
-# then 80% three times (the hold) and 90%: rate x 10.07 ms / 64. Each step runs
-# CHURN_SETTLE seconds (none at the rate of the step before), then a CHURN_WINDOW
-# window; the run stops at the first step whose p99 is over CHURN_P99 in
-# CHURN_TRIES windows, or whose sessions fail. Sessions are spread over
+# session asks for 46.3 x 217.5 us = 10.07 ms of CPU, and a rate of x% of the
+# server's 64 CPUs is x% x 6,355.5 sessions a second. The CHURN_RATES windows
+# ask for 10, 20 ... 70%, then 80% ten times (the hold, 5 min), then 85% and
+# 90%, one CHURN_WINDOW each, back to back from the first second: no settle,
+# since sessions live ~45 s and the number open follows the rate smoothly. The
+# run stops at the first window whose p99 is over CHURN_P99 in CHURN_TRIES
+# tries, or whose sessions fail. Sessions are spread over
 # 127.0.0.1-.CHURN_ADDR_SPAN, and CHURN_SEED fixes the draws.
-CHURN_RATES="${CHURN_RATES:-636,1589,2542,3496,4449,5084,5084,5084,5720}"
-CHURN_SETTLE="${CHURN_SETTLE:-60}"
+CHURN_RATES="${CHURN_RATES:-636,1271,1907,2542,3178,3813,4449,5084,5084,5084,5084,5084,5084,5084,5084,5084,5084,5402,5720}"
 CHURN_WINDOW="${CHURN_WINDOW:-30}"
 CHURN_MIX="${CHURN_MIX:-80,15,4,1}"
 CHURN_REQUESTS="${CHURN_REQUESTS:-1-9:20,10-24:20,25:15,26-99:25,100:15,101-200:5}"
@@ -85,17 +85,13 @@ CHURN_SEED="${CHURN_SEED:-20261219}"
 JSON_SEED="${JSON_SEED:-2026}"
 JSON_CHECK_MIN="${JSON_CHECK_MIN:-20}"
 
-# The longest a churn run can take: every step settling (none at the rate of
-# the step before), then taking all its windows, and a margin for gcannon to
-# start, close its sessions and report: 1,260 s for the plan above.
+# The longest a churn run can take: every window measured CHURN_TRIES times,
+# and a margin for gcannon to start, close its sessions and report: 1,440 s for
+# the plan above.
 _churn_timeout() {
-    local r prev="" t=300
-    for r in ${CHURN_RATES//,/ }; do
-        [ "$r" = "$prev" ] || t=$(( t + CHURN_SETTLE ))
-        t=$(( t + CHURN_TRIES * CHURN_WINDOW ))
-        prev=$r
-    done
-    echo "$t"
+    local -a rates
+    IFS=',' read -ra rates <<< "$CHURN_RATES"
+    echo $(( ${#rates[@]} * CHURN_TRIES * CHURN_WINDOW + 300 ))
 }
 
 # ── Build arguments ─────────────────────────────────────────────────────────
@@ -219,7 +215,7 @@ gcannon_build_args() {
                   --raw "$REQUESTS_DIR/get.raw,$REQUESTS_DIR/churn-spin-medium.raw,$REQUESTS_DIR/churn-spin-heavy.raw,$REQUESTS_DIR/churn-spin-huge.raw"
                   --session-rate "$CHURN_RATES" --session-mix "$CHURN_MIX"
                   --session-requests "$CHURN_REQUESTS" --session-think "$CHURN_THINK"
-                  -c "$conns" -t "$THREADS" -d "${CHURN_WINDOW}s" --settle "${CHURN_SETTLE}s"
+                  -c "$conns" -t "$THREADS" -d "${CHURN_WINDOW}s"
                   --ramp-p99 "$CHURN_P99" --ramp-tries "$CHURN_TRIES"
                   --addr-span "$CHURN_ADDR_SPAN" --seed "$CHURN_SEED" --json)
             ;;

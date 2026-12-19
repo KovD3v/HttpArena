@@ -1634,7 +1634,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
           // is what a cell prints in place of either where it has a figure of
           // its own (CHURN's steps held and p99).
           cells[pid]={v:sc, c:counts, w:w, rps:rps, mem:(A.mem[pid][fw]||0),
-                      score:(isLatProfile(pid)?sc:null), head:(ch?churnText(ch):null)};
+                      score:(isLatProfile(pid)?sc:null), head:(ch?churnText(ch):null), bay:(ch?churnParts(ch):null)};
           if(counts) sum+=sc*w;
         }
       });
@@ -2188,9 +2188,11 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   }
   // A latency in microseconds, as CHURN prints it: 850 us, 1.2 ms, 117 ms, 1.05 s.
   function fmtUs(u){ return u<1000?Math.round(u)+' \u00b5s':u<1e5?(u/1e3).toFixed(1)+' ms':u<1e6?Math.round(u/1e3)+' ms':(u/1e6).toFixed(2)+' s'; }
-  // The cell: "9/9 · 1.2 ms", the steps held and the GET's p99 at the hold, or
-  // "4/9" for an entry that never got to the hold.
-  function churnText(r){ return churnHeld(r)+'/'+(r.churn_steps_total||'?')+(r.churn_get_p99_us!=null?' \u00b7 '+fmtUs(+r.churn_get_p99_us):''); }
+  // The cell: "19/19 · 1.2 ms", the steps held and the GET's p99 at the hold, or
+  // "4/19" for an entry that never got to the hold. A rack bay is too narrow for
+  // both on one line, and puts the p99 under the steps (churnParts()).
+  function churnParts(r){ return [churnHeld(r)+'/'+(r.churn_steps_total||'?'), r.churn_get_p99_us!=null?fmtUs(+r.churn_get_p99_us):'']; }
+  function churnText(r){ var p=churnParts(r); return p[1]?p[0]+' \u00b7 '+p[1]:p[0]; }
   // Connections a row held: a ramp's connections_reached, else a fixed fleet's open ones.
   function heldOf(r){ var v=r.connections_reached!=null?+r.connections_reached:(r.connections_open!=null?+r.connections_open:0); return v>0?v:0; }
   var _latScores={};
@@ -2291,8 +2293,8 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     // CHURN leads with how far up its plan an entry held, then the GET's p99
     // over the hold: what it ranks on. Its rps is the last step held's.
     if(state.profile==='churn'){
-      c.push({k:'churn', label:'Steps held', num:true, w:'minmax(150px,1fr)', min:0, tip:'The steps of the plan held: sessions arriving at 10, 25, 40, 55 and 70% of the server\u2019s 64 CPUs, then 80% three times (the hold), then 90%, each settling for 60 s and measured for 30 s. A step holds when its p99 stays under 1 s (in up to two windows) and its sessions don\u2019t fail; the first that doesn\u2019t ends the run. Ranked on this, then on the GET\u2019s p99 at the hold.'});
-      c.push({k:'churnp99', label:'GET p99 at 80%', num:true, w:'118px', min:0, tip:'99th-percentile latency of the light GET over the three 80% windows, the worst of them: what a cheap request waits behind the costly ones once the server is busy. A dash: the entry never held the 80% step.'});
+      c.push({k:'churn', label:'Steps held', num:true, w:'minmax(150px,1fr)', min:0, tip:'The steps of the plan held: sessions arriving at 10, 20 \u2026 70% of the server\u2019s 64 CPUs, then 80% for ten steps (the hold, 5 min), then 85% and 90%, each a 30 s window, back to back from the first second. A step holds when its p99 stays under 1 s (in up to two windows) and its sessions don\u2019t fail; the first that doesn\u2019t ends the run. Ranked on this, then on the GET\u2019s p99 at the hold.'});
+      c.push({k:'churnp99', label:'GET p99 at 80%', num:true, w:'118px', min:0, tip:'99th-percentile latency of the light GET over the ten 80% windows, the worst of them: what a cheap request waits behind the costly ones once the server is busy. A dash: the entry never held the 80% step.'});
       c.push({k:'rpsnum', label:'Requests / sec', num:true, w:'120px', min:820, tip:'Requests answered a second in the last window held.'});
       c.push({k:'cpu', label:'CPU %', num:true, w:'96px', min:1024, tip:'The server\u2019s CPU over the last window held, from its cgroup (100% = one CPU).'});
       c.push({k:'mem', label:'Mem', num:true, w:'86px', min:820, tip:'The server\u2019s memory as the last window held closed.'});
@@ -2495,10 +2497,11 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
         + '<span class="bv">'+cell.v.toFixed(0)+'</span><span class="bm">#'+cell.rank+'</span><i class="bl"></i></span>';
     }
     if(!cell) return '<span class="bay empty'+G+'" data-pid="'+esc(pid)+'"><span class="bv">·</span></span>';
-    var head=(cell.head!=null)?cell.head:(cell.score!=null)?cell.score.toFixed(1):fmtK(cell.rps), p=Math.max(0,Math.min(100,cell.bar))/100;
+    var head=(cell.bay!=null)?cell.bay[0]:(cell.score!=null)?cell.score.toFixed(1):fmtK(cell.rps), p=Math.max(0,Math.min(100,cell.bar))/100;
+    var sub=(cell.bay!=null&&cell.bay[1])?cell.bay[1]:fmtMem(cell.mem).replace(' ','');
     return '<span class="bay pc'+G+(cell.best?' lead':'')+(cell.c?'':' nc')+'" data-pid="'+esc(pid)+'" data-fw="'+esc(r.fw)+'"'+(cell.c?'':' data-nc="1"')
       + ' style="--p:'+p.toFixed(3)+(state.heat?';--hc:'+heatColor(p):'')+'">'
-      + '<span class="bv">'+numUnit(head)+'</span><span class="bm">'+numUnit(fmtMem(cell.mem).replace(' ',''))+'</span><i class="bl"></i></span>';
+      + '<span class="bv">'+numUnit(head)+'</span><span class="bm">'+numUnit(sub)+'</span><i class="bl"></i></span>';
   }
   function unitComposite(r, M){
     var fw=r.fw, rank=M.rankMap[fw], share=r.score/M.maxScore;

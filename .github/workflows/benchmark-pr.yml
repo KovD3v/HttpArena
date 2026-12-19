@@ -735,7 +735,7 @@ jobs:
           # ...and what the churn columns mean.
           CHURN_NOTE = ("_churn: **Held**, the steps of its plan whose window passed (p99 within 1 s, no session failing), "
                         "sessions arriving at 10% to 90% of the server’s 64 CPUs, and why it stopped. **GET p99 at 80%**: the worst "
-                        "of the three 80% windows. **Busiest**: the most one server thread ran there, as a share of the window. "
+                        "of the ten 80% windows. **Busiest**: the most one server thread ran there, as a share of the window. "
                         "RPS, CPU and Mem are the last step held._\n\n")
 
           def note():

@@ -47,32 +47,33 @@ class AdapterTests(unittest.TestCase):
                                     "--probe", "127.0.0.2,127.0.0.32", "--args--", "http://127.0.0.1:8080/"])
         line = " ".join(args)
         for want in ("--raw /req/get.raw,/req/churn-spin-medium.raw,/req/churn-spin-heavy.raw,/req/churn-spin-huge.raw",
-                     "--session-rate 636,1589,2542,3496,4449,5084,5084,5084,5720",
+                     "--session-rate 636,1271,1907,2542,3178,3813,4449,5084,5084,5084,5084,5084,5084,5084,5084,5084,"
+                     "5084,5402,5720",
                      "--session-mix 80,15,4,1",
                      "--session-requests 1-9:20,10-24:20,25:15,26-99:25,100:15,101-200:5",
-                     "--session-think 10ms:50,2s:50", "-c 524288", "-t 64", "-d 30s", "--settle 60s",
+                     "--session-think 10ms:50,2s:50", "-c 524288", "-t 64", "-d 30s",
                      "--ramp-p99 1s", "--ramp-tries 2", "--addr-span 32", "--seed 20261219", "--json"):
             self.assertIn(want, line)
-        for no in (" -p ", " -r ", "--rate "):
+        # windows back to back from the first second: no settle, not even a 0
+        for no in (" -p ", " -r ", "--rate ", "--settle"):
             self.assertNotIn(no, line)
 
     def test_the_plan_is_set_from_the_environment(self):
         r = adapter('PORT=8080 THREADS=1 REQUESTS_DIR=/req gcannon_build_args churn 512 1 5s 0',
-                    CHURN_RATES="20,40", CHURN_SETTLE="3", CHURN_WINDOW="3", CHURN_ADDR_SPAN="1")
+                    CHURN_RATES="20,40", CHURN_WINDOW="3", CHURN_ADDR_SPAN="1")
         self.assertEqual(r.returncode, 0, r.stderr)
         line = " ".join(r.stdout.split("\n"))
         for want in ("--churn-- --conns 512 --port 8080 --args--", "--session-rate 20,40", "-d 3s",
-                     "--settle 3s", "--addr-span 1", "-t 1", "-c 512"):
+                     "--addr-span 1", "-t 1", "-c 512"):
             self.assertIn(want, line)
         # one address: nothing to probe
         self.assertNotIn("--probe", line)
 
     def test_the_timeout_covers_every_step_at_its_longest(self):
-        # 7 settles of 60 s (none at a repeated rate) + 9 steps x 2 windows of 30 s + 300 s
-        self.assertEqual(adapter("_churn_timeout").stdout.strip(), "1260")
-        # 2 settles of 3 s + 3 steps x 2 windows of 3 s + 300 s
-        self.assertEqual(adapter("_churn_timeout", CHURN_RATES="20,40,40", CHURN_SETTLE="3",
-                                 CHURN_WINDOW="3").stdout.strip(), "324")
+        # 19 steps x 2 windows of 30 s + 300 s
+        self.assertEqual(adapter("_churn_timeout").stdout.strip(), "1440")
+        # 4 steps x 2 windows of 3 s + 300 s
+        self.assertEqual(adapter("_churn_timeout", CHURN_RATES="20,40,40,40", CHURN_WINDOW="3").stdout.strip(), "324")
 
     def test_the_run_goes_under_churn_py_on_gcannons_cpus(self):
         script = ('timeout() { echo "$@"; }\n_cgroup_cpu_path() { printf /cg/cpu.stat; }\n'
@@ -83,7 +84,7 @@ class AdapterTests(unittest.TestCase):
         r = adapter(script)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.strip(),
-                         "-k 60 1260 taskset -c 64-127 python3 /s/churn.py --conns 524288 --port 8080 "
+                         "-k 60 1440 taskset -c 64-127 python3 /s/churn.py --conns 524288 --port 8080 "
                          "--probe 127.0.0.2,127.0.0.32 --cpu-stat /cg/cpu.stat -- taskset -c 64-127 env "
                          "LD_LIBRARY_PATH=/usr/lib gcannon --args-- http://127.0.0.1:8080/ -c 524288")
 
@@ -180,6 +181,17 @@ class WindowTests(unittest.TestCase):
         windows = [{"step": 1, "cpu_open": 0}, {"step": 2, "cpu_open": 1}]   # step 2's retry was never marked
         pairs = churn.match(steps, windows)
         self.assertEqual([w for _s, w in pairs], [windows[0], windows[1], {}])
+
+    def test_the_plans_hold_is_its_ten_80_percent_steps(self):
+        rates = [int(r) for r in "636,1271,1907,2542,3178,3813,4449,5084,5084,5084,5084,5084,5084,5084,5084,"
+                 "5084,5084,5402,5720".split(",")]
+        # a GET p99 that grows step by step: the hold's worst is step 17's, not 18's or 19's
+        steps = [step(i, r, True, 100 * i) for i, r in enumerate(rates, 1)]
+        pairs = churn.match(steps, [])
+        recs = [churn.record(s, w) for s, w in pairs]
+        d = churn.summarize({"rates": rates, "stopped": "end", "window_sec": 30}, pairs, recs)
+        self.assertEqual((d["steps_held"], d["steps_total"], d["get_p99_us"]), (19, 19, 1700))
+        self.assertTrue(d["line"].startswith("held 19/19 steps (stopped: end) | hold: GET p99 1700.0us"), d["line"])
 
     def test_the_hold_is_the_steps_whose_rate_repeats(self):
         rates = [636, 1589, 5084, 5084, 5720]

@@ -141,7 +141,7 @@ pipeline | req_per_conn | cpu_limit | connections | endpoint
 | `baseline` | 1 | ∞ | `0-31,64-95` | 4096 | gcannon | `/baseline11` |
 | `limited-conn` | 1 | 10 | `0-31,64-95` | 4096 | gcannon | `/baseline11` (reconnect every 10 req) |
 | `uneven-con` | 1 | ∞ | `0-31,64-95` | 64000 | gcannon `--skew` (≥ 0.13.2) | `GET /baseline11?a=1&b=2`: a 10 s window with every connection busy, then another 10 s after the connections of all but two of the server's CPUs go quiet |
-| `churn` | 1 | 1-200 a session | `0-31,64-95` | up to 524288 sessions | gcannon session mode (≥ 0.17.0) | `GET /baseline11` and `GET /spin/{us}` in sessions arriving at 10% to 90% of the server's CPUs, 9 steps of 60 s to settle (none at a repeated rate) and a 30 s window, on 127.0.0.1-.32; one run, stopped at the first step whose p99 is over 1 s or whose sessions fail |
+| `churn` | 1 | 1-200 a session | `0-31,64-95` | up to 524288 sessions | gcannon session mode (≥ 0.17.0) | `GET /baseline11` and `GET /spin/{us}` in sessions arriving at 10% to 90% of the server's CPUs, 19 back-to-back 30 s windows (80% for ten of them) on 127.0.0.1-.32; one run, stopped at the first step whose p99 is over 1 s or whose sessions fail |
 | `async` | 1 | ∞ | `0-31,64-95` | 32000 | gcannon | `GET /delay/10`, 10s runs |
 | `latency-1m` | 1 | ∞ | `0-31,64-95` | 1024 | zrk | `/baseline11` paced at 1M req/s, 20s runs |
 | `latency-10k` | 1 | ∞ | `0-31,64-95` | 1024 | zrk | `/baseline11` paced at 10K req/s, 20s runs |

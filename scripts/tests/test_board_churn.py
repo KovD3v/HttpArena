@@ -23,16 +23,17 @@ import gen_leaderboard_data as gen  # noqa: E402
 # One profile's rows, as the results files keep them, in no order. They rank on
 # the steps held, then the GET's p99 at the hold; a tie is a tie.
 ROWS = [
-    {"fw": "five-a", "churn_steps_held": 5, "churn_steps_total": 9, "churn_get_p99_us": None, "rps": 200000},
-    {"fw": "full-slow", "churn_steps_held": 9, "churn_steps_total": 9, "churn_get_p99_us": 52000, "rps": 264000},
-    {"fw": "six", "churn_steps_held": 6, "churn_steps_total": 9, "churn_get_p99_us": 3000, "rps": 235000},
-    {"fw": "full-fast", "churn_steps_held": 9, "churn_steps_total": 9, "churn_get_p99_us": 800, "rps": 263000},
-    {"fw": "eight", "churn_steps_held": 8, "churn_steps_total": 9, "churn_get_p99_us": 1200, "rps": 235500},
-    {"fw": "none", "churn_steps_held": 0, "churn_steps_total": 9, "churn_get_p99_us": None, "rps": 0},
+    {"fw": "five-a", "churn_steps_held": 5, "churn_steps_total": 19, "churn_get_p99_us": None, "rps": 200000},
+    {"fw": "full-slow", "churn_steps_held": 19, "churn_steps_total": 19, "churn_get_p99_us": 52000, "rps": 264000},
+    {"fw": "eight", "churn_steps_held": 8, "churn_steps_total": 19, "churn_get_p99_us": 3000, "rps": 235000},
+    {"fw": "full-fast", "churn_steps_held": 19, "churn_steps_total": 19, "churn_get_p99_us": 800, "rps": 263000},
+    {"fw": "eighteen", "churn_steps_held": 18, "churn_steps_total": 19, "churn_get_p99_us": 1200, "rps": 235500},
+    {"fw": "none", "churn_steps_held": 0, "churn_steps_total": 19, "churn_get_p99_us": None, "rps": 0},
 ]
-ORDER = ["full-fast", "full-slow", "eight", "six", "five-a", "none"]
-HELD = ["9/9", "9/9", "8/9", "6/9", "5/9", "0/9"]
-CELLS = ["9/9 \u00b7 800 \u00b5s", "9/9 \u00b7 52.0 ms", "8/9 \u00b7 1.2 ms", "6/9 \u00b7 3.0 ms", "5/9", "0/9"]
+ORDER = ["full-fast", "full-slow", "eighteen", "eight", "five-a", "none"]
+HELD = ["19/19", "19/19", "18/19", "8/19", "5/19", "0/19"]
+CELLS = ["19/19 \u00b7 800 \u00b5s", "19/19 \u00b7 52.0 ms", "18/19 \u00b7 1.2 ms", "8/19 \u00b7 3.0 ms", "5/19", "0/19"]
+PARTS = [["19/19", "800 \u00b5s"], ["19/19", "52.0 ms"], ["18/19", "1.2 ms"], ["8/19", "3.0 ms"], ["5/19", ""], ["0/19", ""]]
 
 STEPS = [
     {"step": 1, "rate": 636, "pass": True, "fail": None, "rps": 29447, "tpl_p99_us": [510, 900, 3100, 14000],
@@ -91,22 +92,25 @@ class BoardChurnTests(unittest.TestCase):
     def test_the_page_script_ranks_and_prints_the_same(self):
         if not shutil.which("node"):
             self.skipTest("node is not installed")
-        fns = page_functions("churnHeld", "churnP99", "churnScore", "fmtUs", "churnText")
+        fns = page_functions("churnHeld", "churnP99", "churnScore", "fmtUs", "churnParts", "churnText")
         out = node(fns + """
 var rows = %s;
 // profileModel()'s rank, and the composite column's sort on each cell's v
 var ranked = rows.slice().sort(function(a,b){ return churnScore(b)-churnScore(a); });
 console.log(JSON.stringify({rank: ranked.map(function(r){ return r.fw; }),
                             cells: ranked.map(churnText),
+                            parts: ranked.map(churnParts),
                             scores: ranked.map(churnScore)}));
 """ % json.dumps(ROWS))
         self.assertEqual(out["rank"], ORDER)
         self.assertEqual(out["cells"], CELLS)
-        for held, (r, score) in zip([9, 9, 8, 6, 5, 0], zip([r for fw in ORDER for r in ROWS if r["fw"] == fw],
-                                                             out["scores"])):
+        # a rack bay puts the p99 under the steps
+        self.assertEqual(out["parts"], PARTS)
+        for held, (r, score) in zip([19, 19, 18, 8, 5, 0], zip([r for fw in ORDER for r in ROWS if r["fw"] == fw],
+                                                                out["scores"])):
             # the share of the plan held, less under one step for the p99; the static
             # page's copy gives the same
-            self.assertTrue(max(0, 1000 * (held - 1) / 9) <= score <= 1000 * held / 9, (held, score))
+            self.assertTrue(max(0, 1000 * (held - 1) / 19) <= score <= 1000 * held / 19, (held, score))
             self.assertAlmostEqual(score, gen._churn_score(r), places=6)
 
     def test_the_popup_lists_every_window(self):

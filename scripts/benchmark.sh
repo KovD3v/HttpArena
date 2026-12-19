@@ -360,7 +360,7 @@ run_one() {
     local best_cpu_usec="" best_rate_ratio=""
     # A step ramp is one run (CONN_RAMP_RUNS): its eleven steps are measured
     # windows already, and a failing one is measured twice before the ramp stops.
-    # churn is one run too, for the same reason: nine steps, ~11.5 min.
+    # churn is one run too, for the same reason: nineteen windows, ~9.5 min.
     local RUNS="$RUNS"
     case "$endpoint" in
         connections-1m) RUNS="${CONN_RAMP_RUNS:-1}" ;;
