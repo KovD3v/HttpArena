@@ -450,6 +450,7 @@ func main() {
 
 	r.GET("/pipeline", pipeline)
 	r.GET("/delay/:ms", delay)
+	r.GET("/spin/:us", spin)
 	r.GET("/baseline11", baseline11)
 	r.POST("/baseline11", baseline11)
 	r.GET("/json/:count", jsonItems)
