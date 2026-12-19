@@ -194,7 +194,8 @@ bad:
     return n;
 }
 
-static int opt_pin, opt_defer, opt_nodelay_listener;
+static int opt_pin, opt_defer, opt_nodelay_listener, opt_et, opt_bufs, opt_rst, opt_once, opt_stats, me_worker;
+static long st_req, st_conn, st_wait, st_ev;
 
 static int listener(void) {
     int one = 1;
@@ -203,6 +204,7 @@ static int listener(void) {
     setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &one, 4);
     if (opt_nodelay_listener) setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, 4);
     if (opt_defer) { int s = 1; setsockopt(fd, IPPROTO_TCP, TCP_DEFER_ACCEPT, &s, 4); }
+    if (opt_bufs) { int b = 65536; setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &b, 4); setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &b, 4); }
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(8080)};
     if (bind(fd, (void *)&a, sizeof a) < 0) { perror("bind"); exit(1); }
     if (listen(fd, 65535) < 0) { perror("listen"); exit(1); }
@@ -221,12 +223,31 @@ static void eclose(int fd) {
     memset(&ec[fd], 0, sizeof ec[fd]);
 }
 
+#include <sys/resource.h>
+#include <time.h>
+static void stats_tick(void) {
+    static time_t last; static long lr, lc, lw, le; static struct rusage lu;
+    time_t now = time(0);
+    if (now - last < 5) return;
+    struct rusage u; getrusage(RUSAGE_SELF, &u);
+    if (last) {
+        double ut = (u.ru_utime.tv_sec - lu.ru_utime.tv_sec) + (u.ru_utime.tv_usec - lu.ru_utime.tv_usec) / 1e6;
+        double sy = (u.ru_stime.tv_sec - lu.ru_stime.tv_sec) + (u.ru_stime.tv_usec - lu.ru_stime.tv_usec) / 1e6;
+        long dr = st_req - lr;
+        fprintf(stderr, "stats w0: %lds req=%ld conn=%ld waits=%ld ev/wait=%.1f user=%.2fs sys=%.2fs us/req user=%.2f sys=%.2f nvcsw=%ld nivcsw=%ld\n",
+            (long)(now - last), dr, st_conn - lc, st_wait - lw, (st_wait - lw) ? (double)(st_ev - le) / (st_wait - lw) : 0,
+            ut, sy, dr ? ut * 1e6 / dr : 0, dr ? sy * 1e6 / dr : 0, u.ru_nvcsw - lu.ru_nvcsw, u.ru_nivcsw - lu.ru_nivcsw);
+    }
+    last = now; lr = st_req; lc = st_conn; lw = st_wait; le = st_ev; lu = u;
+}
 static void serve_epoll(void) {
     int lfd = listener(), ep = epoll_create1(0), one = 1;
     struct epoll_event ev = {.events = EPOLLIN, .data.fd = lfd}, evs[512];
     epoll_ctl(ep, EPOLL_CTL_ADD, lfd, &ev);
     for (;;) {
         int n = epoll_wait(ep, evs, 512, -1);
+        st_wait++; if (n > 0) st_ev += n;
+        if (opt_stats && me_worker == 0) stats_tick();
         for (int i = 0; i < n; i++) {
             int fd = evs[i].data.fd;
             if (fd == lfd) {
@@ -235,8 +256,10 @@ static void serve_epoll(void) {
                     if (c < 0) break;
                     if (c >= MAXFD) { close(c); continue; }
                     if (!opt_nodelay_listener) setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, 4);
-                    ev.events = EPOLLIN; ev.data.fd = c;
+                    ev.events = EPOLLIN | (opt_et ? EPOLLET : 0); ev.data.fd = c;
                     epoll_ctl(ep, EPOLL_CTL_ADD, c, &ev);
+                    st_conn++;
+                    if (opt_once) break;
                 }
                 continue;
             }
@@ -248,13 +271,18 @@ static void serve_epoll(void) {
                 if (k->outoff < k->outlen) continue;
                 k->outlen = k->outoff = 0;
                 if (k->closing) { eclose(fd); continue; }
-                ev.events = EPOLLIN; ev.data.fd = fd; epoll_ctl(ep, EPOLL_CTL_MOD, fd, &ev);
+                ev.events = EPOLLIN | (opt_et ? EPOLLET : 0); ev.data.fd = fd; epoll_ctl(ep, EPOLL_CTL_MOD, fd, &ev);
                 continue;
             }
             int have = k->inlen;
             if (have) memcpy(rbuf, k->in, have);
             int r = recv(fd, rbuf + have, RCAP - have, 0);
-            if (r <= 0) { if (r < 0 && errno == EAGAIN) continue; eclose(fd); continue; }
+            if (r <= 0) {
+                if (r < 0 && errno == EAGAIN) continue;
+                if (r == 0 && opt_rst && !k->outlen) { struct linger lg = {1, 0}; setsockopt(fd, SOL_SOCKET, SO_LINGER, &lg, sizeof lg); }
+                eclose(fd); continue;
+            }
+            st_req++;
             have += r;
             char *o = wbuf; int pos = 0, cls = 0;
             while (pos < have && !cls && o - wbuf < (1 << 16)) {
@@ -273,7 +301,7 @@ static void serve_epoll(void) {
             if (s < wl) {
                 if (!k->out) k->out = malloc(1 << 17);
                 memcpy(k->out, wbuf + s, wl - s); k->outlen = wl - s; k->outoff = 0; k->closing = cls;
-                ev.events = EPOLLOUT; ev.data.fd = fd; epoll_ctl(ep, EPOLL_CTL_MOD, fd, &ev);
+                ev.events = EPOLLOUT | (opt_et ? EPOLLET : 0); ev.data.fd = fd; epoll_ctl(ep, EPOLL_CTL_MOD, fd, &ev);
             } else if (cls) eclose(fd);
         }
     }
@@ -458,14 +486,20 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "pin")) opt_pin = 1;
         if (!strcmp(argv[i], "defer")) opt_defer = 1;
-        if (!strcmp(argv[i], "nodelay-listener")) opt_nodelay_listener = 1;
+        if (!strcmp(argv[i], "nodelay-listener") || !strcmp(argv[i], "lnodelay")) opt_nodelay_listener = 1;
+        if (!strcmp(argv[i], "et")) opt_et = 1;
+        if (!strcmp(argv[i], "bufs")) opt_bufs = 1;
+        if (!strcmp(argv[i], "rst")) opt_rst = 1;
+        if (!strcmp(argv[i], "once")) opt_once = 1;
+        if (!strcmp(argv[i], "stats")) opt_stats = 1;
     }
     cpu_set_t set; CPU_ZERO(&set); sched_getaffinity(0, sizeof set, &set);
     int cpus[1024], n = 0;
     for (int i = 0; i < 1024; i++) if (CPU_ISSET(i, &set)) cpus[n++] = i;
     int me = 0;
     for (int i = 1; i < n; i++) if (fork() == 0) { me = i; break; }
-    if (me == 0) fprintf(stderr, "pot-proto: %s, %d processes%s%s\n", mode, n, opt_pin ? ", pinned" : "", opt_defer ? ", defer-accept" : "");
+    me_worker = me;
+    if (me == 0) { fprintf(stderr, "pot-proto: %s, %d processes:", mode, n); for (int i = 2; i < argc; i++) fprintf(stderr, " %s", argv[i]); fprintf(stderr, "\n"); }
     if (opt_pin) { CPU_ZERO(&set); CPU_SET(cpus[me], &set); sched_setaffinity(0, sizeof set, &set); }
     if (!strcmp(mode, "uring")) serve_uring(); else serve_epoll();
     return 0;
