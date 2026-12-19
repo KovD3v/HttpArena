@@ -17,10 +17,12 @@ packages.
   others and then serves as well. Each process opens its own listener on port 8080 with
   `SO_REUSEPORT`, so the kernel spreads new connections over them. Each runs its own
   level-triggered epoll loop over non-blocking sockets.
-- **Socket options.** A connection starts with its listener's options, so they are set once,
-  on the listener: `TCP_NODELAY`, and send and receive buffers of a fixed size, which spares
-  the kernel tuning them as the connection goes. One connection is accepted per event; the
-  next wait reports any other.
+- **Accepting.** A connection starts with its listener's options, so `TCP_NODELAY` is set
+  once, on the listener. One connection is accepted per event, and the next wait reports any
+  other. A worker then serves about 25 connections at a time instead of all it could hold,
+  and their sockets stay in cache: +3% on the bench host. The rest wait in the kernel's
+  accept queue, so most answers take well under a millisecond and a connection's first one
+  can take tens of milliseconds.
 - **HTTP/1.1.** A request is read in one pass, left to right. The parser asks first for what a
   request usually holds, in the case it is usually written in (`BREW `, `Host:`,
   `Content-Type: message/coffeepot`, a one-digit `Content-Length`), and takes anything else

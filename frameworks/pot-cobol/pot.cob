@@ -31,8 +31,6 @@ WORKING-STORAGE SECTION.
 78 SO-REUSEPORT     VALUE 15.
 78 IPPROTO-TCP      VALUE 6.
 78 TCP-NODELAY      VALUE 1.
-78 SO-SNDBUF        VALUE 7.
-78 SO-RCVBUF        VALUE 8.
 78 EPOLL-CTL-ADD    VALUE 1.
 78 EPOLL-CTL-MOD    VALUE 3.
 78 MSG-NOSIGNAL     VALUE 16384.            *> a peer that is gone is an error, not SIGPIPE
@@ -68,7 +66,6 @@ WORKING-STORAGE SECTION.
 01 LISTEN-FD           BINARY-LONG.
 01 EPOLL-FD            BINARY-LONG.
 01 INT-ONE             BINARY-LONG VALUE 1.          *> setsockopt's "on"
-01 SOCKET-BUFFER       BINARY-LONG VALUE 65536.      *> the kernel doubles it
 01 ONE                 BINARY-LONG VALUE 1.          *> a loop's start: a MOVE of a
                                             *> literal would go through libcob
 
@@ -377,8 +374,9 @@ START-WORKERS.
 
 OPEN-LISTENER.
     *> A connection accepted from the listener starts with the listener's options, so
-    *> they are set once, here: TCP_NODELAY, and socket buffers of a fixed size, which
-    *> spares the kernel tuning them as a connection goes.
+    *> TCP_NODELAY is set once, here, and not on every connection. (Socket buffers of a
+    *> fixed size, set here too, measured slower on the bench host than the kernel's own
+    *> tuning: the receive buffer's by 1.6%.)
     CALL "__errno_location" RETURNING ERRNO-PTR
     SET ADDRESS OF SYS-ERRNO TO ERRNO-PTR
     CALL "socket" USING BY VALUE AF-INET BY VALUE SOCK-STREAM-NB BY VALUE 0
@@ -395,10 +393,6 @@ OPEN-LISTENER.
         BY REFERENCE INT-ONE BY VALUE 4 RETURNING CALL-RESULT
     CALL "setsockopt" USING BY VALUE LISTEN-FD BY VALUE IPPROTO-TCP BY VALUE TCP-NODELAY
         BY REFERENCE INT-ONE BY VALUE 4 RETURNING CALL-RESULT
-    CALL "setsockopt" USING BY VALUE LISTEN-FD BY VALUE SOL-SOCKET BY VALUE SO-SNDBUF
-        BY REFERENCE SOCKET-BUFFER BY VALUE 4 RETURNING CALL-RESULT
-    CALL "setsockopt" USING BY VALUE LISTEN-FD BY VALUE SOL-SOCKET BY VALUE SO-RCVBUF
-        BY REFERENCE SOCKET-BUFFER BY VALUE 4 RETURNING CALL-RESULT
     CALL "bind" USING BY VALUE LISTEN-FD BY REFERENCE LISTEN-ADDR BY VALUE 16
         RETURNING CALL-RESULT
     IF RESULT < 0
