@@ -61,8 +61,8 @@ PROCEDURE DIVISION.
 
 LOAD-DATASET.
     *> /data/dataset.json, read and parsed once, before the workers start, then
-    *> copied into the DATASET records: an item that does not fit them leaves the
-    *> dataset unloaded, and /json/{count} answers 500
+    *> its first 64 items copied into the DATASET records: an item that does not
+    *> fit them leaves the dataset unloaded, and /json/{count} answers 500
     MOVE "N" TO DS-LOADED
     MOVE ZERO TO DS-ITEM-COUNT
     CALL "open" USING BY REFERENCE DATA-PATH BY VALUE 0 RETURNING CALL-RESULT
@@ -348,17 +348,13 @@ WORKING-STORAGE SECTION.
 01 STATUS-500              BINARY-SHORT UNSIGNED VALUE 500.
 *> GnuCOBOL computes every product - COMPUTE, MULTIPLY - in GMP decimals, some 270
 *> instructions each, set up on every call of a program that has one. A product
-*> here is libgcc's 128-bit multiply, __multi3, whose low half - all of it, for
-*> these factors - comes back in one register: each factor is a low half and its
-*> sign as the high half.
+*> here is libgcc's 128-bit multiply, __multi3, of 64-bit factors with zero high
+*> halves: its low half, in one register, is the 64-bit product, signed - exact
+*> while it fits in 64 bits (m below about 10 ** 14 here).
 01 FACTOR-A                BINARY-DOUBLE.
-01 FACTOR-A-HIGH           BINARY-DOUBLE.
 01 FACTOR-B                BINARY-DOUBLE.
-01 FACTOR-B-HIGH           BINARY-DOUBLE.
 01 M-64                    BINARY-DOUBLE.
-01 M-HIGH                  BINARY-DOUBLE.
 01 HIGH-ZERO               BINARY-DOUBLE VALUE 0.
-01 HIGH-MINUS              BINARY-DOUBLE VALUE -1.
 01 PRODUCT                 USAGE POINTER.
 01 PRODUCT-N REDEFINES PRODUCT BINARY-DOUBLE.
 COPY "dataset.cpy".
@@ -378,34 +374,18 @@ PROCEDURE DIVISION USING NEC-CTX.
     END-IF
     MOVE ZERO TO M-64
     ADD 1 TO M-64
-    MOVE HIGH-ZERO TO M-HIGH
     IF NEC-ARG-IS-NUM(2)
         MOVE NEC-ARG-NUM(2) TO M-64
-        IF M-64 < 0
-            MOVE HIGH-MINUS TO M-HIGH
-        END-IF
     END-IF
     PERFORM VARYING I FROM 1 BY 1 UNTIL I > WANT
         *> total = price x quantity x m
         MOVE ZERO TO FACTOR-A FACTOR-B
         ADD DI-PRICE(I) TO FACTOR-A
         ADD DI-QUANTITY(I) TO FACTOR-B
-        MOVE HIGH-ZERO TO FACTOR-A-HIGH FACTOR-B-HIGH
-        IF DI-PRICE(I) < 0
-            MOVE HIGH-MINUS TO FACTOR-A-HIGH
-        END-IF
-        IF DI-QUANTITY(I) < 0
-            MOVE HIGH-MINUS TO FACTOR-B-HIGH
-        END-IF
-        CALL "__multi3" USING BY VALUE FACTOR-A BY VALUE FACTOR-A-HIGH
-            BY VALUE FACTOR-B BY VALUE FACTOR-B-HIGH RETURNING PRODUCT
-        MOVE PRODUCT-N TO FACTOR-A
-        MOVE HIGH-ZERO TO FACTOR-A-HIGH
-        IF FACTOR-A < 0
-            MOVE HIGH-MINUS TO FACTOR-A-HIGH
-        END-IF
-        CALL "__multi3" USING BY VALUE FACTOR-A BY VALUE FACTOR-A-HIGH
-            BY VALUE M-64 BY VALUE M-HIGH RETURNING PRODUCT
+        CALL "__multi3" USING BY VALUE FACTOR-A BY VALUE HIGH-ZERO
+            BY VALUE FACTOR-B BY VALUE HIGH-ZERO RETURNING PRODUCT
+        CALL "__multi3" USING BY VALUE PRODUCT-N BY VALUE HIGH-ZERO
+            BY VALUE M-64 BY VALUE HIGH-ZERO RETURNING PRODUCT
         MOVE PRODUCT-N TO DI-TOTAL(I)
     END-PERFORM
     MOVE WANT TO DS-WANT
