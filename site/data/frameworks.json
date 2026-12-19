@@ -2284,30 +2284,16 @@
     "type": "emerging",
     "engine": ""
   },
-  "pot-proto-all": {
-    "dir": "pot-proto-all",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll et lnodelay bufs once rst stats), to find the I/O design the COBOL pot should use.",
+  "pot-proto-l16": {
+    "dir": "pot-proto-l16",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay bufs once workers=16 pin stats), to find the I/O design the COBOL pot should use.",
     "repo": "",
     "type": "emerging",
     "engine": ""
   },
-  "pot-proto-defer": {
-    "dir": "pot-proto-defer",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll defer stats), to find the I/O design the COBOL pot should use.",
-    "repo": "",
-    "type": "emerging",
-    "engine": ""
-  },
-  "pot-proto-epoll": {
-    "dir": "pot-proto-epoll",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll stats), to find the I/O design the COBOL pot should use.",
-    "repo": "",
-    "type": "emerging",
-    "engine": ""
-  },
-  "pot-proto-et": {
-    "dir": "pot-proto-et",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll et stats), to find the I/O design the COBOL pot should use.",
+  "pot-proto-lbig": {
+    "dir": "pot-proto-lbig",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay bufsize=262144 once stats), to find the I/O design the COBOL pot should use.",
     "repo": "",
     "type": "emerging",
     "engine": ""
@@ -2319,9 +2305,16 @@
     "type": "emerging",
     "engine": ""
   },
-  "pot-proto-rst": {
-    "dir": "pot-proto-rst",
-    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll rst stats), to find the I/O design the COBOL pot should use.",
+  "pot-proto-lpin": {
+    "dir": "pot-proto-lpin",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay bufs once pin stats), to find the I/O design the COBOL pot should use.",
+    "repo": "",
+    "type": "emerging",
+    "engine": ""
+  },
+  "pot-proto-lsmall": {
+    "dir": "pot-proto-lsmall",
+    "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll lnodelay bufsize=16384 once stats), to find the I/O design the COBOL pot should use.",
     "repo": "",
     "type": "emerging",
     "engine": ""

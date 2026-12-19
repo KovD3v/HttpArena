@@ -4,20 +4,20 @@
     "htcpcp-4096": {
       "framework": "pot-proto-lopts",
       "language": "C",
-      "rps": 1976561,
-      "avg_latency": "2.06ms",
-      "p99_latency": "68.40ms",
-      "cpu": "3364.7%",
+      "rps": 1967403,
+      "avg_latency": "2.07ms",
+      "p99_latency": "68.90ms",
+      "cpu": "3373.5%",
       "memory": "34MiB",
       "connections": 4096,
       "threads": 96,
       "duration": "10s",
       "pipeline": 1,
-      "bandwidth": "206.48MB/s",
-      "reconnects": 791809,
-      "status_2xx": 14823625,
+      "bandwidth": "205.53MB/s",
+      "reconnects": 788332,
+      "status_2xx": 14755941,
       "status_3xx": 0,
-      "status_4xx": 4941994,
+      "status_4xx": 4918098,
       "status_5xx": 0
     }
   }

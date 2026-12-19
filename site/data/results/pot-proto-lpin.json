@@ -1,0 +1,24 @@
+{
+  "framework": "pot-proto-lpin",
+  "results": {
+    "htcpcp-4096": {
+      "framework": "pot-proto-lpin",
+      "language": "C",
+      "rps": 1974597,
+      "avg_latency": "2.06ms",
+      "p99_latency": "69.00ms",
+      "cpu": "3385.6%",
+      "memory": "33MiB",
+      "connections": 4096,
+      "threads": 96,
+      "duration": "10s",
+      "pipeline": 1,
+      "bandwidth": "206.27MB/s",
+      "reconnects": 791634,
+      "status_2xx": 14809280,
+      "status_3xx": 0,
+      "status_4xx": 4936690,
+      "status_5xx": 0
+    }
+  }
+}
