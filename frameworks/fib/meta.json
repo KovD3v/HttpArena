@@ -19,6 +19,7 @@
     "baseline",
     "limited-conn",
     "uneven-con",
+    "churn",
     "async",
     "latency-1m",
     "connections-1m",
