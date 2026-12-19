@@ -10,6 +10,7 @@ use std::io;
 
 mod db;
 mod fortunes;
+mod spin;
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -384,6 +385,7 @@ async fn main() -> io::Result<()> {
             .route("/async-db", web::get().to(db::async_db))
             .route("/fortunes", web::get().to(fortunes::fortunes))
             .route("/delay/{ms}", web::get().to(delay))
+            .route("/spin/{us}", web::get().to(spin::spin))
             // The Compress middleware wraps only the route whose profile asks
             // for on-the-fly compression (json-comp). Around the whole app it
             // also compressed every static file that has no pre-compressed
