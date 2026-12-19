@@ -1,0 +1,11 @@
+{
+  "display_name": "ioxide-balance-busy",
+  "language": "C#",
+  "type": "engine",
+  "engine": "io_uring",
+  "description": "Bench only, not for the board: plaintext /baseline11 on ioxide built from MDA2AV/ioxide#797, with TcpOptions.AcceptBalance measuring how busy every reactor was (LoadReading.BusyTime: two clock reads around each wait of its loop, and two syscalls a tick) but never handing a socket on. Its pair, ioxide-balance-cpu, reads each reactor's CPU time instead (LoadReading.CpuTime); the two differ only in what the reading costs.",
+  "repo": "https://github.com/MDA2AV/ioxide",
+  "enabled": false,
+  "tests": ["baseline", "limited-conn", "latency-1m"],
+  "maintainers": ["MDA2AV"]
+}

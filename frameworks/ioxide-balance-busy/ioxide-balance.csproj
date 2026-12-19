@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <Features>$(Features);runtime-async=on</Features>
+        <RootNamespace>IoxideBalance</RootNamespace>
+        <AssemblyName>ioxide-balance</AssemblyName>
+        <ServerGarbageCollection>true</ServerGarbageCollection>
+        <InvariantGlobalization>true</InvariantGlobalization>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- ioxide built from MDA2AV/ioxide#797 at 367a8c29 (packages/), as no release has AcceptBalanceOptions.Reading
+             yet; only lib/net11.0/ioxide.dll is kept in it, as plaintext needs nothing else. -->
+        <PackageReference Include="ioxide" Version="0.37.764-balance.367a8c29" />
+    </ItemGroup>
+
+</Project>
