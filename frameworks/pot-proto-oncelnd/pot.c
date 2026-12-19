@@ -194,7 +194,7 @@ bad:
     return n;
 }
 
-static int opt_pin, opt_defer, opt_nodelay_listener, opt_et, opt_bufs, opt_rst, opt_once, opt_stats, me_worker, opt_bufsize = 65536, opt_workers, opt_acceptn;
+static int opt_pin, opt_defer, opt_nodelay_listener, opt_et, opt_bufs, opt_rst, opt_once, opt_stats, me_worker, opt_bufsize = 65536, opt_workers, opt_acceptn, opt_sndbuf, opt_rcvbuf;
 static const char *opt_cc;
 static long st_req, st_conn, st_wait, st_ev;
 
@@ -206,6 +206,8 @@ static int listener(void) {
     if (opt_nodelay_listener) setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, 4);
     if (opt_defer) { int s = 1; setsockopt(fd, IPPROTO_TCP, TCP_DEFER_ACCEPT, &s, 4); }
     if (opt_cc && setsockopt(fd, IPPROTO_TCP, TCP_CONGESTION, opt_cc, strlen(opt_cc)) < 0) perror("TCP_CONGESTION");
+    if (opt_sndbuf) setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &opt_sndbuf, 4);
+    if (opt_rcvbuf) setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &opt_rcvbuf, 4);
     if (opt_bufs) { int b = opt_bufsize; setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &b, 4); setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &b, 4); }
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(8080)};
     if (bind(fd, (void *)&a, sizeof a) < 0) { perror("bind"); exit(1); }
@@ -314,9 +316,7 @@ static void serve_epoll(void) {
 // ── io_uring ─────────────────────────────────────────────────────────────────
 #define SQN 4096
 #define CQN 16384
-#define NBUF 512
-#define BUFSZ 2048
-#define OBSZ 65536
+static int NBUF = 512, BUFSZ = 2048, OBSZ = 65536, opt_acconce, accept_pending;
 enum { T_ACCEPT = 0, T_RECV = 1, T_SEND = 2, T_CLOSE = 3 };
 static int rfd;
 static unsigned *sq_head, *sq_tail, sq_mask, *cq_head, *cq_tail, cq_mask, sq_local;
@@ -341,7 +341,8 @@ static struct io_uring_sqe *sqe(void) {
 }
 static void arm_accept(void) {
     struct io_uring_sqe *s = sqe();
-    s->opcode = IORING_OP_ACCEPT; s->fd = lfd_u; s->ioprio = IORING_ACCEPT_MULTISHOT; s->user_data = T_ACCEPT;
+    s->opcode = IORING_OP_ACCEPT; s->fd = lfd_u; s->ioprio = opt_acconce ? 0 : IORING_ACCEPT_MULTISHOT; s->user_data = T_ACCEPT;
+    accept_pending = 1;
 }
 static void arm_recv(int fd) {
     struct io_uring_sqe *s = sqe();
@@ -360,8 +361,9 @@ static void uclose(int fd) {
     struct uconn *k = &uc[fd];
     struct io_uring_sqe *s = sqe();
     s->opcode = IORING_OP_CLOSE; s->fd = fd; s->user_data = ((uint64_t)fd << 2) | T_CLOSE;
-    free(k->in); free(k->ob[0]); free(k->ob[1]);
+    char *o0 = k->ob[0], *o1 = k->ob[1], *in = k->in;
     memset(k, 0, sizeof *k);
+    k->ob[0] = o0; k->ob[1] = o1; k->in = in;   /* kept for the next connection on this descriptor */
 }
 static void give_buf(int bid) {
     struct io_uring_buf *b = &br->bufs[br_tail & (NBUF - 1)];
@@ -375,7 +377,7 @@ static int uparse(int fd, const char *p, int n) {
     int pos = 0, cls = 0;
     if (!k->ob[0]) { k->ob[0] = malloc(OBSZ); k->ob[1] = malloc(OBSZ); }
     while (pos < n && !k->closing) {
-        if (k->oblen[k->acc] > OBSZ - 20000) break;   // backpressure: leave the rest
+        if (k->oblen[k->acc] > OBSZ - 1500) break;   // backpressure: leave the rest
         char *o = k->ob[k->acc] + k->oblen[k->acc];
         int used = answer(p + pos, n - pos, &o, &cls);
         if (!used) break;
@@ -434,10 +436,13 @@ static void serve_uring(void) {
     arm_accept();
     int one = 1;
     for (;;) {
+        if (opt_acconce && !accept_pending) arm_accept();
         __atomic_store_n(sq_tail, sq_local, __ATOMIC_RELEASE);
         int r = enter(sq_local - *sq_head, 1, IORING_ENTER_GETEVENTS);
         if (r < 0 && errno != EINTR && errno != EBUSY && errno != ETIME) { perror("enter"); exit(1); }
         unsigned h = *cq_head, t = __atomic_load_n(cq_tail, __ATOMIC_ACQUIRE);
+        st_wait++; st_ev += t - h;
+        if (opt_stats && me_worker == 0) stats_tick();
         for (; h != t; h++) {
             struct io_uring_cqe *c = &cqes[h & cq_mask];
             int type = c->user_data & 3, fd = c->user_data >> 2, res = c->res;
@@ -447,13 +452,15 @@ static void serve_uring(void) {
                 if (res >= 0) {
                     if (res >= MAXFD) { close(res); break; }
                     if (!opt_nodelay_listener) setsockopt(res, IPPROTO_TCP, TCP_NODELAY, &one, 4);
+                    st_conn++;
                     arm_recv(res);
                 }
-                if (!(fl & IORING_CQE_F_MORE)) arm_accept();
+                if (!(fl & IORING_CQE_F_MORE)) { accept_pending = 0; if (!opt_acconce) arm_accept(); }
                 break;
             case T_RECV: {
                 struct uconn *k = &uc[fd];
                 if (res > 0) {
+                    st_req++;
                     int bid = fl >> IORING_CQE_BUFFER_SHIFT;
                     consume(fd, bufs + (size_t)bid * BUFSZ, res);
                     give_buf(bid);
@@ -500,6 +507,12 @@ int main(int argc, char **argv) {
         if (!strncmp(argv[i], "workers=", 8)) opt_workers = atoi(argv[i] + 8);
         if (!strncmp(argv[i], "acceptn=", 8)) opt_acceptn = atoi(argv[i] + 8);
         if (!strncmp(argv[i], "cc=", 3)) opt_cc = argv[i] + 3;
+        if (!strncmp(argv[i], "nbuf=", 5)) NBUF = atoi(argv[i] + 5);
+        if (!strncmp(argv[i], "bufsz=", 6)) BUFSZ = atoi(argv[i] + 6);
+        if (!strncmp(argv[i], "obsz=", 5)) OBSZ = atoi(argv[i] + 5);
+        if (!strcmp(argv[i], "acconce")) opt_acconce = 1;
+        if (!strncmp(argv[i], "sndbuf=", 7)) opt_sndbuf = atoi(argv[i] + 7);
+        if (!strncmp(argv[i], "rcvbuf=", 7)) opt_rcvbuf = atoi(argv[i] + 7);
     }
     cpu_set_t set; CPU_ZERO(&set); sched_getaffinity(0, sizeof set, &set);
     int cpus[1024], n = 0;
