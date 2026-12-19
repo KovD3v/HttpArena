@@ -20,6 +20,7 @@
     "latency-10k",
     "connections-1m",
     "limited-conn",
+    "churn",
     "json-comp",
     "json-tls",
     "json-h2c",
