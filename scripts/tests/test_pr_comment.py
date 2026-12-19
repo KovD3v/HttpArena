@@ -21,9 +21,9 @@ gcannon: skew: 1024 connections on 2 of 63 server CPUs took the second request, 
 
 CHURN = """=== {fw} / churn / 524288c (tool=gcannon) ===
 gcannon: step 1 begins, 636 sessions/s
-[churn] step 1 window: server CPU 640%, memory 310 MiB, 72 threads, busiest 31%, hot 0.00
+[churn] step 1 window: server CPU 640%, memory 310 MiB, busiest thread 31%
 === Best: {rps} req/s (CPU: 4100.0%, Mem: 1.2GiB) ===
-=== Churn: held {held} steps (stopped: {stopped}) | hold 5084/s, 80% of 64 CPUs: {hold} | top held {top} | reconnects 0 ===
+=== Churn: held {held} steps (stopped: {stopped}) | hold: {hold} | {last} | reconnects 0 ===
 """
 
 BASELINE = """=== {fw} / baseline / 512c (tool=gcannon) ===
@@ -81,14 +81,16 @@ class CommentTableTests(unittest.TestCase):
     def test_churn_rows_show_the_steps_held_and_the_hold(self):
         body = self.body({
             "alpha": CHURN.format(fw="alpha", rps=264836, held="9/9", stopped="end",
-                                  hold="GET p99 1234.0us, hot 0.02, busiest thread 91.5%",
-                                  top="5720/s, 90%: 264836 req/s, p99 3400.0us, CPU 5800.0%"),
+                                  hold="GET p99 1234.0us, busiest thread 91.5%",
+                                  last="last held, step 9: 264836 req/s, p99 3400.0us, CPU 5800.0%"),
             "beta": CHURN.format(fw="beta", rps=206000, held="5/9", stopped="p99", hold="not reached",
-                                 top="4449/s, 70%: 206000 req/s, p99 640000.0us, CPU 4400.0%"),
+                                 last="last held, step 5: 206000 req/s, p99 640000.0us, CPU 4400.0%"),
         })
-        self.assertIn("| Test | Held | Stopped | GET p99 at 80% | Hot at 80% | Busiest at 80% | Top rate held | RPS | CPU | Mem |", body)
-        self.assertIn("| churn | 9/9 | end | 1.2 ms | 0.02 | 91.5% | 5,720/s (90%) | 264,836 | 4100.0% | 1.2GiB |", body)
-        self.assertIn("| churn | 5/9 | p99 | not reached | — | — | 4,449/s (70%) | 206,000 |", body)
+        self.assertIn("| Test | Held | GET p99 at 80% | Busiest at 80% | RPS | CPU | Mem |", body)
+        self.assertIn("| churn | 9/9 | 1.2 ms | 91.5% | 264,836 | 4100.0% | 1.2GiB |", body)
+        self.assertIn("| churn | 5/9 (p99) | not reached | — | 206,000 |", body)
+        self.assertNotIn("Hot", body)
+        self.assertNotIn("Top rate", body)
         self.assertNotIn("| Test | Conn | RPS | CPU | Mem |", body)
         self.assertTrue(body.startswith("_churn: **Held**"))
         self.assertEqual(body.count("_churn: **Held**"), 1)
@@ -97,8 +99,8 @@ class CommentTableTests(unittest.TestCase):
         body = self.body({"alpha": BASELINE.format(fw="alpha")
                           + UNEVEN.format(fw="alpha", rps=251741, spin="0.4749", spin_p99="5000000.0us")
                           + CHURN.format(fw="alpha", rps=264836, held="9/9", stopped="end",
-                                         hold="GET p99 1234.0us, hot 0.02, busiest thread 91.5%",
-                                         top="5720/s, 90%: 264836 req/s, p99 3400.0us, CPU 5800.0%")})
+                                         hold="GET p99 1234.0us, busiest thread 91.5%",
+                                         last="last held, step 9: 264836 req/s, p99 3400.0us, CPU 5800.0%")})
         self.assertLess(body.index("| baseline |"), body.index("| uneven-cost |"))
         self.assertLess(body.index("| uneven-cost |"), body.index("| churn | 9/9 |"))
         self.assertTrue(body.startswith("_uneven-cost, before → after"))

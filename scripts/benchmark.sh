@@ -360,11 +360,11 @@ run_one() {
     local best_cpu_usec="" best_rate_ratio=""
     # A step ramp is one run (CONN_RAMP_RUNS): its eleven steps are measured
     # windows already, and a failing one is measured twice before the ramp stops.
-    # churn is one run too (CHURN_RUNS), for the same reason: nine steps, 13.5 min.
+    # churn is one run too, for the same reason: nine steps, ~11.5 min.
     local RUNS="$RUNS"
     case "$endpoint" in
         connections-1m) RUNS="${CONN_RAMP_RUNS:-1}" ;;
-        churn)          RUNS="${CHURN_RUNS:-1}" ;;
+        churn)          RUNS=1 ;;
     esac
 
     # Latency-1M picks its winner after the loop instead of during it: the run
@@ -467,6 +467,12 @@ run_one() {
         # which is mostly the first window at full load
         if [ -n "${m[cpu_pct_window]:-}" ]; then
             STATS_AVG_CPU="${m[cpu_pct_window]}%"
+        fi
+        # churn: the last window held's CPU and memory, or none: the run's
+        # sampled ones span every step, the one that failed included
+        if [ "$endpoint" = "churn" ]; then
+            STATS_AVG_CPU="${m[cpu_pct_window]:+${m[cpu_pct_window]}%}"
+            STATS_PEAK_MEM="${m[server_mem_mib]:+${m[server_mem_mib]}MiB}"
         fi
 
         local rps_int=${m[rps]:-0}
@@ -590,9 +596,9 @@ run_one() {
 
     echo ""; echo "=== Best: ${best_rps} req/s (CPU: $best_cpu, Mem: $best_mem) ==="
 
-    # churn: how far up its plan the server held, the GET's p99 over the hold
-    # and how hot its threads ran there, and the last step held (the row's rps,
-    # CPU and memory). Parsed by .github/workflows/benchmark-pr.yml.
+    # churn: how far up its plan the server held, the GET's p99 and the busiest
+    # thread over the hold, and the last step held (the row's rps, CPU and
+    # memory). Parsed by .github/workflows/benchmark-pr.yml.
     if [ "$endpoint" = "churn" ]; then
         echo "=== Churn: ${BEST_M[churn_summary]:-n/a} ==="
     fi
@@ -604,7 +610,7 @@ run_one() {
     fi
 
     # The fixed-rate profiles' headline number, and the check that it counts.
-    if [ "$endpoint" = "latency-1m" ] || [ "$endpoint" = "latency-10k" ] || [ "$endpoint" = "8gbit" ] || held_conn_profile "$endpoint"; then
+    if [ "$endpoint" = "latency-1m" ] || [ "$endpoint" = "latency-10k" ] || [ "$endpoint" = "8gbit" ] || [ "$endpoint" = "connections-1m" ]; then
         # Two different failures that used to print the same line. "No CPU
         # reading" is a cgroup problem; "no requests" is a generator or server
         # problem, and saying the former when it is the latter sent the first
@@ -644,7 +650,7 @@ run_one() {
     # which reads as a rate shortfall - so gcannon reports the connections
     # still open at the end of its window, and zrk's fan-out counts the
     # server's established sockets after it.
-    if held_conn_profile "$endpoint"; then
+    if [ "$endpoint" = "connections-1m" ]; then
         if [ -n "${BEST_M[hold_error]:-}" ]; then
             warn "$endpoint did not run: ${BEST_M[hold_error]}"
         else
@@ -755,7 +761,7 @@ save_result() {
     # not the load, so the reason ships with the row rather than being inferred
     # from an rps that looks merely slow.
     local eff_extra=""
-    if [ "$profile" = "latency-1m" ] || [ "$profile" = "latency-10k" ] || [ "$profile" = "8gbit" ] || held_conn_profile "$profile"; then
+    if [ "$profile" = "latency-1m" ] || [ "$profile" = "latency-10k" ] || [ "$profile" = "8gbit" ] || [ "$profile" = "connections-1m" ]; then
         local _eff_reqs=${BEST_M[status_2xx]:-0}
         local _eff_per_req="null"
         if [ -n "$best_cpu_usec" ] && [ "$_eff_reqs" -gt 0 ] 2>/dev/null; then
@@ -769,7 +775,7 @@ save_result() {
   \"p99_9_latency\": \"${BEST_M[p999_lat]:-}\""
         # How much of the fleet was held, next to what it cost to hold it, and
         # the median the held-connection score weighs with the p99.
-        if held_conn_profile "$profile"; then
+        if [ "$profile" = "connections-1m" ]; then
             eff_extra="$eff_extra,
   \"p50_latency\": \"${BEST_M[p50_lat]:-}\",
   \"connections_open\": ${BEST_M[connections_open]:-null},
@@ -812,9 +818,9 @@ save_result() {
     fi
 
     # churn: the steps of its plan held, out of how many, the GET's p99 over the
-    # hold (null when the run never got there), the top rate held, why it
-    # stopped, and every window measured. rps, cpu and memory are the last
-    # window held's: rps and CPU over it, memory as it closed.
+    # hold (null when the run never got there), why it stopped, and every window
+    # measured. rps, cpu and memory are the last window held's: rps and CPU over
+    # it, memory as it closed.
     if [ "$profile" = "churn" ]; then
         eff_extra=",
   \"p50_latency\": \"${BEST_M[p50_lat]:-}\",
@@ -822,7 +828,6 @@ save_result() {
   \"churn_steps_held\": ${BEST_M[churn_steps_held]:-0},
   \"churn_steps_total\": ${BEST_M[churn_steps_total]:-0},
   \"churn_get_p99_us\": ${BEST_M[churn_get_p99_us]:-null},
-  \"churn_max_rate\": ${BEST_M[churn_max_rate]:-0},
   \"churn_stopped\": \"${BEST_M[churn_stopped]:-unknown}\",
   \"churn_steps\": ${BEST_M[churn_steps]:-[]}"
     fi

@@ -4,11 +4,8 @@ import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
 
 /**
- * GET /spin/{us}: the costly request of the churn profile. The handler keeps its event loop
- * busy for us microseconds of the monotonic clock (System.nanoTime()), then answers the number.
- * It runs on the event loop, where every other handler runs, never through executeBlocking or
- * a worker, and neither sleeps nor yields: the profile measures where CPU-heavy requests land,
- * so this one has to cost the CPU it names.
+ * GET /spin/{us}: churn's costly request. Keeps the event loop busy for us microseconds of the
+ * monotonic clock, where every handler runs (never executeBlocking or a worker), then answers us.
  */
 final class Spin {
 

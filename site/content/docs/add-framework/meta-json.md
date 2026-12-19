@@ -53,7 +53,7 @@ Directories that share a `display_name` are one entry on the board, so they decl
 | `baseline` | HTTP/1.1 | `/baseline11` |
 | `limited-conn` | HTTP/1.1 | `/baseline11` |
 | `uneven-con` | HTTP/1.1 | `/baseline11` (the baseline GET; measured again with the connections of all but two of the server's CPUs quiet) |
-| `churn` | HTTP/1.1 | `/baseline11` and `/spin/{us}` (busy-loop `us` microseconds on the thread every handler runs on, then answer `us` as text/plain; `us` in decimal, leading zeros allowed); needs a listener on `0.0.0.0` or `[::]` |
+| `churn` | HTTP/1.1 | `/baseline11` and `/spin/{us}` (busy-loop `us` microseconds on the thread every handler runs on, then answer `us` as text/plain; `us` 0 to 1,000,000 in decimal, leading zeros allowed, anything else any 4xx); needs a listener on `0.0.0.0` or `[::]` |
 | `async` | HTTP/1.1 | `/delay/{ms}` |
 | `latency-1m` | HTTP/1.1 | `/baseline11` (fixed 1M req/s) |
 | `latency-10k` | HTTP/1.1 | `/baseline11` (fixed 10K req/s) |

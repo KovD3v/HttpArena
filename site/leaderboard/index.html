@@ -564,27 +564,30 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     n.forEach(function(k){ if(+(r[k]||0)>0) any=true; });
     return any?null:'<tr><td class="k">non-2xx</td><td class="v">0</td></tr>';
   }
-  // CHURN's own lines, first in its popup: how far up the plan the entry held,
-  // the GET's p99 over the 80% hold, and the top rate held. The rps, CPU and
-  // memory under them are the last window held's.
+  // CHURN's own lines, first in its popup: how far up the plan the entry held
+  // and the GET's p99 over the 80% hold. The rps, CPU and memory under them are
+  // the last window held's.
   function churnDtRows(r){
     var kv=[['Steps held', churnHeld(r)+' of '+(r.churn_steps_total||'?')+(r.churn_stopped?' (stopped: '+r.churn_stopped+')':'')],
-            ['GET p99, 80% hold', r.churn_get_p99_us!=null?fmtUs(+r.churn_get_p99_us):'not reached'],
-            ['Top rate held', (+r.churn_max_rate||0).toLocaleString()+' sessions/s']];
+            ['GET p99, 80% hold', r.churn_get_p99_us!=null?fmtUs(+r.churn_get_p99_us):'not reached']];
     return kv.map(function(x){ return '<tr><td class="k">'+esc(x[0])+'</td><td class="v">'+esc(x[1])+'</td></tr>'; }).join('');
   }
   // ...and every window it measured, one row each: a step measured again is
-  // marked r, and a window that failed says why.
+  // marked r, the /spin sizes' p99s follow the GET's, and a window that failed
+  // says why.
   function churnStepsHtml(r){
     var s=r.churn_steps||[]; if(!s.length) return '';
     var pct=function(v){ return v!=null?Math.round(+v)+'%':'-'; }, us=function(v){ return v!=null?fmtUs(+v):'-'; };
-    return '<div class="dc">Windows</div><table class="dsteps"><thead><tr><th>Step</th><th>Load</th><th>Req/s</th>'
-      + '<th>GET p99</th><th>p99</th><th>CPU</th><th>Busiest</th><th>Hot</th><th></th></tr></thead><tbody>'
-      + s.map(function(w){
-          return '<tr'+(w.pass?'':' class="fail"')+'><td>'+esc(String(w.step)+(w.retry?'r':''))+'</td><td>'+pct(w.load_pct)+'</td>'
-            + '<td>'+esc(fmtK(+w.rps||0))+'</td><td>'+esc(us(w.get_p99_us))+'</td><td>'+esc(us(w.p99_us))+'</td>'
+    return '<div class="dc">Windows</div><table class="dsteps"><thead><tr><th>Step</th><th>Sessions/s</th><th>Req/s</th>'
+      + '<th>GET p99</th><th>/spin p99</th><th>Connect p99</th><th>Reconn.</th><th>CPU</th><th>Busiest</th><th></th></tr></thead><tbody>'
+      + s.map(function(w, i){
+          var t=w.tpl_p99_us||[], retry=i>0&&s[i-1].step===w.step;
+          return '<tr'+(w.pass?'':' class="fail"')+'><td>'+esc(String(w.step)+(retry?'r':''))+'</td>'
+            + '<td>'+esc((+w.rate||0).toLocaleString())+'</td><td>'+esc(fmtK(+w.rps||0))+'</td>'
+            + '<td>'+esc(us(t[0]))+'</td><td>'+esc(t.slice(1).map(us).join(' / ')||'-')+'</td>'
+            + '<td>'+esc(us(w.connect_p99_us))+'</td><td>'+esc((+w.reconnects||0).toLocaleString())+'</td>'
             + '<td>'+pct(w.cpu_pct)+'</td><td>'+pct(w.busiest_pct)+'</td>'
-            + '<td>'+(w.hot_share!=null?(+w.hot_share).toFixed(2):'-')+'</td><td>'+esc(w.pass?'\u2713':(w.fail||'failed'))+'</td></tr>';
+            + '<td>'+esc(w.pass?'\u2713':(w.fail||'failed'))+'</td></tr>';
         }).join('')+'</tbody></table>';
   }
   function dtipHtml(pid,fw,nc){
@@ -1403,7 +1406,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   }
   function sortBy(k){
     if(state.sortKey===k){ state.sortDir=-state.sortDir; }
-    else { state.sortKey=k; state.sortDir = (k==='fw') ? 1 : (state.view==='composite') ? -1 : (k==='rps'||k==='rpsnum'||k==='churn'||k==='churnrate') ? -1 : 1; }
+    else { state.sortKey=k; state.sortDir = (k==='fw') ? 1 : (state.view==='composite') ? -1 : (k==='rps'||k==='rpsnum'||k==='churn') ? -1 : 1; }
     render();
   }
 
@@ -1592,9 +1595,11 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       if(excl(fw)) return;
       var cells={}, sum=0, any=false;
       pids.forEach(function(pid){
-        var rps=(A.avg[pid]&&A.avg[pid][fw])||0;
-        if(rps>0 && maxR[pid]>0){ any=true;
-          var sc, ch=A.churn[pid]&&A.churn[pid][fw];
+        var rps=(A.avg[pid]&&A.avg[pid][fw])||0, ch=A.churn[pid]&&A.churn[pid][fw];
+        // A CHURN row that held no step has no rps, and gets its cell anyway; it
+        // doesn't make the entry a row of the composite, as no reference column does.
+        if((rps>0 && maxR[pid]>0) || ch){ if(rps>0 && maxR[pid]>0) any=true;
+          var sc;
           if(isLatProfile(pid)){
             // The rate is pinned on this profile, so normalising it on rps puts
             // every entry that held the rate at 1000 and the column says nothing.
@@ -2133,7 +2138,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     setupTopScroll(); setupFloatHead();
   }
 
-  function val(r,k){ if(k==='rps'||k==='rpsnum')return r.rps||0; if(k==='churn')return churnRank(r); if(k==='churnp99')return churnP99(r); if(k==='churnrate')return +r.churn_max_rate||0; if(k==='held')return heldOf(r); if(k==='bw')return bw(r.bandwidth); if(k==='bwreq'){var b=bw(r.bandwidth),q=r.rps||0;return q>0?b/q:0;} if(k==='inbw')return bw(r.input_bw); if(k==='avg')return lat(r.avg_latency); if(k==='p99')return lat(r.p99_latency); if(k==='p50')return lat(r.p50_latency); if(k==='l1mscore')return latScore(state.profile,r.fw); if(k==='p999')return lat(r.p99_9_latency); if(k==='cpureq')return (r.cpu_per_req_us!=null)?+r.cpu_per_req_us:Infinity; if(k==='cputot'){var t=cpuTotPct(r); return t==null?Infinity:t;} if(k==='cpu')return cpu(r.cpu); if(k==='mem')return mem(r.memory); if(k==='fw')return (r.fw||'').toLowerCase(); return 0; }
+  function val(r,k){ if(k==='rps'||k==='rpsnum')return r.rps||0; if(k==='churn')return churnScore(r); if(k==='churnp99')return churnP99(r); if(k==='held')return heldOf(r); if(k==='bw')return bw(r.bandwidth); if(k==='bwreq'){var b=bw(r.bandwidth),q=r.rps||0;return q>0?b/q:0;} if(k==='inbw')return bw(r.input_bw); if(k==='avg')return lat(r.avg_latency); if(k==='p99')return lat(r.p99_latency); if(k==='p50')return lat(r.p50_latency); if(k==='l1mscore')return latScore(state.profile,r.fw); if(k==='p999')return lat(r.p99_9_latency); if(k==='cpureq')return (r.cpu_per_req_us!=null)?+r.cpu_per_req_us:Infinity; if(k==='cputot'){var t=cpuTotPct(r); return t==null?Infinity:t;} if(k==='cpu')return cpu(r.cpu); if(k==='mem')return mem(r.memory); if(k==='fw')return (r.fw||'').toLowerCase(); return 0; }
   function fmtBytes(n){ if(n>=1048576)return (n/1048576).toFixed(2)+' MB'; if(n>=1024)return (n/1024).toFixed(1)+' KB'; return Math.round(n)+' B'; }
   // Explorer columns - profile-specific (json-comp adds BW/req, upload adds In BW);
   // low-priority columns drop out below width breakpoints so the grid never overflows.
@@ -2169,18 +2174,17 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   var LAT_RAMP={'connections-1m':1000000};
   // CHURN ranks on how far up its plan an entry held - the steps whose window
   // passed, out of the plan's - then on the GET's p99 over the 80% hold, the
-  // worst of its windows (none when the entry never got there, which ranks
-  // after any). Mirrors _churn_rank() in gen_leaderboard_data.py.
+  // worst of its windows. churnScore() is that order on the composite's 0-1000
+  // basis: the share of the plan held, less a term under one step that grows
+  // with the p99 on a log scale (1 us to 100 s; none held, or no hold reached,
+  // reads as 100 s). The bar and the sort are both on it. Mirrors
+  // _churn_score() in gen_leaderboard_data.py.
   function churnHeld(r){ return r.churn_steps_held!=null ? +r.churn_steps_held : 0; }
   function churnP99(r){ return r.churn_get_p99_us!=null ? +r.churn_get_p99_us : Infinity; }
-  function churnRank(r){ return churnHeld(r)*1e8 - Math.min(churnP99(r), 9.9e7); }
-  // On the composite's 0-1000 basis, for a cell's bar and the column's sort: the
-  // share of the plan held, less a term under one step that grows with the p99
-  // on a log scale (1 us to 100 s), so the column sorts as churnRank() ranks.
   function churnScore(r){
     var t=+r.churn_steps_total||0; if(!(t>0)) return 0;
     var p=Math.min(Math.max(churnP99(r),1),1e8);
-    return 1000/t*(churnHeld(r)-Math.log(p)/Math.LN10/8.0001);
+    return Math.max(0, 1000/t*(churnHeld(r)-Math.log(p)/Math.LN10/8.0001));
   }
   // A latency in microseconds, as CHURN prints it: 850 us, 1.2 ms, 117 ms, 1.05 s.
   function fmtUs(u){ return u<1000?Math.round(u)+' \u00b5s':u<1e5?(u/1e3).toFixed(1)+' ms':u<1e6?Math.round(u/1e3)+' ms':(u/1e6).toFixed(2)+' s'; }
@@ -2289,7 +2293,6 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     if(state.profile==='churn'){
       c.push({k:'churn', label:'Steps held', num:true, w:'minmax(150px,1fr)', min:0, tip:'The steps of the plan held: sessions arriving at 10, 25, 40, 55 and 70% of the server\u2019s 64 CPUs, then 80% three times (the hold), then 90%, each settling for 60 s and measured for 30 s. A step holds when its p99 stays under 1 s (in up to two windows) and its sessions don\u2019t fail; the first that doesn\u2019t ends the run. Ranked on this, then on the GET\u2019s p99 at the hold.'});
       c.push({k:'churnp99', label:'GET p99 at 80%', num:true, w:'118px', min:0, tip:'99th-percentile latency of the light GET over the three 80% windows, the worst of them: what a cheap request waits behind the costly ones once the server is busy. A dash: the entry never held the 80% step.'});
-      c.push({k:'churnrate', label:'Top rate', num:true, w:'104px', min:640, tip:'New sessions a second at the last step held.'});
       c.push({k:'rpsnum', label:'Requests / sec', num:true, w:'120px', min:820, tip:'Requests answered a second in the last window held.'});
       c.push({k:'cpu', label:'CPU %', num:true, w:'96px', min:1024, tip:'The server\u2019s CPU over the last window held, from its cgroup (100% = one CPU).'});
       c.push({k:'mem', label:'Mem', num:true, w:'86px', min:820, tip:'The server\u2019s memory as the last window held closed.'});
@@ -2320,7 +2323,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     if(k==='fw'){ var nm=esc(r.fw); return '<div class="c fw">'+starHtml(r.fw)+'<span class="tndslot">'+tunedPill(r.fw,'tnd')+'</span><span class="tsq tsq-'+x.t+'" data-tip="'+esc(typeTip(x.t))+'"></span><span class="lang" style="color:'+langInk(r.lang,x.dark)+'">'+esc(r.lang||'')+'</span><span class="nm">'+nm+'</span>'+tlsCheckBadge(r.fw)+'</div>'; }
     if(k==='rps'){ var pct=x.maxRps>0?Math.max((r.rps||0)/x.maxRps*100,(r.rps>0?1.5:0)):0; return '<div class="c meter"><span class="mtop"><span class="v'+(r.rps>0?'':' zero')+'">'+fmt(r.rps||0)+'</span>'+statusHtml(r)+'</span><span class="bar"><i style="width:'+pct.toFixed(1)+'%;background:rgba('+x.lc.rgb+','+(x.dark?0.55:0.42)+')"></i></span></div>'; }
     if(k==='churn'){ var t=+r.churn_steps_total||0, s=t>0?churnHeld(r)/t:0; return '<div class="c meter"><span class="mtop"><span class="v'+(churnHeld(r)>0?'':' zero')+'">'+esc(profText(k, r))+'</span>'+statusHtml(r)+'</span><span class="bar"><i style="width:'+(s*100).toFixed(1)+'%;background:rgba('+x.lc.rgb+','+(x.dark?0.55:0.42)+')"></i></span></div>'; }
-    if(k==='churnp99'||k==='churnrate'||k==='rpsnum') return '<div class="c num sub">'+esc(profText(k, r))+'</div>';
+    if(k==='churnp99'||k==='rpsnum') return '<div class="c num sub">'+esc(profText(k, r))+'</div>';
     if(k==='bw') return '<div class="c num sub">'+esc(r.bandwidth||'-')+'</div>';
     if(k==='bwreq'){ var b=bw(r.bandwidth), q=r.rps||0; return '<div class="c num sub">'+(b>0&&q>0?fmtBytes(b/q):'-')+'</div>'; }
     if(k==='inbw') return '<div class="c num sub">'+esc(r.input_bw||'-')+'</div>';
@@ -2352,7 +2355,8 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       if(!matchQ(r.fw, r.lang)) return false;
       return true;
     });
-    rows.sort(function(a,b){var x=val(a,state.sortKey),y=val(b,state.sortKey); if(x<y)return -1*state.sortDir; if(x>y)return 1*state.sortDir; return (b.rps||0)-(a.rps||0);});
+    // ties keep the rank's order, so a tie never reads #6 above #5
+    rows.sort(function(a,b){var x=val(a,state.sortKey),y=val(b,state.sortKey); if(x<y)return -1*state.sortDir; if(x>y)return 1*state.sortDir; return rankMap[a.fw]-rankMap[b.fw];});
     UNITS=colUnits(all);
     return {all:all, rows:rows, rankMap:rankMap, maxRps:maxRps};
   }
@@ -2373,7 +2377,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     // them, two to one, up to 320 and 160px (the longest name asks for 313, the
     // rate and its header for 122), and the other columns are fixed. Wider windows
     // leave the rest of their width empty.
-    var WIDEST={fw:320, rps:160}, grid=document.getElementById('grid');
+    var WIDEST={fw:320, rps:160, churn:160}, grid=document.getElementById('grid');
     grid.style.setProperty('--row-max', COLS.reduce(function(w, c){ return w+(WIDEST[c.k]||parseInt(c.w, 10)); }, 0)+'px');
     grid.style.setProperty('--cols', COLS.map(function(c){
       if(!narrow) return c.w;
@@ -2516,7 +2520,6 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     if(k==='rps'||k==='rpsnum') return fmt(r.rps||0);
     if(k==='churn') return churnHeld(r)+'/'+(r.churn_steps_total||'?');
     if(k==='churnp99') return r.churn_get_p99_us!=null?fmtUs(+r.churn_get_p99_us):'-';
-    if(k==='churnrate') return r.churn_max_rate?(+r.churn_max_rate).toLocaleString()+'/s':'-';
     if(k==='bw') return r.bandwidth||'-';
     if(k==='bwreq'){ var b=bw(r.bandwidth), q=r.rps||0; return (b>0&&q>0)?fmtBytes(b/q):'-'; }
     if(k==='inbw') return r.input_bw||'-';

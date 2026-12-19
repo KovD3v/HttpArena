@@ -101,8 +101,8 @@ HARD_NOFILE=$(ulimit -Hn 2>/dev/null || echo 1048576)
 [[ "$HARD_NOFILE" =~ ^[0-9]+$ ]] || HARD_NOFILE=1048576
 ulimit -n "$HARD_NOFILE" 2>/dev/null || true
 
-# The fleet profiles' server container (fleet_profile in profiles.sh: the
-# held-connection one and churn). HARD_NOFILE is whatever the shell running the
+# The fleet profiles' server container (fleet_profile in profiles.sh:
+# connections-1m and churn). HARD_NOFILE is whatever the shell running the
 # harness was given, which can be below the fleet; the profile needs a socket
 # per connection plus the server's own, so the container gets these instead
 # (capped at fs.nr_open, which system_tune_held_connections raises). The memory

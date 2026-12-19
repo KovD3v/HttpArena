@@ -73,10 +73,9 @@ CATALOG = [
         # Churn: sessions arriving at a rate that rises a step at a time, each for
         # its own number of requests, one in five with a costly /spin, up to 90%
         # of the server's CPUs. The board ranks it on the steps held, then the
-        # GET's p99 over the 80% hold (churnRank() in index.html, _churn_rank()
-        # here), and prints both (churnText(), _churn_text()); the row's rps is
-        # only the last step held's. Reference-only while the first field is
-        # measured.
+        # GET's p99 over the 80% hold (churnScore() in index.html, _churn_score()
+        # here); the row's rps is only the last step held's. Reference-only while
+        # the first field is measured.
         ("churn", "CHURN", "Sessions arriving at a rising rate up to 90% of the server's CPUs, each for its own number of requests, some costly: the steps held, and the GET's p99 at 80% (reference).",
                                                     [524288],            [524288],        False,False,False),
         # The held-connection profile: a fleet of keep-alive connections held
@@ -220,10 +219,10 @@ EFF_FIELDS = ("cpu_usec", "cpu_per_req_us", "rate_ratio", "target_rate",
               # row's) over it
               "even_rps", "skew_ratio", "even_cpu", "even_cpu_per_req_us",
               # churn: the steps of its plan held and how many it has, why it
-              # stopped, the GET's p99 over the hold, the top rate held, and
-              # every window it measured (the cell's popup lists them)
+              # stopped, the GET's p99 over the hold, and every window it
+              # measured (the cell's popup lists them)
               "churn_steps_held", "churn_steps_total", "churn_stopped", "churn_get_p99_us",
-              "churn_max_rate", "churn_steps")
+              "churn_steps")
 
 # Map each benchmark profile to its Knowledge Base "Implementation Guidelines"
 # page (docs ids differ from profile ids; TLS gRPC variants share one page).
@@ -3728,9 +3727,12 @@ def _compare_url(lang):
 
 
 def _cmp_views(profiles, results, entries):
-    """[(view key, profile, conns)] every view at least two of these entries ran."""
+    """[(view key, profile, conns)] every view at least two of these entries ran. Not
+    churn's: it ranks on the steps held, and the comparison reads rps."""
     out = []
     for p in profiles:
+        if p["id"] == "churn":
+            continue
         for c in p["conns"]:
             key = f"{p['id']}-{c}"
             have = sum(1 for r in results.get(key, []) if r["fw"] in entries)
@@ -5258,23 +5260,17 @@ def board_views(profiles):
     return dict(zip(ids, paths))
 
 
-def _churn_rank(r):
-    """churnRank() on the board as a sort key: the steps of its plan held, most first,
-    then the GET's p99 over the 80% hold, lowest first, an entry that never got there
-    after any that did."""
+def _churn_score(r):
+    """churnScore() on the board: the share of the plan held on a 0-1000 basis, less a
+    term under one step for the GET's p99 over the hold, on a log scale (1 us to 100 s;
+    none held, or no hold reached, reads as 100 s). The one order the board ranks,
+    sorts and draws its bar on."""
+    t = float(r.get("churn_steps_total") or 0)
+    if t <= 0:
+        return 0.0
     p99 = r.get("churn_get_p99_us")
-    return (-int(r.get("churn_steps_held") or 0), min(float(p99) if p99 is not None else float("inf"), 9.9e7))
-
-
-def _fmt_us(u):
-    """fmtUs() on the board: 850 \u00b5s, 1.2 ms, 117 ms, 1.05 s. Half up, as toFixed()."""
-    if u < 1000:
-        return "%d \u00b5s" % int(u + 0.5)
-    if u < 1e5:
-        return _fixed(u / 1e3, 1) + " ms"
-    if u < 1e6:
-        return "%d ms" % int(u / 1e3 + 0.5)
-    return _fixed(u / 1e6, 2) + " s"
+    p = min(max(float(p99) if p99 is not None else float("inf"), 1.0), 1e8)
+    return max(0.0, 1000.0 / t * (float(r.get("churn_steps_held") or 0) - math.log10(p) / 8.0001))
 
 
 def _churn_text(r):
@@ -5289,13 +5285,12 @@ def _profile_rows(p, results, meta):
     rows = results.get("%s-%d" % (p["id"], p["conns"][0]), [])
     paced = lat_scores(p["id"]) if p["id"] in _lat.FULL_RATE else None
     figure = lambda r: paced.get(r["fw"], 0.0) if paced is not None else (r.get("rps") or 0)
-    key = lambda r: -figure(r)
-    if p["id"] == "churn":
-        figure, key = (lambda r: int(r.get("churn_steps_held") or 0)), _churn_rank
+    key = (lambda r: -_churn_score(r)) if p["id"] == "churn" else (lambda r: -figure(r))
     ranked = sorted(rows, key=key)
     rank = {r["fw"]: i + 1 for i, r in enumerate(ranked)}
     shown = [r for r in rows if meta.get(r["fw"], {}).get("type", "emerging") in DEFAULT_TYPES]
-    shown.sort(key=lambda r: (key(r), -(r.get("rps") or 0)))
+    # in rank order, so a tie never reads #6 above #5
+    shown.sort(key=lambda r: rank[r["fw"]])
     return [(rank[r["fw"]], r, figure(r)) for r in shown], paced is not None
 
 
@@ -5396,11 +5391,13 @@ def build_view_pages(profiles, results, meta, families, fw_lang, round_name, upd
         caption = "%s, %d entries at %s connections, best first." % (e(round_name), len(rows), "{:,}".format(p["conns"][0]))
         if p["id"] == "churn":
             # the board's columns for it: the steps held, then the GET's p99 at the hold
+            hold = [r.get("churn_get_p99_us") for r in results.get("%s-%d" % (p["id"], p["conns"][0]), [])]
+            hold_u = _lat_unit([float(u) for u in hold if u is not None])
             table = _static_table(
                 ("Steps held", "GET p99 at 80%"),
                 [(rank, r["fw"], [(_churn_text(r), ""),
-                                  (_fmt_us(float(r["churn_get_p99_us"])) if r.get("churn_get_p99_us") is not None
-                                   else "-", "")]) for rank, r, _v in rows],
+                                  (_lat_cell(float(r["churn_get_p99_us"]) if r.get("churn_get_p99_us") is not None
+                                             else None, hold_u), "")]) for rank, r, _v in rows],
                 fw_lang, caption.replace("connections", "sessions at most"))
         else:
             table = _static_table(

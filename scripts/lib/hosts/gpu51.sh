@@ -19,7 +19,7 @@
 #   - uneven-con is reference-only and wants 64,000 ephemeral ports, the
 #     whole local range on this host.
 #   - churn is reference-only and is planned in shares of 64 server CPUs: up
-#     to ~266K sessions open, and the fleet host's tuning for them.
+#     to ~260K sessions open, and the fleet host's tuning for them.
 #   - async keeps the held-connection shape at 16384: the bench host's 32000
 #     ramps on 64 generator threads; 8 threads carry 16384 here.
 #   - async-db shares the generators cores with Postgres (DB_THREADS=8): no

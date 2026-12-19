@@ -1,8 +1,5 @@
-//! `GET /spin/{us}`: the costly request of the churn profile. The handler
-//! keeps its worker busy for `us` microseconds of the monotonic clock, then
-//! answers the number. It runs where every other handler runs and neither
-//! sleeps nor yields: the profile measures where CPU-heavy requests land, so
-//! this one has to cost the CPU it names.
+//! `GET /spin/{us}`: churn's costly request. Keeps the worker busy for `us`
+//! microseconds of the monotonic clock, where every handler runs, then answers `us`.
 
 use std::time::{Duration, Instant};
 
@@ -15,14 +12,11 @@ pub fn routes(cfg: &mut web::ServiceConfig<()>) {
     cfg.service(web::resource("/spin/{us}").route(web::get().to(spin)));
 }
 
-/// `us` arrives as text and is parsed here, in decimal, so a zero-padded
-/// `/spin/0050` is 50. Anything that is not a number from 0 to 1,000,000 gets
-/// a 400.
-async fn spin(path: web::types::Path<String>) -> HttpResponse {
-    let us = match path.into_inner().parse::<u64>() {
-        Ok(us) if us <= MAX_US => us,
-        _ => return HttpResponse::BadRequest().build(),
-    };
+async fn spin(path: web::types::Path<u64>) -> HttpResponse {
+    let us = path.into_inner();
+    if us > MAX_US {
+        return HttpResponse::BadRequest().build();
+    }
     let end = Instant::now() + Duration::from_micros(us);
     while Instant::now() < end {}
     HttpResponse::Ok()
@@ -33,12 +27,12 @@ async fn spin(path: web::types::Path<String>) -> HttpResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ntex::http::{StatusCode, header};
+    use ntex::http::header;
     use ntex::web::App;
     use ntex::web::test::{self, TestRequest};
 
     /// STATEMENT: `GET /spin/{us}` answers `us` in decimal as `text/plain`
-    /// after at least `us` microseconds, and 400 to anything that is not a
+    /// after at least `us` microseconds, and a 4xx to anything that is not a
     /// number from 0 to 1,000,000.
     ///
     /// HOW:
@@ -46,7 +40,7 @@ mod tests {
     ///   `text/plain` and `0`, `50` and `5000`.
     /// - GET `/spin/20000`; confirm `20000` and at least 20 ms gone by.
     /// - GET `/spin/abc`, `/spin/-1`, `/spin/1000001` and `/spin/1e3`; confirm
-    ///   `400` for each.
+    ///   a 4xx for each.
     #[ntex::test]
     async fn spin_route() {
         let app = test::init_service(App::new().configure(routes)).await;
@@ -60,7 +54,7 @@ mod tests {
                 .call(TestRequest::get().uri(uri).to_request())
                 .await
                 .unwrap();
-            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            assert!(response.status().is_success(), "{uri}");
             assert_eq!(
                 response.headers().get(header::CONTENT_TYPE).unwrap(),
                 "text/plain"
@@ -73,7 +67,7 @@ mod tests {
             .call(TestRequest::get().uri("/spin/20000").to_request())
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
+        assert!(response.status().is_success());
         assert_eq!(test::read_body(response).await, "20000");
         assert!(start.elapsed() >= Duration::from_millis(20));
 
@@ -82,7 +76,7 @@ mod tests {
                 .call(TestRequest::get().uri(uri).to_request())
                 .await
                 .unwrap();
-            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
+            assert!(response.status().is_client_error(), "{uri}");
         }
     }
 }

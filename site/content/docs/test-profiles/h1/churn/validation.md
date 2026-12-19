@@ -8,14 +8,7 @@ Most sessions send the baseline GET to `/baseline11`, so `validate.sh` runs the 
 
 ## A listener on every address
 
-The sessions are spread over `127.0.0.1` to `127.0.0.32`, as for [CON-1M](/docs/test-profiles/h1/connections/validation/#a-listener-on-every-address). Validation sends the baseline request to both ends of that range:
-
-| check | request | expected |
-|---|---|---|
-| GET /baseline11 on 127.0.0.2 | `GET http://127.0.0.2:8080/baseline11?a=13&b=42` | `55` |
-| GET /baseline11 on 127.0.0.32 | `GET http://127.0.0.32:8080/baseline11?a=13&b=42` | `55` |
-
-To pass, listen on `0.0.0.0` or `[::]`.
+The sessions are spread over `127.0.0.1` to `127.0.0.32`, so validation sends the baseline request to both ends of that range, [as for CON-1M](/docs/test-profiles/h1/connections/validation/#a-listener-on-every-address). To pass, listen on `0.0.0.0` or `[::]`.
 
 ## Zero
 
@@ -28,6 +21,10 @@ Sends `GET /spin/0050` and verifies the body is `50`: the number is read in deci
 ## Content-Type header
 
 Verifies the `Content-Type` response header of `GET /spin/1000` is `text/plain`.
+
+## Past a second
+
+Sends `GET /spin/1000001` and verifies the answer is a `4xx`, any of them: `us` is 0 to 1,000,000.
 
 ## Randomized spin
 

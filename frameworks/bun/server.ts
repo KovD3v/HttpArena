@@ -382,7 +382,7 @@ const routes = {
         return new Response(String(ms), { headers: TEXT });
     },
 
-    "/spin/:us": (req: any) => spin(req.params.us),
+    "/spin/:us": (req: any) => spin(req.params.us, TEXT),
 
     "/async-db": (req: Request) => asyncDb(qs(req)),
 

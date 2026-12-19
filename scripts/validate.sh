@@ -1377,7 +1377,7 @@ fi
 HELD_DOCS="$DOCS_BASE/h1/connections/validation"
 has_test "connections-1m" || HELD_DOCS="$DOCS_BASE/h1/churn/validation"
 if has_test "connections-1m" || has_test "churn"; then
-    echo "[test] held connections: listener on every address"
+    echo "[test] a listener on every loopback address"
     check "GET /baseline11 on 127.0.0.2" "55" "$HELD_DOCS" \
         "http://127.0.0.2:$PORT/baseline11?a=13&b=42"
     check "GET /baseline11 on 127.0.0.32" "55" "$HELD_DOCS" \
@@ -1555,7 +1555,9 @@ check_spin() {
               "http://localhost:$PORT/spin/$us" 2>/dev/null || true)
     code=$(tail -1 <<< "$out" | awk '{print $1}')
     secs=$(tail -1 <<< "$out" | awk '{print $2}')
-    body=$(head -n -1 <<< "$out" | tail -1)
+    # the body's last line, a trailing newline or not, as check() reads it
+    body=$(head -n -1 <<< "$out")
+    body=$(tail -1 <<< "$body")
     if [ "$code" != "200" ]; then
         fail_with_link "[$label]: expected HTTP 200, got HTTP ${code:-none}" "$docs"
     elif [ "$body" != "$us" ]; then
@@ -1577,6 +1579,14 @@ if has_test "churn"; then
     check "GET /spin/0050 (leading zeros)" "50" "$SPIN_DOCS" "http://localhost:$PORT/spin/0050"
     check_header "GET /spin/1000 Content-Type" "Content-Type" "text/plain" "$SPIN_DOCS" \
         "http://localhost:$PORT/spin/1000"
+    # Past a second is refused, with any 4xx
+    code=$(LC_ALL=C curl -s -o /dev/null --max-time 10 -w '%{http_code}' "http://localhost:$PORT/spin/1000001" || true)
+    if [[ "$code" =~ ^4[0-9][0-9]$ ]]; then
+        echo "  PASS [GET /spin/1000001 refused] (HTTP $code)"
+        PASS=$((PASS + 1))
+    else
+        fail_with_link "[GET /spin/1000001]: expected a 4xx, got HTTP ${code:-none} - us is 0 to 1,000,000" "$SPIN_DOCS"
+    fi
     # Drawn once the server is up, so nothing can have been prepared for it
     SPIN_US=$(( $(rand_between 20 60) * 1000 ))
     check_spin "GET /spin/$SPIN_US (random)" "$SPIN_US" "$SPIN_DOCS"

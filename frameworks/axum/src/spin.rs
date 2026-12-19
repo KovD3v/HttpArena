@@ -1,11 +1,5 @@
-//! GET /spin/{us}: the costly request of the churn profile. The handler keeps
-//! the runtime worker it runs on busy for `us` microseconds of the monotonic
-//! clock, then answers the number. It runs where every other handler runs and
-//! neither sleeps nor yields: the profile measures where CPU-heavy requests
-//! land, so this one has to cost the CPU it names.
-//!
-//! `Path<u64>` parses in decimal (`/spin/0050` is 50) and answers 400 to what
-//! is not a number; the handler refuses anything over a second.
+//! GET /spin/{us}: churn's costly request. Keeps the runtime worker busy for `us`
+//! microseconds of the monotonic clock, where every handler runs, then answers `us`.
 
 use std::time::{Duration, Instant};
 

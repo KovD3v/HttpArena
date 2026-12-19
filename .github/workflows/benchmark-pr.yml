@@ -605,13 +605,10 @@ jobs:
                           c = {}
                           m5 = re.search(r"held (\d+/\d+) steps \(stopped: ([^)]*)\)", line)
                           if m5:
-                              c["held"], c["stopped"] = m5.group(1), m5.group(2)
-                          m5 = re.search(r"GET p99 (\S+), hot (\S+), busiest thread (\S+) \|", line)
+                              c["held"] = m5.group(1) + ("" if m5.group(2) == "end" else " (" + m5.group(2) + ")")
+                          m5 = re.search(r"hold: GET p99 (\S+), busiest thread (\S+) \|", line)
                           if m5:
-                              c["get_p99"], c["hot"], c["busiest"] = m5.group(1), m5.group(2), m5.group(3)
-                          m5 = re.search(r"top held (\d+)/s, (\S+):", line)
-                          if m5:
-                              c["top"] = "{:,}/s ({})".format(int(m5.group(1)), m5.group(2))
+                              c["get_p99"], c["busiest"] = m5.group(1), m5.group(2)
                           rows[-1]["churn"] = c
               return rows
 
@@ -653,15 +650,14 @@ jobs:
               return "\n".join(out)
 
           def churn_table(rows):
-              out = ["| Test | Held | Stopped | GET p99 at 80% | Hot at 80% | Busiest at 80% | Top rate held | RPS | CPU | Mem |",
-                     "|------|------|---------|----------------|------------|----------------|---------------|-----|-----|-----|"]
+              out = ["| Test | Held | GET p99 at 80% | Busiest at 80% | RPS | CPU | Mem |",
+                     "|------|------|----------------|----------------|-----|-----|-----|"]
               for r in rows:
                   c = r["churn"]
-                  out.append("| {} | {} | {} | {} | {} | {} | {} | {:,} | {}% | {} |".format(
-                      r["prof"], c.get("held", "—"), c.get("stopped", "—"),
+                  out.append("| {} | {} | {} | {} | {:,} | {}% | {} |".format(
+                      r["prof"], c.get("held", "—"),
                       micros(c.get("get_p99", "")) if "get_p99" in c else "not reached",
-                      share(c.get("hot", "")) if "hot" in c else "—", c.get("busiest", "—"),
-                      c.get("top", "—"), r["rps"], r["cpu"], r["mem"]))
+                      c.get("busiest", "—"), r["rps"], r["cpu"], r["mem"]))
               return "\n".join(out)
 
           def table(rows, deltas):
@@ -738,9 +734,9 @@ jobs:
 
           # ...and what the churn columns mean.
           CHURN_NOTE = ("_churn: **Held**, the steps of its plan whose window passed (p99 within 1 s, no session failing), "
-                        "sessions arriving at 10% to 90% of the server’s 64 CPUs. **GET p99 at 80%**: the worst of the three 80% "
-                        "windows. **Hot**: the share of the 64 busiest server threads’ seconds at 95% busy or more there, near 0 "
-                        "when the work is spread; **Busiest**: the busiest thread’s average. RPS, CPU and Mem are the last step held._\n\n")
+                        "sessions arriving at 10% to 90% of the server’s 64 CPUs, and why it stopped. **GET p99 at 80%**: the worst "
+                        "of the three 80% windows. **Busiest**: the most one server thread ran there, as a share of the window. "
+                        "RPS, CPU and Mem are the last step held._\n\n")
 
           def note():
               if spec_only:

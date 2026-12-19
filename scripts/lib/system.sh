@@ -112,7 +112,7 @@ _raise_sysctl() {
 # The limits a million held connections run into, raised only when the run
 # includes a fleet profile (fleet_profile in profiles.sh: connections-1m, and
 # churn, whose ~5,700 closes a second over conntrack's 120 s TIME_WAIT plus
-# ~266K open come to about a million entries, against a default 262,144). Each
+# ~260K open come to about a million entries, against a default 262,144). Each
 # one is a ceiling rather than a setting, so a host left with them raised
 # measures every other profile exactly as before; like the governor, they are
 # not put back.

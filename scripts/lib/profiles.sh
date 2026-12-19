@@ -105,25 +105,12 @@ declare -A PROFILES=(
     # gcannon's marks); the row also keeps the first's and the ratio of the two.
     # Reference-only.
     [uneven-con]="1|0|0-31,64-95|64000|uneven-con"
-    # Churn: connections reaching the server the way they reach a real one, to
-    # see how it spreads them over its threads. Sessions keep arriving, at a
-    # rate that rises a step at a time; each makes its own number of requests
-    # (1-9, 10-24, 25, 26-99, 100 or 101-200 at weights 20/20/15/25/15/5: mean
-    # 46.3, median ~25) with one request for life, pausing ~10 ms (a page
-    # fetching its assets) or ~2 s (a person reading) between them, half and
-    # half, so the longest lasts ~3 min. 80% of sessions send the baseline GET,
-    # 15% GET /spin with 50-450 us of CPU (mean 250), 4% 1-3 ms (2 ms), 1% 5-15
-    # ms (10 ms): a session asks for 46.3 x 217.5 us = 10.07 ms of CPU, so r
-    # sessions a second ask for r x 10.07 ms a second. The steps are 10, 25, 40,
-    # 55 and 70% of the server's 64 CPUs (636 ... 4,449 a second), 80% three
-    # times (5,084, the hold: ~235K req/s, ~236K sessions open), then 90%
-    # (5,720: ~265K req/s, ~266K open); 60 s to settle and a 30 s window each,
-    # 13.5 min. A p99 over 1 s in two windows, or sessions failing, ends the run.
-    # 524,288 sessions at once at most, 2x the plan's most. gcannon (>= 0.17.0,
-    # session mode) under scripts/churn.py, which reads the server's CPU, memory
-    # and threads over every window; the numbers are CHURN_* in
-    # tools/gcannon.sh. Ranked on the steps held, then the GET's p99 over the
-    # hold. One run. Reference-only.
+    # Churn: sessions keep arriving at a rate that rises a step at a time, each
+    # making its own number of requests with one request for life, one in five
+    # a costly /spin, from 10% to 90% of the server's CPUs (CHURN_* in
+    # tools/gcannon.sh has the plan and its arithmetic). Up to ~260K sessions
+    # open, 524,288 at most. Ranked on the steps held, then the GET's p99 over
+    # the 80% hold; scripts/churn.py reads the server's side. Reference-only.
     [churn]="1|0|0-31,64-95|524288|churn"
     # JSON: POST /json?k=<k> over HTTP/1.1. The body is a JSON document of 2
     # to 24 KiB whose structure the server does not know in advance; it parses
@@ -199,7 +186,7 @@ PROFILE_ORDER=(
     # TIME_WAIT for the kernel's fixed ~60s, so anything scheduled after it
     # starts against a nearly full port table.
     async
-    # After it for the same reason, larger: up to ~266K sessions open when it
+    # After it for the same reason, larger: up to ~260K sessions open when it
     # ends, ~5,700 closing a second before that, and a conntrack entry for each
     # for two minutes. Its runs wait for the host to finish closing (fleet_profile).
     churn
@@ -220,25 +207,15 @@ declare -A PROFILE_WARMUP=(
     [json]=1
 )
 
-# The held-connection profile. What the harness reports around its load (the
-# fixed-rate figures, the held count) is gated on this.
-held_conn_profile() {
-    case "$1" in
-        connections-1m) return 0 ;;
-    esac
-    return 1
-}
-
-# The profiles whose connections run into the hundreds of thousands: the
-# held-connection one, and churn (up to ~266K sessions open, ~5,700 opened and
-# closed a second). The host's limits are raised for them (system.sh,
+# The profiles whose connections run into the hundreds of thousands:
+# connections-1m holds a million, churn opens and closes ~5,700 a second with up
+# to ~260K open. The host's limits are raised for them (system.sh,
 # system_tune_held_connections), their server gets held_conn_limits' open files
 # and memory cap (framework.sh), and their runs wait for the host to finish
 # closing the last fleet before and after (held_conn_drain).
 fleet_profile() {
-    held_conn_profile "$1" && return 0
     case "$1" in
-        churn) return 0 ;;
+        connections-1m|churn) return 0 ;;
     esac
     return 1
 }

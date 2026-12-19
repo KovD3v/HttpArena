@@ -383,7 +383,7 @@ if (cluster.isPrimary) {
 
         if (path === '/baseline2') return sendText(res, String(sumQuery(query)));
 
-        if (path.startsWith('/spin/')) return spin(res, path.slice(6));
+        if (path.startsWith('/spin/')) return spin(res, path.slice(6), sendText);
 
         if (path.startsWith('/static/')) return serveStatic(res, path);
 
