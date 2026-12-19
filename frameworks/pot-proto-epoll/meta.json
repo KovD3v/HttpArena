@@ -1,0 +1,8 @@
+{
+  "display_name": "pot-proto-epoll",
+  "language": "C",
+  "description": "Measurement only, not a hackathon entry: an HTCPCP pot in C (epoll), to find the I/O design the COBOL pot should use.",
+  "enabled": true,
+  "tests": ["htcpcp"],
+  "maintainers": []
+}
