@@ -23,6 +23,7 @@
     "latency-10k",
     "limited-conn",
     "uneven-con",
+    "churn",
     "json",
     "json-comp",
     "json-tls",
