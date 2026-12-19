@@ -1,1 +1,12 @@
-pot-proto: epoll, 32 processes
+pot-proto: epoll, 32 processes: stats
+stats w0: 5s req=247165 conn=9995 waits=2419 ev/wait=106.8 user=0.33s sys=3.65s us/req user=1.34 sys=14.77 nvcsw=815 nivcsw=198
+stats w0: 5s req=310015 conn=12331 waits=10626 ev/wait=30.6 user=0.45s sys=4.52s us/req user=1.46 sys=14.59 nvcsw=805 nivcsw=117
+stats w0: 16s req=63163 conn=2529 waits=4958 ev/wait=13.4 user=0.10s sys=0.91s us/req user=1.56 sys=14.43 nvcsw=652 nivcsw=48
+stats w0: 5s req=286443 conn=11531 waits=13652 ev/wait=22.0 user=0.43s sys=4.15s us/req user=1.51 sys=14.50 nvcsw=1966 nivcsw=105
+stats w0: 5s req=306833 conn=12290 waits=1723 ev/wait=186.0 user=0.43s sys=4.56s us/req user=1.42 sys=14.88 nvcsw=0 nivcsw=64
+stats w0: 15s req=26185 conn=1047 waits=225 ev/wait=121.5 user=0.04s sys=0.39s us/req user=1.57 sys=14.81 nvcsw=25 nivcsw=4
+stats w0: 5s req=260455 conn=10506 waits=2719 ev/wait=100.2 user=0.38s sys=3.83s us/req user=1.45 sys=14.71 nvcsw=698 nivcsw=75
+stats w0: 5s req=306933 conn=12284 waits=1688 ev/wait=190.0 user=0.43s sys=4.57s us/req user=1.40 sys=14.88 nvcsw=0 nivcsw=103
+stats w0: 16s req=51278 conn=2015 waits=410 ev/wait=130.5 user=0.07s sys=0.77s us/req user=1.32 sys=14.93 nvcsw=30 nivcsw=24
+stats w0: 5s req=296777 conn=11950 waits=2548 ev/wait=121.8 user=0.43s sys=4.37s us/req user=1.46 sys=14.72 nvcsw=544 nivcsw=91
+stats w0: 5s req=306518 conn=12252 waits=10816 ev/wait=29.8 user=0.43s sys=4.54s us/req user=1.39 sys=14.80 nvcsw=891 nivcsw=106

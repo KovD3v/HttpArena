@@ -1,0 +1,24 @@
+{
+  "framework": "pot-proto-rst",
+  "results": {
+    "htcpcp-4096": {
+      "framework": "pot-proto-rst",
+      "language": "C",
+      "rps": 1929087,
+      "avg_latency": "2.12ms",
+      "p99_latency": "7.74ms",
+      "cpu": "3377.4%",
+      "memory": "59MiB",
+      "connections": 4096,
+      "threads": 96,
+      "duration": "10s",
+      "pipeline": 1,
+      "bandwidth": "201.53MB/s",
+      "reconnects": 771084,
+      "status_2xx": 14466856,
+      "status_3xx": 0,
+      "status_4xx": 4824018,
+      "status_5xx": 0
+    }
+  }
+}
