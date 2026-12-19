@@ -1,0 +1,8 @@
+{
+  "display_name": "pot-proto-cobol-all",
+  "language": "COBOL",
+  "description": "Measurement only, not a hackathon entry: pot-cobol from #2084 accepting every waiting connection per event instead of one.",
+  "enabled": true,
+  "tests": ["htcpcp"],
+  "maintainers": []
+}

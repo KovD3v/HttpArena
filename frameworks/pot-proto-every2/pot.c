@@ -194,7 +194,7 @@ bad:
     return n;
 }
 
-static int opt_pin, opt_defer, opt_nodelay_listener, opt_et, opt_bufs, opt_rst, opt_once, opt_stats, me_worker, opt_bufsize = 65536, opt_workers, opt_acceptn, opt_sndbuf, opt_rcvbuf;
+static int opt_pin, opt_defer, opt_nodelay_listener, opt_et, opt_bufs, opt_rst, opt_once, opt_stats, me_worker, opt_bufsize = 65536, opt_workers, opt_acceptn, opt_sndbuf, opt_rcvbuf, opt_every, loop_n;
 static const char *opt_cc;
 static long st_req, st_conn, st_wait, st_ev;
 
@@ -250,12 +250,13 @@ static void serve_epoll(void) {
     epoll_ctl(ep, EPOLL_CTL_ADD, lfd, &ev);
     for (;;) {
         int n = epoll_wait(ep, evs, 512, -1);
-        st_wait++; if (n > 0) st_ev += n;
+        st_wait++; loop_n++; if (n > 0) st_ev += n;
         if (opt_stats && me_worker == 0) stats_tick();
         for (int i = 0; i < n; i++) {
             int fd = evs[i].data.fd;
             if (fd == lfd) {
                 int accepted = 0;
+                if (opt_every > 1 && (loop_n % opt_every) != 0) continue;
                 for (;;) {
                     int c = accept4(lfd, 0, 0, SOCK_NONBLOCK);
                     if (c < 0) break;
@@ -512,6 +513,7 @@ int main(int argc, char **argv) {
         if (!strncmp(argv[i], "obsz=", 5)) OBSZ = atoi(argv[i] + 5);
         if (!strcmp(argv[i], "acconce")) opt_acconce = 1;
         if (!strncmp(argv[i], "sndbuf=", 7)) opt_sndbuf = atoi(argv[i] + 7);
+        if (!strncmp(argv[i], "every=", 6)) opt_every = atoi(argv[i] + 6);
         if (!strncmp(argv[i], "rcvbuf=", 7)) opt_rcvbuf = atoi(argv[i] + 7);
     }
     cpu_set_t set; CPU_ZERO(&set); sched_getaffinity(0, sizeof set, &set);
