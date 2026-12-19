@@ -3,7 +3,7 @@
 ARG BUN_VERSION=1.4.1
 FROM oven/bun:${BUN_VERSION}
 WORKDIR /app
-COPY server.ts entrypoint.sh ./
+COPY server.ts spin.ts entrypoint.sh ./
 RUN chmod +x entrypoint.sh
 EXPOSE 8080 8081 8082 8443 8443/udp
 CMD ["./entrypoint.sh"]

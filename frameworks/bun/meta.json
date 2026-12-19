@@ -21,6 +21,7 @@
     "connections-1m",
     "limited-conn",
     "uneven-con",
+    "churn",
     "json-comp",
     "json-tls",
     "8gbit",
