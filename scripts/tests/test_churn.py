@@ -50,7 +50,7 @@ class AdapterTests(unittest.TestCase):
                      "--session-rate 636,1589,2542,3496,4449,5084,5084,5084,5720",
                      "--session-mix 80,15,4,1",
                      "--session-requests 1-9:20,10-24:20,25:15,26-99:25,100:15,101-200:5",
-                     "--think 10ms:50,2s:50", "-c 524288", "-t 64", "-d 30s", "--settle 60s",
+                     "--session-think 10ms:50,2s:50", "-c 524288", "-t 64", "-d 30s", "--settle 60s",
                      "--ramp-p99 1s", "--ramp-tries 2", "--addr-span 32", "--seed 20261219", "--json"):
             self.assertIn(want, line)
         for no in (" -p ", " -r ", "--rate "):
@@ -152,12 +152,12 @@ def step(n, rate, ok, get_p99, **kw):
     """One sessions.steps entry, as gcannon 0.17.0 prints it."""
     return {"step": n, "rate": rate, "retry": kw.get("retry", False), "elapsed_sec": 30.0,
             "arrivals": rate * 30, "dropped": 0, "completed": rate * 30, "failed": 0, "open": rate * 45,
-            "open_max": rate * 46, "silent": 0, "requests": rate * 1389, "responses": rate * 1389,
+            "silent": 0, "requests": rate * 1389, "responses": rate * 1389,
             "rps": rate * 46.3, "latency_us": {"p50": 100, "p90": 200, "p99": 400 + get_p99, "p999": 900 + get_p99},
             "connect_us": {"p50": 30, "p99": 80, "samples": rate * 30},
             "per_template": [{"responses": 1, "latency_us": {"p50": 90, "p99": get_p99, "p999": get_p99}},
                              {"responses": 1, "latency_us": {"p50": 400, "p99": 900, "p999": 1000}}],
-            "reconnects": 1, "retried": 0, "errors": {"connect": 0, "read": 0, "timeout": 0},
+            "reconnects": 1, "retried": 0, "errors": {"connect": 0, "read": 0},
             "status": {"2xx": rate * 1389 - (0 if ok else 3), "3xx": 0, "4xx": 0 if ok else 3, "5xx": 0, "other": 0},
             "pass": ok, "fail": None if ok else "p99"}
 
@@ -284,13 +284,13 @@ FAKE = textwrap.dedent('''\
             say("gcannon: step %d window closed\\n" % step)
         time.sleep(0.05)
         steps.append({"step": step, "rate": rate, "retry": step in seen, "elapsed_sec": 0.6, "arrivals": rate,
-                      "dropped": 0, "completed": rate, "failed": 0, "open": rate * 45, "open_max": rate * 46,
+                      "dropped": 0, "completed": rate, "failed": 0, "open": rate * 45,
                       "silent": 0, "requests": rate * 46, "responses": rate * 46, "rps": rate * 46 / 0.6,
                       "latency_us": {"p50": 100, "p90": 200, "p99": 400 + get_p99, "p999": 900 + get_p99, "samples": 1},
                       "connect_us": {"p50": 30, "p99": 80, "samples": rate},
                       "per_template": [{"responses": 1, "latency_us": {"p50": 90, "p99": get_p99, "p999": get_p99}},
                                        {"responses": 1, "latency_us": {"p50": 400, "p99": 900, "p999": 1000}}],
-                      "reconnects": 1, "retried": 0, "errors": {"connect": 0, "read": 0, "timeout": 0},
+                      "reconnects": 1, "retried": 0, "errors": {"connect": 0, "read": 0},
                       "status": {"2xx": rate * 46 - (0 if ok else 3), "3xx": 0, "4xx": 0 if ok else 3, "5xx": 0, "other": 0},
                       "pass": ok, "fail": None if ok else "p99", "unknown_field": [1, 2]})
         seen.add(step)

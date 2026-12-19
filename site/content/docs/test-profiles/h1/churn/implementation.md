@@ -72,6 +72,6 @@ On the steps held, out of nine, then on the GET's p99 over the hold: the worst o
 | Steps | 60 s to settle (none at the rate of the step before), then a 30 s window; a second window for a step that fails the first |
 | A step fails | p99 over 1 s, or sessions failing |
 | CPU pinning | `0-31,64-95` |
-| Load generator | gcannon 0.17.0 or later, session mode (`--session-rate 636,1589,2542,3496,4449,5084,5084,5084,5720 --session-mix 80,15,4,1 --session-requests 1-9:20,10-24:20,25:15,26-99:25,100:15,101-200:5 --think 10ms:50,2s:50 -c 524288 -t 64 -d 30s --settle 60s --ramp-p99 1s --ramp-tries 2 --addr-span 32 --seed 20261219`) |
+| Load generator | gcannon 0.17.0 or later, session mode (`--session-rate 636,1589,2542,3496,4449,5084,5084,5084,5720 --session-mix 80,15,4,1 --session-requests 1-9:20,10-24:20,25:15,26-99:25,100:15,101-200:5 --session-think 10ms:50,2s:50 -c 524288 -t 64 -d 30s --settle 60s --ramp-p99 1s --ramp-tries 2 --addr-span 32 --seed 20261219`) |
 | Runs | 1 |
 | Scored | no (reference) |

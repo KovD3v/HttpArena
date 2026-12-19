@@ -218,7 +218,7 @@ gcannon_build_args() {
                   --args-- "http://127.0.0.1:$PORT/"
                   --raw "$REQUESTS_DIR/get.raw,$REQUESTS_DIR/churn-spin-medium.raw,$REQUESTS_DIR/churn-spin-heavy.raw,$REQUESTS_DIR/churn-spin-huge.raw"
                   --session-rate "$CHURN_RATES" --session-mix "$CHURN_MIX"
-                  --session-requests "$CHURN_REQUESTS" --think "$CHURN_THINK"
+                  --session-requests "$CHURN_REQUESTS" --session-think "$CHURN_THINK"
                   -c "$conns" -t "$THREADS" -d "${CHURN_WINDOW}s" --settle "${CHURN_SETTLE}s"
                   --ramp-p99 "$CHURN_P99" --ramp-tries "$CHURN_TRIES"
                   --addr-span "$CHURN_ADDR_SPAN" --seed "$CHURN_SEED" --json)
