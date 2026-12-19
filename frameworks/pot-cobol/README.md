@@ -8,11 +8,11 @@ packages.
 
 - **Networking.** COBOL from the socket up: the program `CALL`s the C library for each system
   call (`socket`, `setsockopt`, `bind`, `listen`, `accept4`, `epoll_create1`, `epoll_ctl`,
-  `epoll_wait`, `recvfrom`, `sendto`, `close`, `fork`, `sched_getaffinity`; the three that run
-  for every request through `syscall()`, which skips glibc's cancellation wrappers). `cobc -fstatic-call`
-  compiles each `CALL` to a plain C call. The C structures are COBOL records:
-  `sockaddr_in` with the port as big-endian `COMP`, `epoll_event` as three `BINARY-LONG`s.
-  There is no C source in the entry.
+  `epoll_wait`, `recvfrom`, `sendto`, `close`, `fork`, `sched_getaffinity`). The three that
+  run for every request go through `syscall()`, which skips glibc's cancellation wrappers.
+  `cobc -fstatic-call` compiles each `CALL` to a plain C call. The C structures are COBOL
+  records: `sockaddr_in` with the port as big-endian `COMP`, `epoll_event` as three
+  `BINARY-LONG`s. There is no C source in the entry.
 - **Concurrency.** One process per CPU in the container's affinity mask. The first forks the
   others and then serves as well. Each process opens its own listener on port 8080 with
   `SO_REUSEPORT`, so the kernel spreads new connections over them. Each runs its own

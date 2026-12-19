@@ -2,8 +2,8 @@
 *> pot - an HTCPCP (RFC 2324) coffee pot, for HttpArena's December Hackathon.
 *>
 *> COBOL from the socket up. The program CALLs the C library for the system calls -
-*> socket, setsockopt, bind, listen, accept4, epoll, recv, send, close, fork - and does
-*> the rest itself: HTTP/1.1 with keep-alive and pipelining, then the pot's rules.
+*> socket, setsockopt, bind, listen, accept4, epoll, recvfrom, sendto, close, fork - and
+*> does the rest itself: HTTP/1.1 with keep-alive and pipelining, then the pot's rules.
 *>
 *> One process per CPU the container may run on. Each opens its own listening socket on
 *> port 8080 with SO_REUSEPORT, so that the kernel spreads new connections over them,
@@ -37,10 +37,10 @@ WORKING-STORAGE SECTION.
 78 EPOLL-CTL-MOD    VALUE 3.
 78 MSG-NOSIGNAL     VALUE 16384.            *> a peer that is gone is an error, not SIGPIPE
 78 E-INTR           VALUE 4.
-78 SYS-RECVFROM     VALUE 45.               *> recv, send and epoll_wait go through
+78 E-AGAIN          VALUE 11.
+78 SYS-RECVFROM     VALUE 45.               *> recvfrom, sendto and epoll_wait go through
 78 SYS-SENDTO       VALUE 44.               *> syscall(): glibc's own wrappers add a
 78 SYS-EPOLL-WAIT   VALUE 232.              *> cancellation point, ~20 instructions each
-78 E-AGAIN          VALUE 11.
 
 *> ── Sizes ───────────────────────────────────────────────────────────────────
 78 MAX-FDS          VALUE 65536.            *> a process's connections, by descriptor
