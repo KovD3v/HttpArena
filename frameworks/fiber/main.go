@@ -553,6 +553,7 @@ func main() {
 	app.Post("/echo", echoBody)
 	app.Get("/baseline2", baseline11)
 	app.Get("/delay/:ms", delay)
+	app.Get("/spin/:us", spin)
 	app.Get("/static/:filename", staticFile)
 	app.Get("/async-db", asyncDb)
 	app.Get("/crud/items", crudList)
