@@ -1,0 +1,24 @@
+{
+  "framework": "pot-proto-noonce",
+  "results": {
+    "htcpcp-4096": {
+      "framework": "pot-proto-noonce",
+      "language": "C",
+      "rps": 1907835,
+      "avg_latency": "2.14ms",
+      "p99_latency": "7.71ms",
+      "cpu": "3368.5%",
+      "memory": "59MiB",
+      "connections": 4096,
+      "threads": 96,
+      "duration": "10s",
+      "pipeline": 1,
+      "bandwidth": "199.29MB/s",
+      "reconnects": 763247,
+      "status_2xx": 14310491,
+      "status_3xx": 0,
+      "status_4xx": 4767864,
+      "status_5xx": 0
+    }
+  }
+}
