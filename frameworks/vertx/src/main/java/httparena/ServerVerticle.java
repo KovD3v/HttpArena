@@ -92,6 +92,7 @@ public class ServerVerticle extends VerticleBase {
                 vertx.setTimer(ms, id -> text(ctx, Long.toString(ms)));
             }
         });
+        Spin.route(router);
         router.get("/json/:count").handler(this::jsonItems);
         router.get("/async-db").handler(this::asyncDb);
         router.get("/static/:filename").handler(this::staticFile);

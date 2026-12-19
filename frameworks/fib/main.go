@@ -113,6 +113,7 @@ func newRouter() *fibhttp.Router {
 	r.Post("/echo", echo)
 	r.Post("/parse", parse)
 	r.Get("/delay/{ms}", delay)
+	r.Get("/spin/{us}", spin)
 	r.Get("/static/*", staticFile)
 	compressed := r.With(compress.New(compress.Config{
 		Level:     compress.LevelDefault,

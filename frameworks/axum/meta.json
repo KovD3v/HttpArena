@@ -20,6 +20,7 @@
     "latency-10k",
     "limited-conn",
     "uneven-con",
+    "churn",
     "json-tls",
     "json-comp",
     "8gbit"

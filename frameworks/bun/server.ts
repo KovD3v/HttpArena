@@ -1,4 +1,5 @@
 import { SQL, RedisClient } from "bun";
+import { spin } from "./spin";
 
 type Item = {
     id: number;
@@ -380,6 +381,8 @@ const routes = {
         if (ms > 0) await Bun.sleep(ms);
         return new Response(String(ms), { headers: TEXT });
     },
+
+    "/spin/:us": (req: any) => spin(req.params.us),
 
     "/async-db": (req: Request) => asyncDb(qs(req)),
 

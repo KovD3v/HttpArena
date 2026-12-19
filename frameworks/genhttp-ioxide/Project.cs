@@ -30,6 +30,7 @@ public static class Project
                         .Add("pipeline", Content.From(Resource.FromString("ok")))
                         .AddService<Baseline>("baseline11")
                         .AddService<Baseline>("baseline2")
+                        .AddService<Spin>("spin")
                         .AddService<Echo>("echo")
                         .AddService<Spec>("spec")
                         .Add("json", ServiceResource.From<Json>().Serializers(JsonSerialization()).Add(CompressedContent.Default()))

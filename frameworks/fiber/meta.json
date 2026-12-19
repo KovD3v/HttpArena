@@ -18,6 +18,7 @@
     "connections-1m",
     "limited-conn",
     "uneven-con",
+    "churn",
     "async",
     "json-comp",
     "json-tls",

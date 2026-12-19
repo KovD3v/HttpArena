@@ -12,6 +12,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const path_ = require('node:path');
 const zlib = require('node:zlib');
+const spin = require('./spin');
 
 // The container is pinned to a cpuset or a cpu quota, so availableParallelism()
 // alone would fork one worker per host core. Same helper as the other node entries.
@@ -381,6 +382,8 @@ if (cluster.isPrimary) {
         }
 
         if (path === '/baseline2') return sendText(res, String(sumQuery(query)));
+
+        if (path.startsWith('/spin/')) return spin(res, path.slice(6));
 
         if (path.startsWith('/static/')) return serveStatic(res, path);
 

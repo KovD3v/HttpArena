@@ -10,6 +10,8 @@ use axum_server::tls_rustls::RustlsConfig;
 use serde::{Deserialize, Serialize};
 use tower_http::compression::CompressionLayer;
 
+mod spin;
+
 const MAX_BODY: usize = 25 * 1024 * 1024;
 
 #[derive(Deserialize)]
@@ -156,6 +158,7 @@ async fn main() {
     let app = Router::new()
         .route("/pipeline", get(pipeline))
         .route("/delay/{ms}", get(delay))
+        .route("/spin/{us}", get(spin::spin))
         .route("/baseline11", get(baseline11_get).post(baseline11_post))
         .route("/json/{count}", get(json_items))
         .route("/echo", post(echo_body))

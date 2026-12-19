@@ -134,6 +134,7 @@ app.MapMethods("/spec", new[] { "OPTIONS" }, Handlers.SpecOptions);
 app.MapPost("/spec", Handlers.EchoBody);
 app.MapMethods("/spec/headers", new[] { "GET", "POST" }, Handlers.SpecHeaders);
 app.MapGet("/delay/{ms:int}", Handlers.Delay);
+app.MapGet("/spin/{us}", SpinHandler.Spin);
 app.MapGet("/json/{count}", Handlers.Json);
 app.MapPost("/json", Handlers.JsonPost);
 app.MapGet("/async-db", Handlers.AsyncDatabase);
