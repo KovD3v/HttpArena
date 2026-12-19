@@ -15,25 +15,31 @@ pinned commit.
 | `GET`, `POST /baseline11?a&b` | the sum of `a`, `b` and the body's number |
 | `GET /delay/{ms}` | `nec-sleep` for `ms`, then `ms` |
 | `POST /echo` (TLS on 8081) | the body as it came |
-| `GET /json/{count}?m` | the dataset's first `count` items with their totals, written by the framework's JSON writer |
+| `GET /json/{count}?m` | the dataset's first `count` items with their totals, written from COBOL records by the framework's record writer |
 | `POST /json?k` | the body parsed into a JSON document, every array reversed and turned right by `k`, written back |
 
-`/data/dataset.json` is parsed once, before the workers start, into the framework's
-JSON document model, and each item gets a `total` member. A request sets the totals
-of the items it answers with - price times quantity times `m`, a `COMPUTE` - and has
-the framework's writer write an object whose `items` array is a slice of the
-dataset's own array: the node holds the first slot and a count, as every array in a
-document does. Nothing is kept serialized between requests; every byte of the body
-is written from the document's values on the request it answers.
+`/data/dataset.json` is parsed once, before the workers start, with the framework's
+JSON parser, and copied into COBOL records (`dataset.cpy`): an item's id, name,
+category, price, quantity, active flag, tags and rating, and a total. Their shape -
+which field is which member, in the order the profile gives - is described then, with
+the framework's `nec-shape` calls. A request sets the totals of the items it answers
+with - price times quantity times `m` - and the framework's `nec-json-generate`
+writes the response from the records: `{"items": [...], "count": n}`. Nothing is kept
+serialized between requests; every byte of the body is written from the records'
+values on the request it answers.
 
-Two things the document model does that a reviewer may want to know:
+What a reviewer may want to know:
 
-- A string or key carries a flag, set when it enters the document (by the parser or
-  the builders), saying it has nothing to escape; the writer then copies its bytes
-  in one move instead of looking at each one. It is how every document behaves, not
-  something this entry sets.
-- Reals are held as exact decimals (digits and a power of ten), COBOL's own kind of
-  number, and written back from those.
+- Each text in the records carries the mark the parser gave its string (`P`: nothing
+  in it to escape). The writer copies a marked text in one move instead of looking at
+  each byte; the mark is the framework's (`NJ-STR-PLAIN`, `nec-shape-plain-text`),
+  set when the string was parsed.
+- GnuCOBOL computes every `COMPUTE` and `MULTIPLY` in GMP decimals; the totals are
+  multiplied with libgcc's `__multi3` (the compiler's own 128-bit multiply) instead.
+- `POST /json?k` uses the framework's document model: parsed into nodes, arrays
+  reordered by moving slots, written back.
 
-TLS on 8081 is opened when `/certs/server.crt` is mounted. gzip is libdeflate's
-level 1, through the framework's middleware.
+TLS on 8081 is opened when `/certs/server.crt` is mounted; over TLS 1.3 the kernel
+encrypts what is sent (kTLS) when its `tls` module is there, and OpenSSL decrypts
+what is read - the framework's default. gzip is ISA-L's level 2, the framework's
+documented default, through its middleware.

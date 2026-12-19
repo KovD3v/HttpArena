@@ -5,9 +5,9 @@
 FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends gnucobol3=3.2-3 make curl ca-certificates \
-      libssl-dev libdeflate-dev \
+      libssl-dev libisal-dev \
  && rm -rf /var/lib/apt/lists/*
-ARG NECRONOMICON_COMMIT=d39e013258a5e6d287feb9ecabd163898c493577
+ARG NECRONOMICON_COMMIT=8c2c60def7e96f1485b2e9400333f1a84741920d
 RUN mkdir -p /src/necronomicon \
  && curl -LSs "https://github.com/MDA2AV/Necronomicon/archive/${NECRONOMICON_COMMIT}.tar.gz" \
       | tar --strip-components=1 -xz -C /src/necronomicon \
@@ -18,11 +18,11 @@ COPY app.cob dataset.cpy ./
 # plain C call, -fno-tree-slp-vectorize keeps gcc from slowing every PERFORM's return
 RUN cobc -x -free -O2 -fstatic-call -I /src/necronomicon/copy -I . -A -Wno-builtin-declaration-mismatch \
       -A -fno-tree-slp-vectorize \
-      -o arena app.cob /src/necronomicon/build/libnecronomicon.a -ldeflate -lssl -lcrypto
+      -o arena app.cob /src/necronomicon/build/libnecronomicon.a -lisal -lssl -lcrypto
 
 FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libcob4t64=3.2-3 libssl3t64 libdeflate0 \
+ && apt-get install -y --no-install-recommends libcob4t64=3.2-3 libssl3t64 libisal2 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/app/arena /arena
 EXPOSE 8080 8081

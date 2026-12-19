@@ -7,7 +7,7 @@ PROGRAM-ID. arena.
 DATA DIVISION.
 WORKING-STORAGE SECTION.
 01 TLS-PORT                BINARY-LONG VALUE 8081.
-01 GZIP-LEVEL              BINARY-LONG VALUE 1.
+01 GZIP-LEVEL              BINARY-LONG VALUE 2.
 01 CERT-PATH               PIC X(18) VALUE Z"/certs/server.crt".
 01 DATA-PATH               PIC X(19) VALUE Z"/data/dataset.json".
 01 READABLE                BINARY-LONG.
@@ -20,9 +20,23 @@ WORKING-STORAGE SECTION.
 01 TEXT-LEN                BINARY-LONG.
 01 TEXT-ROOM               BINARY-LONG.
 01 ITEM-I                  BINARY-LONG.
+01 TAG-I                   BINARY-LONG.
 01 ITEM-NODE               BINARY-LONG.
 01 ROOT-NODE               BINARY-LONG.
+01 OBJ-NODE                BINARY-LONG.
+01 TAGS-NODE               BINARY-LONG.
+01 FOUND-NODE              BINARY-LONG.
+01 KEY-TEXT                PIC X(16).
 01 KEY-LEN                 BINARY-LONG.
+01 INT-VALUE               BINARY-LONG.
+01 TEXT-VALUE              PIC X(64).
+01 TEXT-VALUE-LEN          BINARY-LONG.
+01 TEXT-VALUE-MARK         PIC X.
+01 TEXT-MAX                BINARY-LONG.
+01 FITS                    PIC X.
+01 BAD-ITEM                PIC Z9.
+01 DATASET-DOC.
+   COPY "nec-json.cpy".
 COPY "dataset.cpy".
 LINKAGE SECTION.
 01 TEXT-BYTES              PIC X(1048576).
@@ -36,6 +50,7 @@ PROCEDURE DIVISION.
     CALL "nec-route" USING "POST" "/json?k"         "reorder-json"
     CALL "nec-gzip" USING GZIP-LEVEL
     PERFORM LOAD-DATASET
+    PERFORM BUILD-SHAPES
     *> TLS on 8081 when the harness mounts a certificate
     CALL "access" USING BY REFERENCE CERT-PATH BY VALUE 4 RETURNING READABLE
     IF READABLE = 0
@@ -45,10 +60,11 @@ PROCEDURE DIVISION.
     STOP RUN.
 
 LOAD-DATASET.
-    *> /data/dataset.json, read and parsed once, before the workers start. Each
-    *> item gets a total member, which every request sets before it writes the
-    *> document; the response is an object whose items array is a slice of the
-    *> dataset's own.
+    *> /data/dataset.json, read and parsed once, before the workers start, then
+    *> copied into the DATASET records: an item that does not fit them leaves the
+    *> dataset unloaded, and /json/{count} answers 500
+    MOVE "N" TO DS-LOADED
+    MOVE ZERO TO DS-ITEM-COUNT
     CALL "open" USING BY REFERENCE DATA-PATH BY VALUE 0 RETURNING CALL-RESULT
     MOVE RESULT TO DATA-FD
     IF DATA-FD < 0
@@ -71,36 +87,188 @@ LOAD-DATASET.
     END-PERFORM
     CALL "close" USING BY VALUE DATA-FD RETURNING CALL-RESULT
     CALL "nec-json-parse" USING DATASET-DOC TEXT-BYTES TEXT-LEN
+    CALL "free" USING BY VALUE TEXT-PTR
     MOVE NJ-ROOT OF DATASET-DOC TO ROOT-NODE
     SET ADDRESS OF NJ-NODES TO NJ-NODES-PTR OF DATASET-DOC
+    SET ADDRESS OF NJ-SLOTS TO NJ-SLOTS-PTR OF DATASET-DOC
+    SET ADDRESS OF NJ-BYTES TO NJ-BYTES-PTR OF DATASET-DOC
     IF NJ-ERROR OF DATASET-DOC NOT = 0 OR ROOT-NODE = 0 OR NOT NJ-ARRAY(ROOT-NODE)
         DISPLAY "arena: /data/dataset.json is not a JSON array" UPON SYSERR
-        MOVE ZERO TO ROOT-NODE
         EXIT PARAGRAPH
     END-IF
     MOVE NJ-LEN(ROOT-NODE) TO DS-ITEM-COUNT
     IF DS-ITEM-COUNT > 64
         MOVE 64 TO DS-ITEM-COUNT
     END-IF
-    PERFORM VARYING ITEM-I FROM 1 BY 1 UNTIL ITEM-I > DS-ITEM-COUNT
-        SET ADDRESS OF NJ-NODES TO NJ-NODES-PTR OF DATASET-DOC
-        SET ADDRESS OF NJ-SLOTS TO NJ-SLOTS-PTR OF DATASET-DOC
+    MOVE "Y" TO FITS
+    PERFORM VARYING ITEM-I FROM 1 BY 1 UNTIL ITEM-I > DS-ITEM-COUNT OR FITS = "N"
         MOVE NJ-SLOT(NJ-AT(ROOT-NODE) + ITEM-I - 1) TO ITEM-NODE
-        MOVE 5 TO KEY-LEN
-        CALL "nec-json-find" USING DATASET-DOC ITEM-NODE "price" KEY-LEN DS-PRICE(ITEM-I)
-        MOVE 8 TO KEY-LEN
-        CALL "nec-json-find" USING DATASET-DOC ITEM-NODE "quantity" KEY-LEN
-            DS-QUANTITY(ITEM-I)
-        MOVE 5 TO KEY-LEN
-        CALL "nec-json-add" USING DATASET-DOC ITEM-NODE "total" KEY-LEN "i" DS-TOTAL(ITEM-I)
+        PERFORM LOAD-ITEM
+        MOVE ITEM-I TO BAD-ITEM
     END-PERFORM
+    CALL "nec-json-free" USING DATASET-DOC
+    IF FITS = "N"
+        DISPLAY "arena: item " BAD-ITEM " of /data/dataset.json does not fit; "
+            "/json/{count} answers 500" UPON SYSERR
+        EXIT PARAGRAPH
+    END-IF
+    MOVE "Y" TO DS-LOADED.
+
+LOAD-ITEM.
+    *> one item into DS-ITEM(ITEM-I): FITS = N when it does not go
+    IF NOT NJ-OBJECT(ITEM-NODE)
+        MOVE "N" TO FITS
+        EXIT PARAGRAPH
+    END-IF
+    MOVE ITEM-NODE TO OBJ-NODE
+    MOVE "id" TO KEY-TEXT
+    MOVE 2 TO KEY-LEN
+    PERFORM FIND-INT
+    MOVE INT-VALUE TO DI-ID(ITEM-I)
+    MOVE "name" TO KEY-TEXT
+    MOVE 4 TO KEY-LEN
+    MOVE 64 TO TEXT-MAX
+    PERFORM FIND-TEXT
+    MOVE TEXT-VALUE TO DI-NAME(ITEM-I)
+    MOVE TEXT-VALUE-LEN TO DI-NAME-LEN(ITEM-I)
+    MOVE TEXT-VALUE-MARK TO DI-NAME-MARK(ITEM-I)
+    MOVE "category" TO KEY-TEXT
+    MOVE 8 TO KEY-LEN
+    PERFORM FIND-TEXT
+    MOVE TEXT-VALUE TO DI-CATEGORY(ITEM-I)
+    MOVE TEXT-VALUE-LEN TO DI-CATEGORY-LEN(ITEM-I)
+    MOVE TEXT-VALUE-MARK TO DI-CATEGORY-MARK(ITEM-I)
+    MOVE "price" TO KEY-TEXT
     MOVE 5 TO KEY-LEN
-    CALL "nec-json-new" USING DATASET-DOC "o" DS-RESPONSE
-    CALL "nec-json-add" USING DATASET-DOC DS-RESPONSE "items" KEY-LEN "a" DS-ITEMS
-    CALL "nec-json-add" USING DATASET-DOC DS-RESPONSE "count" KEY-LEN "i" DS-COUNT
-    SET ADDRESS OF NJ-NODES TO NJ-NODES-PTR OF DATASET-DOC
-    MOVE NJ-AT(ROOT-NODE) TO NJ-AT(DS-ITEMS)
-    MOVE ZERO TO NJ-LEN(DS-ITEMS).
+    PERFORM FIND-INT
+    MOVE INT-VALUE TO DI-PRICE(ITEM-I)
+    MOVE "quantity" TO KEY-TEXT
+    MOVE 8 TO KEY-LEN
+    PERFORM FIND-INT
+    MOVE INT-VALUE TO DI-QUANTITY(ITEM-I)
+    MOVE "active" TO KEY-TEXT
+    MOVE 6 TO KEY-LEN
+    PERFORM FIND-MEMBER
+    EVALUATE TRUE
+        WHEN FOUND-NODE = 0
+            MOVE "N" TO FITS
+        WHEN NJ-TRUE(FOUND-NODE)
+            MOVE "Y" TO DI-ACTIVE(ITEM-I)
+        WHEN NJ-FALSE(FOUND-NODE)
+            MOVE "N" TO DI-ACTIVE(ITEM-I)
+        WHEN OTHER
+            MOVE "N" TO FITS
+    END-EVALUATE
+    MOVE "tags" TO KEY-TEXT
+    MOVE 4 TO KEY-LEN
+    PERFORM FIND-MEMBER
+    IF FOUND-NODE = 0
+        MOVE "N" TO FITS
+    ELSE
+        IF NOT NJ-ARRAY(FOUND-NODE) OR NJ-LEN(FOUND-NODE) > 8
+            MOVE "N" TO FITS
+        ELSE
+            MOVE NJ-LEN(FOUND-NODE) TO DI-TAG-COUNT(ITEM-I)
+            MOVE FOUND-NODE TO TAGS-NODE
+            MOVE 32 TO TEXT-MAX
+            PERFORM VARYING TAG-I FROM 1 BY 1 UNTIL TAG-I > DI-TAG-COUNT(ITEM-I)
+                MOVE NJ-SLOT(NJ-AT(TAGS-NODE) + TAG-I - 1) TO FOUND-NODE
+                PERFORM TAKE-TEXT
+                MOVE TEXT-VALUE TO DI-TAG-TEXT(ITEM-I, TAG-I)
+                MOVE TEXT-VALUE-LEN TO DI-TAG-LEN(ITEM-I, TAG-I)
+                MOVE TEXT-VALUE-MARK TO DI-TAG-MARK(ITEM-I, TAG-I)
+            END-PERFORM
+        END-IF
+    END-IF
+    MOVE "rating" TO KEY-TEXT
+    MOVE 6 TO KEY-LEN
+    PERFORM FIND-MEMBER
+    IF FOUND-NODE = 0
+        MOVE "N" TO FITS
+        EXIT PARAGRAPH
+    END-IF
+    IF NOT NJ-OBJECT(FOUND-NODE)
+        MOVE "N" TO FITS
+        EXIT PARAGRAPH
+    END-IF
+    MOVE FOUND-NODE TO OBJ-NODE
+    MOVE "score" TO KEY-TEXT
+    MOVE 5 TO KEY-LEN
+    PERFORM FIND-INT
+    MOVE INT-VALUE TO DI-SCORE(ITEM-I)
+    MOVE "count" TO KEY-TEXT
+    MOVE 5 TO KEY-LEN
+    PERFORM FIND-INT
+    MOVE INT-VALUE TO DI-RATING-COUNT(ITEM-I)
+    MOVE ZERO TO DI-TOTAL(ITEM-I).
+
+FIND-MEMBER.
+    CALL "nec-json-find" USING DATASET-DOC OBJ-NODE KEY-TEXT KEY-LEN FOUND-NODE.
+
+FIND-INT.
+    *> OBJ-NODE's member KEY-TEXT: a whole number in 32 bits, into INT-VALUE
+    MOVE ZERO TO INT-VALUE
+    PERFORM FIND-MEMBER
+    IF FOUND-NODE = 0
+        MOVE "N" TO FITS
+        EXIT PARAGRAPH
+    END-IF
+    IF NOT NJ-INT(FOUND-NODE)
+        MOVE "N" TO FITS
+        EXIT PARAGRAPH
+    END-IF
+    IF NJ-INT-VALUE(FOUND-NODE) < -2147483648 OR NJ-INT-VALUE(FOUND-NODE) > 2147483647
+        MOVE "N" TO FITS
+        EXIT PARAGRAPH
+    END-IF
+    MOVE NJ-INT-VALUE(FOUND-NODE) TO INT-VALUE.
+
+FIND-TEXT.
+    *> OBJ-NODE's member KEY-TEXT: a string of TEXT-MAX bytes or fewer
+    PERFORM FIND-MEMBER
+    PERFORM TAKE-TEXT.
+
+TAKE-TEXT.
+    *> FOUND-NODE's string, into TEXT-VALUE and TEXT-VALUE-LEN, with the parser's
+    *> mark: P when it has nothing JSON escapes
+    MOVE SPACES TO TEXT-VALUE
+    MOVE ZERO TO TEXT-VALUE-LEN
+    MOVE SPACE TO TEXT-VALUE-MARK
+    IF FOUND-NODE = 0
+        MOVE "N" TO FITS
+        EXIT PARAGRAPH
+    END-IF
+    IF NOT NJ-STRING(FOUND-NODE) OR NJ-LEN(FOUND-NODE) > TEXT-MAX
+        MOVE "N" TO FITS
+        EXIT PARAGRAPH
+    END-IF
+    MOVE NJ-LEN(FOUND-NODE) TO TEXT-VALUE-LEN
+    MOVE NJ-STR-PLAIN(FOUND-NODE) TO TEXT-VALUE-MARK
+    IF TEXT-VALUE-LEN > 0
+        MOVE NJ-BYTES(NJ-AT(FOUND-NODE):TEXT-VALUE-LEN) TO TEXT-VALUE
+    END-IF.
+
+BUILD-SHAPES.
+    *> how the records are written: an item, and the response that holds them
+    CALL "nec-shape" USING ITEM-SHAPE DS-ITEM(1)
+    CALL "nec-shape-int" USING ITEM-SHAPE "id" DI-ID(1)
+    CALL "nec-shape-plain-text" USING ITEM-SHAPE "name" DI-NAME(1) DI-NAME-LEN(1)
+        DI-NAME-MARK(1)
+    CALL "nec-shape-plain-text" USING ITEM-SHAPE "category" DI-CATEGORY(1)
+        DI-CATEGORY-LEN(1) DI-CATEGORY-MARK(1)
+    CALL "nec-shape-int" USING ITEM-SHAPE "price" DI-PRICE(1)
+    CALL "nec-shape-int" USING ITEM-SHAPE "quantity" DI-QUANTITY(1)
+    CALL "nec-shape-bool" USING ITEM-SHAPE "active" DI-ACTIVE(1)
+    CALL "nec-shape-plain-texts" USING ITEM-SHAPE "tags" DI-TAG(1, 1) DI-TAG-TEXT(1, 1)
+        DI-TAG-LEN(1, 1) DI-TAG-MARK(1, 1) DI-TAG-COUNT(1)
+    CALL "nec-shape-object" USING ITEM-SHAPE "rating"
+    CALL "nec-shape-int" USING ITEM-SHAPE "score" DI-SCORE(1)
+    CALL "nec-shape-int" USING ITEM-SHAPE "count" DI-RATING-COUNT(1)
+    CALL "nec-shape-end" USING ITEM-SHAPE
+    CALL "nec-shape-long" USING ITEM-SHAPE "total" DI-TOTAL(1)
+    CALL "nec-shape" USING RESPONSE-SHAPE DATASET
+    CALL "nec-shape-records" USING RESPONSE-SHAPE "items" ITEM-SHAPE DS-ITEM(1) DS-WANT
+    CALL "nec-shape-int" USING RESPONSE-SHAPE "count" DS-WANT.
 END PROGRAM arena.
 
 *> GET and POST /baseline11?a=..&b=..: the sum of a, b and a body's number, in
@@ -170,22 +338,34 @@ END PROGRAM echo.
 
 *> GET /json/{count}?m=..: the dataset's first count items, each with its total -
 *> price times quantity times m - written by the framework's JSON writer from the
-*> parsed dataset; gzipped by the framework when the client asks.
+*> dataset's records; gzipped by the framework when the client asks.
 IDENTIFICATION DIVISION.
 PROGRAM-ID. dataset-json.
 DATA DIVISION.
 WORKING-STORAGE SECTION.
 01 WANT                    BINARY-LONG.
-01 M                       BINARY-LONG.
 01 I                       BINARY-LONG.
-01 TOTAL                   BINARY-LONG.
 01 STATUS-500              BINARY-SHORT UNSIGNED VALUE 500.
+*> GnuCOBOL computes every product - COMPUTE, MULTIPLY - in GMP decimals, some 270
+*> instructions each, set up on every call of a program that has one. A product
+*> here is libgcc's 128-bit multiply, __multi3, whose low half - all of it, for
+*> these factors - comes back in one register: each factor is a low half and its
+*> sign as the high half.
+01 FACTOR-A                BINARY-DOUBLE.
+01 FACTOR-A-HIGH           BINARY-DOUBLE.
+01 FACTOR-B                BINARY-DOUBLE.
+01 FACTOR-B-HIGH           BINARY-DOUBLE.
+01 M-64                    BINARY-DOUBLE.
+01 M-HIGH                  BINARY-DOUBLE.
+01 HIGH-ZERO               BINARY-DOUBLE VALUE 0.
+01 HIGH-MINUS              BINARY-DOUBLE VALUE -1.
+01 PRODUCT                 USAGE POINTER.
+01 PRODUCT-N REDEFINES PRODUCT BINARY-DOUBLE.
 COPY "dataset.cpy".
 LINKAGE SECTION.
 COPY "necronomicon.cpy".
-COPY "nec-json-nodes.cpy".
 PROCEDURE DIVISION USING NEC-CTX.
-    IF DS-RESPONSE = 0
+    IF DS-LOADED NOT = "Y"
         MOVE STATUS-500 TO NEC-STATUS
         GOBACK
     END-IF
@@ -196,22 +376,41 @@ PROCEDURE DIVISION USING NEC-CTX.
     IF WANT > DS-ITEM-COUNT
         MOVE DS-ITEM-COUNT TO WANT
     END-IF
-    MOVE ZERO TO M
-    ADD 1 TO M
-    IF NEC-ARG-IS-INT(2)
-        MOVE NEC-ARG-INT(2) TO M
+    MOVE ZERO TO M-64
+    ADD 1 TO M-64
+    MOVE HIGH-ZERO TO M-HIGH
+    IF NEC-ARG-IS-NUM(2)
+        MOVE NEC-ARG-NUM(2) TO M-64
+        IF M-64 < 0
+            MOVE HIGH-MINUS TO M-HIGH
+        END-IF
     END-IF
-    SET ADDRESS OF NJ-NODES TO NJ-NODES-PTR OF DATASET-DOC
     PERFORM VARYING I FROM 1 BY 1 UNTIL I > WANT
-        COMPUTE TOTAL = NJ-INT-VALUE(DS-PRICE(I)) * NJ-INT-VALUE(DS-QUANTITY(I)) * M
-        MOVE ZERO TO NJ-INT-VALUE(DS-TOTAL(I))
-        ADD TOTAL TO NJ-INT-VALUE(DS-TOTAL(I))
+        *> total = price x quantity x m
+        MOVE ZERO TO FACTOR-A FACTOR-B
+        ADD DI-PRICE(I) TO FACTOR-A
+        ADD DI-QUANTITY(I) TO FACTOR-B
+        MOVE HIGH-ZERO TO FACTOR-A-HIGH FACTOR-B-HIGH
+        IF DI-PRICE(I) < 0
+            MOVE HIGH-MINUS TO FACTOR-A-HIGH
+        END-IF
+        IF DI-QUANTITY(I) < 0
+            MOVE HIGH-MINUS TO FACTOR-B-HIGH
+        END-IF
+        CALL "__multi3" USING BY VALUE FACTOR-A BY VALUE FACTOR-A-HIGH
+            BY VALUE FACTOR-B BY VALUE FACTOR-B-HIGH RETURNING PRODUCT
+        MOVE PRODUCT-N TO FACTOR-A
+        MOVE HIGH-ZERO TO FACTOR-A-HIGH
+        IF FACTOR-A < 0
+            MOVE HIGH-MINUS TO FACTOR-A-HIGH
+        END-IF
+        CALL "__multi3" USING BY VALUE FACTOR-A BY VALUE FACTOR-A-HIGH
+            BY VALUE M-64 BY VALUE M-HIGH RETURNING PRODUCT
+        MOVE PRODUCT-N TO DI-TOTAL(I)
     END-PERFORM
-    MOVE WANT TO NJ-LEN(DS-ITEMS)
-    MOVE ZERO TO NJ-INT-VALUE(DS-COUNT)
-    ADD WANT TO NJ-INT-VALUE(DS-COUNT)
+    MOVE WANT TO DS-WANT
     SET NEC-TYPE-JSON TO TRUE
-    CALL "nec-json-write" USING DATASET-DOC DS-RESPONSE NEC-OUT
+    CALL "nec-json-generate" USING RESPONSE-SHAPE DATASET NEC-OUT
     GOBACK.
 END PROGRAM dataset-json.
 
