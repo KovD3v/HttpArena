@@ -194,7 +194,7 @@ bad:
     return n;
 }
 
-static int opt_pin, opt_defer, opt_nodelay_listener, opt_et, opt_bufs, opt_rst, opt_once, opt_stats, me_worker;
+static int opt_pin, opt_defer, opt_nodelay_listener, opt_et, opt_bufs, opt_rst, opt_once, opt_stats, me_worker, opt_bufsize = 65536, opt_workers;
 static long st_req, st_conn, st_wait, st_ev;
 
 static int listener(void) {
@@ -204,7 +204,7 @@ static int listener(void) {
     setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &one, 4);
     if (opt_nodelay_listener) setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, 4);
     if (opt_defer) { int s = 1; setsockopt(fd, IPPROTO_TCP, TCP_DEFER_ACCEPT, &s, 4); }
-    if (opt_bufs) { int b = 65536; setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &b, 4); setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &b, 4); }
+    if (opt_bufs) { int b = opt_bufsize; setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &b, 4); setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &b, 4); }
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(8080)};
     if (bind(fd, (void *)&a, sizeof a) < 0) { perror("bind"); exit(1); }
     if (listen(fd, 65535) < 0) { perror("listen"); exit(1); }
@@ -492,11 +492,14 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "rst")) opt_rst = 1;
         if (!strcmp(argv[i], "once")) opt_once = 1;
         if (!strcmp(argv[i], "stats")) opt_stats = 1;
+        if (!strncmp(argv[i], "bufsize=", 8)) { opt_bufs = 1; opt_bufsize = atoi(argv[i] + 8); }
+        if (!strncmp(argv[i], "workers=", 8)) opt_workers = atoi(argv[i] + 8);
     }
     cpu_set_t set; CPU_ZERO(&set); sched_getaffinity(0, sizeof set, &set);
     int cpus[1024], n = 0;
     for (int i = 0; i < 1024; i++) if (CPU_ISSET(i, &set)) cpus[n++] = i;
     int me = 0;
+    if (opt_workers > 0 && opt_workers < n) n = opt_workers;
     for (int i = 1; i < n; i++) if (fork() == 0) { me = i; break; }
     me_worker = me;
     if (me == 0) { fprintf(stderr, "pot-proto: %s, %d processes:", mode, n); for (int i = 2; i < argc; i++) fprintf(stderr, " %s", argv[i]); fprintf(stderr, "\n"); }
