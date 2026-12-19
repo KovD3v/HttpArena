@@ -266,13 +266,17 @@ def record(s: dict, w: dict, cost_us: float | None, cpus: int) -> dict:
     tpl = [(t.get("latency_us") or {}).get("p99") for t in s.get("per_template") or []]
     _usec, cpu_pct = _window_cpu(w)
     mem = w.get("mem_kib")
+    # gcannon's rps counts every answer; this one the 2xx alone, as every
+    # adapter's does (MIN_2XX_SHARE, scripts/lib/common.sh)
+    answered, ok = s.get("responses"), (s.get("status") or {}).get("2xx")
+    rps = (s.get("rps") or 0) * (ok / answered if answered and ok is not None else 1)
     return {
         "step": s.get("step"),
         "retry": bool(s.get("retry")),
         "rate": rate,
         "load_pct": load_pct(rate, cost_us, cpus),
         "open": s.get("open"),
-        "rps": round(s.get("rps") or 0),
+        "rps": round(rps),
         "p50_us": lat.get("p50"),
         "p99_us": lat.get("p99"),
         "p999_us": lat.get("p999"),

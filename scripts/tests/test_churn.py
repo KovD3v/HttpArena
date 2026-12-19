@@ -264,7 +264,7 @@ FAKE = textwrap.dedent('''\
                       "per_template": [{"responses": 1, "latency_us": {"p50": 90, "p99": get_p99, "p999": get_p99}},
                                        {"responses": 1, "latency_us": {"p50": 400, "p99": 900, "p999": 1000}}],
                       "reconnects": 1, "retried": 0, "errors": {"connect": 0, "read": 0, "timeout": 0},
-                      "status": {"2xx": rate * 10, "3xx": 0, "4xx": 0 if ok else 3, "5xx": 0, "other": 0},
+                      "status": {"2xx": rate * 46 - (0 if ok else 3), "3xx": 0, "4xx": 0 if ok else 3, "5xx": 0, "other": 0},
                       "pass": ok, "fail": None if ok else "p99", "unknown_field": [1, 2]})
         seen.add(step)
     rates = json.loads(os.environ["FAKE_RATES"])
@@ -344,7 +344,7 @@ class ChurnRunTests(unittest.TestCase):
         # the last window that passed, step 4's
         self.assertEqual((d["last"]["step"], d["max_rate"]), (4, 5084))
         # the windows that passed: 2xx and reconnects of five
-        self.assertEqual(d["status"]["2xx"], (636 + 1589 + 5084 * 2) * 10)
+        self.assertEqual(d["status"]["2xx"], (636 + 1589 + 5084 * 2) * 46)
         self.assertEqual(d["status"]["4xx"], 0)
         self.assertEqual(d["reconnects"], 4)
         self.assertTrue(d["line"].startswith("held 4/5 steps (stopped: p99) | hold 5084/s, 80% of 64 CPUs: "

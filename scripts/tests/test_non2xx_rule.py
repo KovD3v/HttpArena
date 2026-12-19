@@ -206,6 +206,15 @@ class AdapterTests(unittest.TestCase):
         k = keys(adapter('gcannon_parse "" "$OUT"', "gcannon.sh", OUT=GCANNON).stdout)
         self.assertEqual((k["rps"], k["status_5xx"]), ("182566", "28827"))
 
+    def test_churn_rps_counts_2xx(self):
+        # a window of gcannon's session mode, through scripts/churn.py's record
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import churn
+        step = {"step": 1, "rate": 636, "responses": 600000, "rps": 20000.0, "pass": True,
+                "status": {"2xx": 594000, "3xx": 0, "4xx": 0, "5xx": 6000, "other": 0}}
+        self.assertEqual(churn.record(step, {}, None, 64)["rps"], 19800)
+
     def test_uneven_con_rps_counts_2xx(self):
         d = json.loads(UNEVEN_REPORT)
         d["status"].update({"2xx": 4019784 - 4020, "5xx": 4020})
