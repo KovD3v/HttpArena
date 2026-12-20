@@ -1,0 +1,29 @@
+{
+  "display_name": "genhttp-ioxide-accept-on",
+  "language": "C#",
+  "type": "emerging",
+  "mode": "standard",
+  "completeness": {
+    "routing": true,
+    "middleware": true,
+    "request": true,
+    "response": true
+  },
+  "engine": "ioxide",
+  "description": "Bench only, not for the board: genhttp-ioxide on ioxide built from MDA2AV/ioxide#797, with TcpOptions.AcceptBalance on at its defaults, so a busy reactor hands the sockets it accepts to less busy ones. Its pair, genhttp-ioxide-accept-off, is the same build with it off.",
+  "repo": "https://github.com/Kaliumhexacyanoferrat/GenHTTP",
+  "website": "https://genhttp.org/documentation/server/engines/ioxide/",
+  "enabled": false,
+  "spec": [
+    "h1",
+    "h2",
+    "h3",
+    "ws"
+  ],
+  "tests": [
+    "churn"
+  ],
+  "maintainers": [
+    "MDA2AV"
+  ]
+}
