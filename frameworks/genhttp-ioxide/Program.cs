@@ -73,9 +73,10 @@ var options = new EngineOptions
         //     cat /proc/sys/net/ipv4/tcp_available_ulp   # wanted: tls
         TxKernelTls = kernelTls,
 
-        // A client that sends nothing for 10 s, between requests or within one, is let go, and so is one that
-        // stops reading once a flush has waited 10 s. The held-connection profiles send every 4 s.
-        ReadTimeoutMs = 10_000,
+        // A client that sends nothing for 30 s, between requests or within one, is let go: churn's sessions
+        // pause between requests, and its rules keep an idle connection at least that long. One that stops
+        // reading once a flush has waited 10 s is let go too. The held-connection profiles send every 4 s.
+        ReadTimeoutMs = 30_000,
         SendTimeoutMs = 10_000,
 
         // A busy reactor hands connections to an idle one. Loads are compared every 750 ms, as a profile's
