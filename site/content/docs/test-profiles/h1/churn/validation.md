@@ -1,7 +1,7 @@
 ---
 title: Validation
 seo_title: "Connection Churn Benchmark: Validation Checks"
-description: "The checks validate.sh runs for the churn benchmark: the baseline suite, a listener on every loopback address, and the /spin endpoint."
+description: "The checks validate.sh runs for the churn benchmark: the baseline suite, a listener on every loopback address, the /spin endpoint, and connections kept open."
 ---
 
 Most sessions send the baseline GET to `/baseline11`, so `validate.sh` runs the [baseline checks](/docs/test-profiles/h1/baseline/validation/) for every framework subscribed to `churn`. These are its own.
@@ -39,3 +39,12 @@ Sends `GET /spin/{us}` with `{us}` drawn fresh between 20,000 and 60,000. Verifi
 Sends `GET /spin/40000` 25 times, one after another: a second of spinning. The server's CPU, read from its container's cgroup, has to grow by at least 800 ms over them.
 
 A server that sleeps for the time asked, or answers from a cache, passes every check above and fails this one. Where the cgroup can't be read (cgroup v1, rootless Docker), `validate.sh` skips it and says so.
+
+## Connections kept open
+
+Sends 200 baseline requests one after another on one connection, as many as the longest session sends, then nothing. Verifies:
+
+- every request is answered `200` on that connection, without `Connection: close`
+- the server neither closes the connection nor sends anything for 30 s after the last request
+
+An idle timeout under 30 s, a keep-alive limit of 200 requests or fewer, or a `Connection: close` fails it. The check takes 30 s.

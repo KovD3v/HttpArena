@@ -1612,6 +1612,24 @@ if has_test "churn"; then
     fi
 fi
 
+# ───── Kept connections ─────
+#
+# A reconnect places a churn session on a thread afresh: a free rebalance,
+# costing on loopback a connect, not the round trips and TLS handshake of a
+# real network. So churn asks a server to keep a session's connection open:
+# an idle timeout of 30 s or more, and no Connection: close or request limit
+# closing it sooner. One connection carries 200 requests, as many as the
+# longest session, then sits idle for 30 s.
+if has_test "churn"; then
+    echo "[test] connections kept open"
+    if KEEP_OUT=$(python3 "$SCRIPT_DIR/validate-keepalive.py" localhost "$PORT" 200 30 2>&1); then
+        echo "  PASS [200 requests on one connection, then 30s idle]"
+        PASS=$((PASS + 1))
+    else
+        fail_with_link "[200 requests on one connection, then 30s idle]: $KEEP_OUT" "$DOCS_BASE/h1/churn/validation"
+    fi
+fi
+
 # ───── JSON Processing (GET /json) ─────
 #
 # The old GET `json` profile was removed (`json` is now the POST round trip
