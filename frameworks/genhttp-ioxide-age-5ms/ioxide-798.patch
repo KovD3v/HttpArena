@@ -1,0 +1,100 @@
+diff --git a/src/ioxide/Connection/Tcp/TcpConnection.cs b/src/ioxide/Connection/Tcp/TcpConnection.cs
+index d583a230..d5515cc0 100644
+--- a/src/ioxide/Connection/Tcp/TcpConnection.cs
++++ b/src/ioxide/Connection/Tcp/TcpConnection.cs
+@@ -23,6 +23,33 @@ public sealed unsafe partial class TcpConnection
+     /// <summary>The listener port this connection was accepted on; set per accept.</summary>
+     public ushort ListenerPort { get; internal set; }
+ 
++    // The reactor's NowMs at accept, and the requests counted since, up to the limit: the connection's keep-alive limit
++    // (CountRequest).
++    internal long AcceptedMs;
++    private int _requests;
++
++    /// <summary>
++    /// Counts a request on this connection, and says whether it is to be the last: true once the connection has counted
++    /// <see cref="TcpOptions.MaxRequestsPerConnection"/>, this one included, or is
++    /// <see cref="TcpOptions.MaxConnectionAgeMs"/> old, and from then on. With neither set, the default, it is false.
++    /// </summary>
++    /// <remarks>
++    /// For the protocol on the connection, from its handler, once per request: ioxide itself never ends a connection for
++    /// it. An HTTP/1 server answers a request that is the last with <c>Connection: close</c>, and ends the connection after
++    /// that answer as for a client's <c>Connection: close</c>: its handler returns, and the FIN follows what it flushed.
++    /// <c>ioxide.http2</c> counts each stream, and at the last sends GOAWAY.
++    /// </remarks>
++    public bool CountRequest()
++    {
++        TcpOptions tcp = _reactor.Tcp;
++        if (_requests < tcp.MaxRequestsPerConnection)
++        {
++            _requests++;   // up to the limit, where it stays: true from then on, however many follow
++        }
++        return (tcp.MaxRequestsPerConnection > 0 && _requests == tcp.MaxRequestsPerConnection)
++            || (tcp.MaxConnectionAgeMs > 0 && _reactor.NowMs - AcceptedMs >= tcp.MaxConnectionAgeMs);
++    }
++
+     /// <summary>
+     /// The reader currently holding recv buffers taken out of this connection's queue, if any.
+     /// </summary>
+@@ -509,6 +536,7 @@ public sealed unsafe partial class TcpConnection
+         IncrementalMode = false;
+         SendOpFlags = 0x100;   // MSG_WAITALL; a kTLS connection re-sets this per handshake
+         ListenerPort = 0;
++        _requests = 0;
+     }
+ 
+     public void Dispose()
+diff --git a/src/ioxide/Reactor/Reactor.cs b/src/ioxide/Reactor/Reactor.cs
+index d68eb564..919ac550 100644
+--- a/src/ioxide/Reactor/Reactor.cs
++++ b/src/ioxide/Reactor/Reactor.cs
+@@ -79,6 +79,8 @@ public sealed unsafe partial class Reactor
+     private readonly bool _tcpEnabled;
+     private readonly UdpOptions _udp;
+ 
++    internal TcpOptions Tcp => _tcp;
++
+     // TcpConnection pool, reactor-thread-only. PoolMax × WriteSlabSize × ReactorCount bounds
+     // the reserved native memory.
+     private readonly int _poolMax;
+diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs
+index a3dbee52..7585a93a 100644
+--- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs
++++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs
+@@ -471,6 +471,7 @@ public sealed unsafe partial class Reactor
+         Track(conn);
+         conn.InitRefs();
+         conn.ListenerPort = port;
++        conn.AcceptedMs = NowMs;   // TcpOptions.MaxConnectionAgeMs runs from here
+         conn.BindSendOpFlags(_sendOpFlags);   // TcpOptions.SendWaitAll; the kTLS handoff clears it
+         SubmitRecvMultishot(conn, (ushort)conn.Generation, bgid);
+         _loadCard?.CountStarted();
+diff --git a/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs b/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
+index e4b3582c..e92d7e96 100644
+--- a/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
++++ b/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
+@@ -159,6 +159,24 @@ public sealed record TcpOptions
+     /// </remarks>
+     public int SendTimeoutMs { get; init; } = 60_000;
+ 
++    /// <summary>
++    /// The requests after which a connection's protocol ends it gracefully; 0, the default, sets no limit. ioxide parses no
++    /// protocol: the one on the connection counts them (<see cref="TcpConnection.CountRequest"/>), and the client comes
++    /// back on a new connection.
++    /// </summary>
++    /// <remarks>
++    /// A new connection is placed afresh, so the load of clients that keep theirs spreads over the reactors with time,
++    /// which placing them once can't do, for a reconnect, and a TLS handshake, each time.
++    /// </remarks>
++    public int MaxRequestsPerConnection { get; init; }
++
++    /// <summary>
++    /// The age, in milliseconds from its accept, past which a connection's next request is its last, as for
++    /// <see cref="MaxRequestsPerConnection"/>; 0, the default, sets no limit. Looked at only as a request is counted: a
++    /// connection idle past it stays until its next request, or until <see cref="ReadTimeoutMs"/> closes it.
++    /// </summary>
++    public int MaxConnectionAgeMs { get; init; }
++
+     /// <summary>
+     /// Lets a busy reactor hand a socket it accepts to a less busy one made from the same <see cref="ServerConfig"/> object,
+     /// which sets the connection up and runs its handler, a TLS handshake included, from the start. Null, the default,

@@ -1,0 +1,29 @@
+{
+  "display_name": "genhttp-ioxide-age-10ms",
+  "language": "C#",
+  "type": "emerging",
+  "mode": "standard",
+  "completeness": {
+    "routing": true,
+    "middleware": true,
+    "request": true,
+    "response": true
+  },
+  "engine": "ioxide",
+  "description": "Bench only, not for the board: genhttp-ioxide-accept-on (MDA2AV/ioxide#797's accept balancing at its defaults) plus #798's keep-alive limit, TcpOptions.MaxConnectionAgeMs = 10: a connection's request at 10 ms of age or past it is its last, so sessions keep coming back on new connections that accept balancing places afresh.",
+  "repo": "https://github.com/Kaliumhexacyanoferrat/GenHTTP",
+  "website": "https://genhttp.org/documentation/server/engines/ioxide/",
+  "enabled": false,
+  "spec": [
+    "h1",
+    "h2",
+    "h3",
+    "ws"
+  ],
+  "tests": [
+    "churn"
+  ],
+  "maintainers": [
+    "MDA2AV"
+  ]
+}
