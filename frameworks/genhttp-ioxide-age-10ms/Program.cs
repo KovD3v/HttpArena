@@ -31,7 +31,7 @@ Action<Reactor> onReactorStart = reactor =>
     if (Postgres.Enabled) Postgres.Start(reactor);
 };
 
-Console.WriteLine($"[accept-balance] {(acceptBalance ? "on" : "off")}, {reactors} reactors, max connection age {maxConnectionAgeMs} ms");
+Console.WriteLine($"[accept-balance] {(acceptBalance ? "on" : "off")}, {reactors} reactors, max connection age {maxConnectionAgeMs} ms, min lifetime 0 ms");
 
 // Every 30 s, while sockets are being handed on: how many so far, and how many reactors handed any.
 long lastForwarded = 0;
@@ -106,14 +106,19 @@ var options = new EngineOptions
         //     cat /proc/sys/net/ipv4/tcp_available_ulp   # wanted: tls
         TxKernelTls = kernelTls,
 
-        // A client that sends nothing for 10 s, between requests or within one, is let go, and so is one that
-        // stops reading once a flush has waited 10 s. The held-connection profiles send every 4 s.
-        ReadTimeoutMs = 10_000,
+        // A client that sends nothing for 30 s, between requests or within one, is let go: churn's sessions
+        // pause between requests, and its rules keep an idle connection at least that long. One that stops
+        // reading once a flush has waited 10 s is let go too. The held-connection profiles send every 4 s.
+        ReadTimeoutMs = 30_000,
         SendTimeoutMs = 10_000,
 
-        // A busy reactor hands the sockets it accepts to less busy ones, with ioxide#797's defaults. ioxide#799
+        // A busy reactor hands the sockets it accepts to less busy ones, with ioxide#797's defaults but one. ioxide#799
         // removed Rebalance, which moved connections that were already placed.
-        AcceptBalance = acceptBalance ? new AcceptBalanceOptions() : null,
+        //
+        // MinLifetimeMs 0: by default (4 s) no reactor hands anything on while the server's connections live under 4 s
+        // on average, and with MaxConnectionAgeMs at 5 or 10 ms they live milliseconds. Left at 4 s, the first run of
+        // these two handed on no socket at all: every reconnect stayed where the kernel's hash put it.
+        AcceptBalance = acceptBalance ? new AcceptBalanceOptions { MinLifetimeMs = 0 } : null,
 
         // A connection's request at this age or past it is its last, answered with Connection: close (ioxide#798):
         // the client comes back on a new connection, which accept balancing places afresh.
