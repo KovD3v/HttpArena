@@ -349,6 +349,9 @@ run_one() {
             | grep -Ev '^(Warm-up|Main benchmark duration|Stopped all clients|progress: [0-9]+% of clients started|spawning thread #[0-9]+|[0-9]*Warm-up phase is over for thread #[0-9]+)' || true
         cooldown "${COOLDOWN_RUN:-0}" "after the warm-up"
     done
+    # A host profile may warm the server up further (host_warmup in
+    # scripts/lib/hosts/<name>.sh, e.g. rpi.sh's JIT warm-up). Unmeasured.
+    if declare -F host_warmup >/dev/null; then host_warmup "$endpoint" "$tool"; fi
 
     # ── Best-of-N runs ──────────────────────────────────────────────────
     #
