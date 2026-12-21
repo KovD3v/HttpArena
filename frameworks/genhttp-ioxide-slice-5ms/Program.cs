@@ -53,6 +53,27 @@ using var forwardLog = new System.Threading.Timer(_ =>
     lastForwarded = total;
 }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
 
+// Every 30 s (bench counters on ioxide#795): the reactors' passes in the 30 s, how many outlived the slice by the
+// fine clock, how many slices were taken, and the longest pass. A slice is taken between two completions once
+// PassWatch flags a pass past the slice, so passes over the slice with few slices taken mean the flag came late.
+long lastPasses = 0, lastOver = 0, lastSlices = 0;
+using var sliceLog = new System.Threading.Timer(_ =>
+{
+    long passes = 0, over = 0, slices = 0, longestNs = 0;
+    lock (started)
+    {
+        foreach (var r in started)
+        {
+            passes += r.PassCount;
+            over += r.PassesOverSlice;
+            slices += r.SlicesTaken;
+            longestNs = Math.Max(longestNs, r.TakeLongestPassNs());
+        }
+    }
+    Console.WriteLine($"[slice] +{passes - lastPasses} passes, +{over - lastOver} over {passSliceMs} ms, +{slices - lastSlices} slices taken in 30 s; longest pass {longestNs / 1_000_000.0:F1} ms");
+    lastPasses = passes; lastOver = over; lastSlices = slices;
+}, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+
 // The engine buffers a whole response in one write slab; static assets can exceed the 16 KB default.
 // Size the slab above the largest asset (plus GenHTTP's 64 KB file-copy buffer) - only when static is
 // mounted, so the high-connection profiles keep the small per-connection buffer.

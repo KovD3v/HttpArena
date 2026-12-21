@@ -73,10 +73,10 @@ index 00000000..b41f36b9
 +}
 diff --git a/src/ioxide/Reactor/Loop/Reactor.Loop.Slice.cs b/src/ioxide/Reactor/Loop/Reactor.Loop.Slice.cs
 new file mode 100644
-index 00000000..c2d4584d
+index 00000000..7553b96e
 --- /dev/null
 +++ b/src/ioxide/Reactor/Loop/Reactor.Loop.Slice.cs
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,142 @@
 +namespace ioxide;
 +
 +// Loop - a pass's slice (ServerConfig.PassSliceMs)
@@ -103,6 +103,14 @@ index 00000000..c2d4584d
 +    // none from the other tickers, which a pass that keeps outliving the tick would otherwise starve.
 +    private long _passTickDueMs;
 +
++    // Bench counters (HttpArena #2099, not part of #795): every pass, the passes that outlived the slice by the fine clock,
++    // the slices taken, and the longest pass since the last look. Written by the reactor, read by the entry's 30 s log.
++    private long _passCount, _passesOverSlice, _slicesTaken, _longestPassNs, _passBeganNs;
++    public long PassCount => Volatile.Read(ref _passCount);
++    public long PassesOverSlice => Volatile.Read(ref _passesOverSlice);
++    public long SlicesTaken => Volatile.Read(ref _slicesTaken);
++    public long TakeLongestPassNs() => Interlocked.Exchange(ref _longestPassNs, 0);
++
 +    // PassWatch, every millisecond: a pass that began a slice or more ago is flagged.
 +    internal void WatchPass(long nowMs)
 +    {
@@ -120,6 +128,7 @@ index 00000000..c2d4584d
 +        {
 +            Volatile.Write(ref _sliceDueFor, 0);
 +            Volatile.Write(ref _passSince, NowMs);
++            _passBeganNs = Native.MonotonicNs;
 +        }
 +    }
 +
@@ -129,6 +138,16 @@ index 00000000..c2d4584d
 +        if (_passSliceMs > 0)
 +        {
 +            Volatile.Write(ref _passSince, 0);
++            long passNs = Native.MonotonicNs - _passBeganNs;
++            Volatile.Write(ref _passCount, _passCount + 1);
++            if (passNs >= _passSliceMs * 1_000_000L)
++            {
++                Volatile.Write(ref _passesOverSlice, _passesOverSlice + 1);
++            }
++            if (passNs > Volatile.Read(ref _longestPassNs))
++            {
++                Volatile.Write(ref _longestPassNs, passNs);
++            }
 +        }
 +    }
 +
@@ -196,6 +215,7 @@ index 00000000..c2d4584d
 +
 +        Volatile.Write(ref _sliceDueFor, 0);
 +        Volatile.Write(ref _passSince, NowMs);
++        Volatile.Write(ref _slicesTaken, _slicesTaken + 1);
 +        return true;
 +    }
 +}
