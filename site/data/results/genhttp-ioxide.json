@@ -213,28 +213,28 @@
     "churn-524288": {
       "framework": "genhttp-ioxide",
       "language": "C#",
-      "rps": 245586,
+      "rps": 245251,
       "avg_latency": "",
-      "p99_latency": "211400.0us",
+      "p99_latency": "233500.0us",
       "max_latency": "",
-      "cpu": "5980.3%",
-      "memory": "14987.9MiB",
+      "cpu": "5970.9%",
+      "memory": "14522.8MiB",
       "connections": 524288,
       "threads": 64,
       "duration": "30s",
       "pipeline": 1,
       "bandwidth": "0",
-      "input_bw": "14.05MB/s",
-      "reconnects": 301846,
-      "status_2xx": 99696306,
+      "input_bw": "14.03MB/s",
+      "reconnects": 12,
+      "status_2xx": 99701330,
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0,
-      "p50_latency": "30300.0us",
-      "p99_9_latency": "302000.0us",
+      "p50_latency": "30700.0us",
+      "p99_9_latency": "325200.0us",
       "churn_steps_held": 19,
       "churn_steps_total": 19,
-      "churn_get_p99_us": 245900,
+      "churn_get_p99_us": 137000,
       "churn_stopped": "end",
       "churn_steps": [
         {
@@ -244,15 +244,15 @@
           "fail": null,
           "rps": 8403,
           "tpl_p99_us": [
-            3761,
-            4090,
-            6673,
-            15700
+            3723,
+            3677,
+            6068,
+            15200
           ],
-          "connect_p99_us": 65,
-          "reconnects": 349,
-          "cpu_pct": 220.2,
-          "busiest_pct": 5.5
+          "connect_p99_us": 63,
+          "reconnects": 0,
+          "cpu_pct": 219.9,
+          "busiest_pct": 6.4
         },
         {
           "step": 2,
@@ -261,134 +261,134 @@
           "fail": null,
           "rps": 26273,
           "tpl_p99_us": [
-            9558,
-            9893,
+            9438,
+            9696,
             12100,
-            21800
+            22000
           ],
-          "connect_p99_us": 68,
-          "reconnects": 1671,
-          "cpu_pct": 658.3,
-          "busiest_pct": 15.6
+          "connect_p99_us": 67,
+          "reconnects": 0,
+          "cpu_pct": 657.9,
+          "busiest_pct": 15.5
         },
         {
           "step": 3,
           "rate": 1907,
           "pass": true,
           "fail": null,
-          "rps": 50292,
+          "rps": 50286,
           "tpl_p99_us": [
-            14500,
-            14600,
-            16800,
-            26800
+            14800,
+            15200,
+            17200,
+            27800
           ],
-          "connect_p99_us": 72,
-          "reconnects": 3707,
-          "cpu_pct": 1277.2,
-          "busiest_pct": 28.3
+          "connect_p99_us": 71,
+          "reconnects": 1,
+          "cpu_pct": 1275.3,
+          "busiest_pct": 30.9
         },
         {
           "step": 4,
           "rate": 2542,
           "pass": true,
           "fail": null,
-          "rps": 77393,
+          "rps": 77392,
           "tpl_p99_us": [
-            17900,
-            18100,
-            19900,
+            18000,
+            18200,
+            20000,
             31800
           ],
           "connect_p99_us": 77,
-          "reconnects": 6131,
-          "cpu_pct": 1921.5,
-          "busiest_pct": 39.7
+          "reconnects": 0,
+          "cpu_pct": 1920.0,
+          "busiest_pct": 39.1
         },
         {
           "step": 5,
           "rate": 3178,
           "pass": true,
           "fail": null,
-          "rps": 105964,
+          "rps": 105961,
           "tpl_p99_us": [
-            24400,
-            24800,
-            27000,
-            38800
+            23300,
+            23600,
+            26000,
+            35500
           ],
           "connect_p99_us": 85,
-          "reconnects": 8762,
-          "cpu_pct": 2585.6,
-          "busiest_pct": 51.5
+          "reconnects": 1,
+          "cpu_pct": 2583.0,
+          "busiest_pct": 47.4
         },
         {
           "step": 6,
           "rate": 3813,
           "pass": true,
           "fail": null,
-          "rps": 134559,
+          "rps": 134568,
           "tpl_p99_us": [
-            31700,
-            32000,
-            34200,
-            45900
+            32700,
+            33100,
+            35300,
+            47700
           ],
-          "connect_p99_us": 91,
-          "reconnects": 11483,
-          "cpu_pct": 3280.5,
-          "busiest_pct": 59.3
+          "connect_p99_us": 90,
+          "reconnects": 0,
+          "cpu_pct": 3279.0,
+          "busiest_pct": 62.0
         },
         {
           "step": 7,
           "rate": 4449,
           "pass": true,
           "fail": null,
-          "rps": 164151,
+          "rps": 164168,
           "tpl_p99_us": [
-            44100,
-            44600,
-            47000,
-            59600
+            41900,
+            42000,
+            44300,
+            55300
           ],
-          "connect_p99_us": 97,
-          "reconnects": 14102,
-          "cpu_pct": 3987.8,
-          "busiest_pct": 72.0
+          "connect_p99_us": 96,
+          "reconnects": 0,
+          "cpu_pct": 3985.9,
+          "busiest_pct": 71.4
         },
         {
           "step": 8,
           "rate": 5084,
           "pass": true,
           "fail": null,
-          "rps": 192982,
+          "rps": 192987,
           "tpl_p99_us": [
-            56300,
             56900,
-            58900,
-            69700
+            57800,
+            59900,
+            72100
           ],
-          "connect_p99_us": 104,
-          "reconnects": 16831,
-          "cpu_pct": 4644.0,
-          "busiest_pct": 79.8
+          "connect_p99_us": 105,
+          "reconnects": 1,
+          "cpu_pct": 4643.9,
+          "busiest_pct": 79.4
         },
         {
           "step": 9,
           "rate": 5084,
           "pass": true,
           "fail": null,
-          "rps": 213513,
+          "rps": 213474,
           "tpl_p99_us": [
-            73400,
-            73600,
-            75400,
-            87500
+            76000,
+            76900,
+            79700,
+            91400
           ],
           "connect_p99_us": 110,
-          "reconnects": 19329,
-          "cpu_pct": 5128.9,
-          "busiest_pct": 85.3
+          "reconnects": 2,
+          "cpu_pct": 5122.4,
+          "busiest_pct": 89.8
         },
         {
           "step": 10,
@@ -397,168 +397,168 @@
           "fail": null,
           "rps": 225019,
           "tpl_p99_us": [
-            94500,
-            94400,
-            96900,
-            111300
+            94000,
+            94000,
+            95900,
+            113000
           ],
-          "connect_p99_us": 113,
-          "reconnects": 20481,
-          "cpu_pct": 5410.5,
-          "busiest_pct": 91.5
+          "connect_p99_us": 112,
+          "reconnects": 1,
+          "cpu_pct": 5406.6,
+          "busiest_pct": 91.8
         },
         {
           "step": 11,
           "rate": 5084,
           "pass": true,
           "fail": null,
-          "rps": 230550,
+          "rps": 230799,
           "tpl_p99_us": [
-            121000,
-            121300,
-            124600,
-            137200
+            116900,
+            117700,
+            121800,
+            137000
           ],
           "connect_p99_us": 114,
-          "reconnects": 21241,
-          "cpu_pct": 5593.7,
-          "busiest_pct": 97.2
+          "reconnects": 2,
+          "cpu_pct": 5598.2,
+          "busiest_pct": 95.6
         },
         {
           "step": 12,
           "rate": 5084,
           "pass": true,
           "fail": null,
-          "rps": 233100,
+          "rps": 233451,
           "tpl_p99_us": [
-            156900,
-            157200,
-            159300,
-            173700
+            132100,
+            132200,
+            135100,
+            148800
           ],
-          "connect_p99_us": 114,
-          "reconnects": 21964,
-          "cpu_pct": 5660.9,
-          "busiest_pct": 98.4
+          "connect_p99_us": 115,
+          "reconnects": 0,
+          "cpu_pct": 5667.4,
+          "busiest_pct": 98.0
         },
         {
           "step": 13,
           "rate": 5084,
           "pass": true,
           "fail": null,
-          "rps": 234751,
+          "rps": 234835,
           "tpl_p99_us": [
-            177700,
-            177000,
-            183000,
-            201000
+            128000,
+            128400,
+            131500,
+            141500
           ],
-          "connect_p99_us": 116,
-          "reconnects": 22350,
-          "cpu_pct": 5667.1,
-          "busiest_pct": 99.6
+          "connect_p99_us": 114,
+          "reconnects": 2,
+          "cpu_pct": 5670.3,
+          "busiest_pct": 99.2
         },
         {
           "step": 14,
           "rate": 5084,
           "pass": true,
           "fail": null,
-          "rps": 235490,
+          "rps": 235608,
           "tpl_p99_us": [
-            151100,
-            151500,
-            155000,
-            170100
+            129600,
+            131000,
+            132900,
+            144500
           ],
-          "connect_p99_us": 114,
-          "reconnects": 22077,
-          "cpu_pct": 5710.7,
-          "busiest_pct": 99.4
+          "connect_p99_us": 113,
+          "reconnects": 0,
+          "cpu_pct": 5708.5,
+          "busiest_pct": 98.0
         },
         {
           "step": 15,
           "rate": 5084,
           "pass": true,
           "fail": null,
-          "rps": 235421,
+          "rps": 235787,
           "tpl_p99_us": [
-            245900,
-            255600,
-            258500,
-            291200
+            137000,
+            137200,
+            139000,
+            157700
           ],
-          "connect_p99_us": 114,
-          "reconnects": 21916,
-          "cpu_pct": 5691.7,
-          "busiest_pct": 100.0
+          "connect_p99_us": 115,
+          "reconnects": 1,
+          "cpu_pct": 5694.4,
+          "busiest_pct": 99.3
         },
         {
           "step": 16,
           "rate": 5084,
           "pass": true,
           "fail": null,
-          "rps": 235507,
+          "rps": 235514,
           "tpl_p99_us": [
-            192700,
-            194900,
-            200800,
-            211100
+            136800,
+            138100,
+            140400,
+            153000
           ],
-          "connect_p99_us": 116,
-          "reconnects": 22018,
-          "cpu_pct": 5701.6,
-          "busiest_pct": 100.0
+          "connect_p99_us": 115,
+          "reconnects": 0,
+          "cpu_pct": 5703.9,
+          "busiest_pct": 97.6
         },
         {
           "step": 17,
           "rate": 5084,
           "pass": true,
           "fail": null,
-          "rps": 235121,
+          "rps": 234880,
           "tpl_p99_us": [
-            174400,
-            177900,
-            181200,
-            188000
+            129700,
+            129800,
+            133500,
+            144900
           ],
-          "connect_p99_us": 114,
-          "reconnects": 21856,
-          "cpu_pct": 5705.5,
-          "busiest_pct": 99.7
+          "connect_p99_us": 115,
+          "reconnects": 0,
+          "cpu_pct": 5683.5,
+          "busiest_pct": 98.2
         },
         {
           "step": 18,
           "rate": 5402,
           "pass": true,
           "fail": null,
-          "rps": 238697,
+          "rps": 238288,
           "tpl_p99_us": [
-            167400,
-            168200,
-            169600,
-            182300
+            166200,
+            167300,
+            173500,
+            185600
           ],
-          "connect_p99_us": 116,
-          "reconnects": 22467,
-          "cpu_pct": 5823.0,
-          "busiest_pct": 99.9
+          "connect_p99_us": 118,
+          "reconnects": 0,
+          "cpu_pct": 5800.1,
+          "busiest_pct": 100.0
         },
         {
           "step": 19,
           "rate": 5720,
           "pass": true,
           "fail": null,
-          "rps": 245586,
+          "rps": 245251,
           "tpl_p99_us": [
-            210800,
-            212200,
-            215300,
-            227000
+            232900,
+            233900,
+            237300,
+            256500
           ],
           "connect_p99_us": 118,
-          "reconnects": 23111,
-          "cpu_pct": 5980.3,
-          "busiest_pct": 99.7
+          "reconnects": 1,
+          "cpu_pct": 5970.9,
+          "busiest_pct": 100.0
         }
       ]
     },
