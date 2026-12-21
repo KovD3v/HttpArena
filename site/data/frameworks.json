@@ -1084,6 +1084,36 @@
       "response": true
     }
   },
+  "genhttp-ioxide-age-10ms": {
+    "dir": "genhttp-ioxide-age-10ms",
+    "description": "Bench only, not for the board: genhttp-ioxide-accept-on (MDA2AV/ioxide#797's accept balancing at its defaults) plus #798's keep-alive limit, TcpOptions.MaxConnectionAgeMs = 10: a connection's request at 10 ms of age or past it is its last, so sessions keep coming back on new connections that accept balancing places afresh.",
+    "repo": "https://github.com/Kaliumhexacyanoferrat/GenHTTP",
+    "type": "emerging",
+    "engine": "ioxide",
+    "mode": "standard",
+    "website": "https://genhttp.org/documentation/server/engines/ioxide/",
+    "completeness": {
+      "routing": true,
+      "middleware": true,
+      "request": true,
+      "response": true
+    }
+  },
+  "genhttp-ioxide-age-5ms": {
+    "dir": "genhttp-ioxide-age-5ms",
+    "description": "Bench only, not for the board: genhttp-ioxide-accept-on (MDA2AV/ioxide#797's accept balancing at its defaults) plus #798's keep-alive limit, TcpOptions.MaxConnectionAgeMs = 5: a connection's request at 5 ms of age or past it is its last, so sessions keep coming back on new connections that accept balancing places afresh.",
+    "repo": "https://github.com/Kaliumhexacyanoferrat/GenHTTP",
+    "type": "emerging",
+    "engine": "ioxide",
+    "mode": "standard",
+    "website": "https://genhttp.org/documentation/server/engines/ioxide/",
+    "completeness": {
+      "routing": true,
+      "middleware": true,
+      "request": true,
+      "response": true
+    }
+  },
   "genhttp-ioxide": {
     "dir": "genhttp-ioxide",
     "description": "GenHTTP, the modular C# web server, running on ioxide: an io_uring, thread-per-core runtime that plugs in as GenHTTP's server engine in place of the default socket engine. GenHTTP provides routing, serialization and its modules; ioxide owns the connections, TLS, HTTP/2 and HTTP/3, with Postgres access on the same ring through ioxide.pg.",
