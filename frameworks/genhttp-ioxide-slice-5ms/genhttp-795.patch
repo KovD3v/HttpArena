@@ -1,0 +1,97 @@
+diff --git a/Engine/Ioxide/EngineOptions.cs b/Engine/Ioxide/EngineOptions.cs
+index f827dcc..e97a33b 100644
+--- a/Engine/Ioxide/EngineOptions.cs
++++ b/Engine/Ioxide/EngineOptions.cs
+@@ -28,6 +28,12 @@ public sealed record ReactorOptions
+     public int RecvSlots { get; init; } = 4096;
+ 
+     public IncrementalOptions? Incremental { get; init; }
++
++    /// <summary>
++    /// How long a reactor goes through one pass's completions before it hands the kernel the sends they
++    /// queued (ioxide's ServerConfig.PassSliceMs, MDA2AV/ioxide#795). 0 turns it off.
++    /// </summary>
++    public int PassSliceMs { get; init; } = 5;
+ }
+ 
+ /// <summary>The TCP listener and its TLS, from the listen backlog to the kTLS switches.</summary>
+@@ -161,21 +167,14 @@ public sealed record TcpTransportOptions
+     public int SendTimeoutMs { get; init; }
+ 
+     /// <summary>
+-    /// Lets a busy reactor give connections to an idle one. Off by default.
++    /// Lets a busy reactor hand the sockets it accepts to less busy ones. Off (null) by default.
+     /// </summary>
+     /// <remarks>
+     /// The kernel spreads connections over the reactors as they connect, so the busy ones can all end up on a few of
+-    /// them while the other cores idle. With this on, the reactors compare their loads every
+-    /// <see cref="RebalanceIntervalMs"/>, and a busy one hands connections, between their requests, to an idle one. A
+-    /// connection that alone keeps its reactor busy stays where it is.
++    /// them while the other cores idle. With this set, a reactor that reads busy hands new sockets to lighter ones; a
++    /// connection, once placed, stays where it is.
+     /// </remarks>
+-    public bool Rebalance { get; init; }
+-
+-    /// <summary>
+-    /// How often, with <see cref="Rebalance"/>, the reactors compare their loads, in milliseconds. A minute by default;
+-    /// a load that shifts every few seconds, as in a benchmark, wants something like 750.
+-    /// </summary>
+-    public int RebalanceIntervalMs { get; init; } = 60_000;
++    public global::ioxide.AcceptBalanceOptions? AcceptBalance { get; init; }
+ }
+ 
+ /// <summary>The QUIC transport: its timeouts, how datagrams are routed, and the UDP socket.</summary>
+diff --git a/Engine/Ioxide/Infrastructure/Server.Tcp.cs b/Engine/Ioxide/Infrastructure/Server.Tcp.cs
+index 310ac38..525fd36 100644
+--- a/Engine/Ioxide/Infrastructure/Server.Tcp.cs
++++ b/Engine/Ioxide/Infrastructure/Server.Tcp.cs
+@@ -60,8 +60,7 @@ public sealed partial class Server
+             ReadTimeoutMs = _engineOptions.Tcp.ReadTimeoutMs,
+             SendTimeoutMs = _engineOptions.Tcp.SendTimeoutMs,
+ 
+-            Rebalance = _engineOptions.Tcp.Rebalance,
+-            RebalanceIntervalMs = _engineOptions.Tcp.RebalanceIntervalMs,
++            AcceptBalance = _engineOptions.Tcp.AcceptBalance,
+         },
+     };
+ }
+diff --git a/Engine/Ioxide/Infrastructure/Server.cs b/Engine/Ioxide/Infrastructure/Server.cs
+index 9c180f4..b3e206f 100644
+--- a/Engine/Ioxide/Infrastructure/Server.cs
++++ b/Engine/Ioxide/Infrastructure/Server.cs
+@@ -270,6 +270,7 @@ public sealed partial class Server : IServer
+             RecvBufferSize = _engineOptions.Reactor.RecvBufferSize,
+             RecvSlots = _engineOptions.Reactor.RecvSlots,
+             Incremental = _engineOptions.Reactor.Incremental,
++            PassSliceMs = _engineOptions.Reactor.PassSliceMs,
+ 
+             DualStack = _dualStack,
+ 
+diff --git a/Engine/Ioxide/Protocol/Drivers/Tcp/Http1Driver.cs b/Engine/Ioxide/Protocol/Drivers/Tcp/Http1Driver.cs
+index c251edb..f976285 100644
+--- a/Engine/Ioxide/Protocol/Drivers/Tcp/Http1Driver.cs
++++ b/Engine/Ioxide/Protocol/Drivers/Tcp/Http1Driver.cs
+@@ -51,8 +51,8 @@ internal static class Http1Driver
+         var request = RentRequest();
+         var into = request.Source;
+ 
+-        // The reactor serving the connection, also once it has moved to another one: the handler may come back on any thread.
+-        var host = conn.RingHost;
++        // The reactor serving the connection, which it never leaves: the handler may come back on any thread.
++        IoRingHost host = conn.Reactor;
+ 
+         Exception? fault = null;
+ 
+diff --git a/Engine/Ioxide/Protocol/Drivers/Tcp/TcpDriver.cs b/Engine/Ioxide/Protocol/Drivers/Tcp/TcpDriver.cs
+index 20ed593..6df89ad 100644
+--- a/Engine/Ioxide/Protocol/Drivers/Tcp/TcpDriver.cs
++++ b/Engine/Ioxide/Protocol/Drivers/Tcp/TcpDriver.cs
+@@ -87,7 +87,7 @@ internal static partial class TcpDriver
+         {
+             try
+             {
+-                await Http2Driver.RunAsync(server, endPoint, pipe, http2Options, remoteAddress, endPoint.Secure, conn.RingHost, peer);
++                await Http2Driver.RunAsync(server, endPoint, pipe, http2Options, remoteAddress, endPoint.Secure, conn.Reactor, peer);
+             }
+             finally
+             {

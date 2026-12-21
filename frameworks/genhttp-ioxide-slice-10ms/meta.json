@@ -1,0 +1,29 @@
+{
+  "display_name": "genhttp-ioxide-slice-10ms",
+  "language": "C#",
+  "type": "emerging",
+  "mode": "standard",
+  "completeness": {
+    "routing": true,
+    "middleware": true,
+    "request": true,
+    "response": true
+  },
+  "engine": "ioxide",
+  "description": "Bench only, not for the board: genhttp-ioxide-accept-on (ioxide built from MDA2AV/ioxide#797, accept balancing on) with #795 applied on top and ServerConfig.PassSliceMs at 10: a pass that outlives 10 ms hands the kernel the sends it queued before it goes on.",
+  "repo": "https://github.com/Kaliumhexacyanoferrat/GenHTTP",
+  "website": "https://genhttp.org/documentation/server/engines/ioxide/",
+  "enabled": false,
+  "spec": [
+    "h1",
+    "h2",
+    "h3",
+    "ws"
+  ],
+  "tests": [
+    "churn"
+  ],
+  "maintainers": [
+    "MDA2AV"
+  ]
+}

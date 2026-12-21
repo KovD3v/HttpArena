@@ -1,0 +1,347 @@
+diff --git a/src/ioxide/Reactor/Loop/PassWatch.cs b/src/ioxide/Reactor/Loop/PassWatch.cs
+new file mode 100644
+index 00000000..b41f36b9
+--- /dev/null
++++ b/src/ioxide/Reactor/Loop/PassWatch.cs
+@@ -0,0 +1,67 @@
++namespace ioxide;
++
++/// <summary>
++/// The one thread that tells a reactor its pass has outlived its slice (<see cref="ServerConfig.PassSliceMs"/>), so that
++/// the reactor reads a flag between two completions instead of the clock. Every millisecond it reads the clock once and
++/// looks at each reactor watched: one whose pass began a slice or more ago is flagged. It runs while a reactor with a
++/// slice runs, and ends with the last of them.
++/// </summary>
++/// <remarks>
++/// The reactor pays one load of a field it alone writes otherwise, after each completion of a pass but its last; the
++/// thread pays a wake a millisecond, about 1.5 us. Reading the clock after every completion instead cost the reactor
++/// 2 to 3 ns each. The slice is then as late as this thread's wake, about a millisecond more.
++/// </remarks>
++internal static class PassWatch
++{
++    private static readonly Lock Gate = new();
++    private static Reactor[] _watched = [];
++    private static Thread? _thread;
++
++    internal static void Watch(Reactor reactor)
++    {
++        lock (Gate)
++        {
++            _watched = [.. _watched, reactor];
++            if (_thread is null)
++            {
++                _thread = new Thread(Run) { IsBackground = true, Name = "ioxide pass watch" };
++                _thread.Start();
++            }
++        }
++    }
++
++    internal static void Unwatch(Reactor reactor)
++    {
++        lock (Gate)
++        {
++            _watched = Array.FindAll(_watched, r => !ReferenceEquals(r, reactor));
++        }
++    }
++
++    private static void Run()
++    {
++        while (true)
++        {
++            Thread.Sleep(1);
++            Reactor[] watched = Volatile.Read(ref _watched);
++            if (watched.Length == 0)
++            {
++                lock (Gate)
++                {
++                    if (_watched.Length == 0)
++                    {
++                        _thread = null;   // a reactor that starts from here on starts a new one
++                        return;
++                    }
++                }
++                continue;
++            }
++
++            long now = Native.MonotonicMs;
++            foreach (Reactor reactor in watched)
++            {
++                reactor.WatchPass(now);
++            }
++        }
++    }
++}
+diff --git a/src/ioxide/Reactor/Loop/Reactor.Loop.Slice.cs b/src/ioxide/Reactor/Loop/Reactor.Loop.Slice.cs
+new file mode 100644
+index 00000000..c2d4584d
+--- /dev/null
++++ b/src/ioxide/Reactor/Loop/Reactor.Loop.Slice.cs
+@@ -0,0 +1,122 @@
++namespace ioxide;
++
++// Loop - a pass's slice (ServerConfig.PassSliceMs)
++public sealed unsafe partial class Reactor
++{
++    private readonly int _passSliceMs;   // ServerConfig.PassSliceMs; 0: off
++
++    // When this pass, or its slice since the last SliceOver, began, on Native.MonotonicMs: 0 between passes. Written by
++    // the reactor, read by PassWatch.
++    private long _passSince;
++
++    // The _passSince PassWatch found a slice old: set by PassWatch, cleared by the reactor. A flag for an earlier pass
++    // (set after that pass ended) names another start, and is dropped.
++    private long _sliceDueFor;
++
++    // The rebalancer's tick (TcpOptions.Rebalance), the one ticker a pass runs between two of its completions, as it comes
++    // due: the rebalancer's own reading is the busiest reactor's, whose passes are the long ones. Every other ticker waits
++    // for the pass to end: a timeout sweep run between two completions could judge a connection idle whose data is in the
++    // same batch, not yet dispatched. The same delegate is among the tickers: RunDueTickers knows it by reference.
++    // Merged onto MDA2AV/ioxide#797 after #799 removed Rebalance: nothing sets it, so a slice only sends what it queued.
++    private Action? _passTicker = null;
++
++    // When _passTicker is next due, within a pass or at its end: a turn of its own, so that running it within a pass takes
++    // none from the other tickers, which a pass that keeps outliving the tick would otherwise starve.
++    private long _passTickDueMs;
++
++    // PassWatch, every millisecond: a pass that began a slice or more ago is flagged.
++    internal void WatchPass(long nowMs)
++    {
++        long since = Volatile.Read(ref _passSince);
++        if (since != 0 && nowMs - since >= _passSliceMs)
++        {
++            Volatile.Write(ref _sliceDueFor, since);
++        }
++    }
++
++    // A pass begins: what PassWatch flagged for an earlier one goes, and the slice starts.
++    private void BeginPass()
++    {
++        if (_passSliceMs > 0)
++        {
++            Volatile.Write(ref _sliceDueFor, 0);
++            Volatile.Write(ref _passSince, NowMs);
++        }
++    }
++
++    // A pass ends: nothing for PassWatch to look at until the next.
++    private void EndPass()
++    {
++        if (_passSliceMs > 0)
++        {
++            Volatile.Write(ref _passSince, 0);
++        }
++    }
++
++    // A pass's completions from first on, until they are done or the pass outlives its slice between two of them: returns
++    // the next one to dispatch. One loop a dispatcher, as the loop had them, so no completion pays for the choice; each
++    // after the first but a pass's last pays one load of _sliceDueFor, which is 0 with the slice off.
++    private uint DispatchSharedRingFrom(uint first, uint ready)
++    {
++        for (uint i = first; i < ready; i++)
++        {
++            DispatchSharedRing(in _ring.CqeAt(i));
++            if (Volatile.Read(ref _sliceDueFor) != 0 && i + 1 < ready && SliceOver())
++            {
++                return i + 1;
++            }
++        }
++        return ready;
++    }
++
++    private uint DispatchIncrementalFrom(uint first, uint ready)
++    {
++        for (uint i = first; i < ready; i++)
++        {
++            DispatchIncremental(in _ring.CqeAt(i));
++            if (Volatile.Read(ref _sliceDueFor) != 0 && i + 1 < ready && SliceOver())
++            {
++                return i + 1;
++            }
++        }
++        return ready;
++    }
++
++    // The pass has outlived its slice: the rebalancer's tick runs if it is due, then what the pass's completions and the
++    // tick queued goes to the kernel, without waiting for anything, before the next completion runs. Then the pass goes on
++    // with a slice of its own. Between two completions, never part way through one. False for a flag PassWatch set for an
++    // earlier pass, which is dropped.
++    //
++    // Not waiting (no GETEVENTS), the enter runs none of the kernel's deferred work, but what it submits can complete as
++    // it is issued - a send with room, a recv or an accept with something there - and post completions then. They land
++    // past the batch being dispatched, which ends at the ready count read before it, and the next pass takes them.
++    // SubmitAndWait counts from the kernel's head, so what an EBUSY left unsent goes with the wait that ends the pass.
++    private bool SliceOver()
++    {
++        long since = Volatile.Read(ref _passSince);
++        if (Volatile.Read(ref _sliceDueFor) != since)
++        {
++            Volatile.Write(ref _sliceDueFor, 0);
++            return false;
++        }
++
++        NowMs = Native.MonotonicMs;
++        if (_passTicker is not null && NowMs >= _passTickDueMs)
++        {
++            _passTickDueMs = NowMs + TickMs;   // its own turn: the other tickers keep theirs, at the pass's end
++            try
++            {
++                _passTicker();
++            }
++            catch (Exception e)
++            {
++                Console.Error.WriteLine($"[r{_id}] IOX-CORE-003 ticker faulted: {e.Message}");
++            }
++        }
++        _ring.SubmitAndWait(0);
++
++        Volatile.Write(ref _sliceDueFor, 0);
++        Volatile.Write(ref _passSince, NowMs);
++        return true;
++    }
++}
+diff --git a/src/ioxide/Reactor/Loop/Reactor.Loop.cs b/src/ioxide/Reactor/Loop/Reactor.Loop.cs
+index f8d78b5a..7ab10833 100644
+--- a/src/ioxide/Reactor/Loop/Reactor.Loop.cs
++++ b/src/ioxide/Reactor/Loop/Reactor.Loop.cs
+@@ -40,25 +40,26 @@ public sealed unsafe partial class Reactor
+                     $"[r{_id}] io_uring_enter failed with errno {-rc}; this reactor cannot continue");
+             }
+ 
+-            NowMs = Native.MonotonicMs;   // one read per batch; see Reactor.Tcp.Sweep.cs
++            NowMs = Native.MonotonicMs;   // once a batch, and again past a slice; see Reactor.Tcp.Sweep.cs
++            BeginPass();
+ 
+-            // Picked once a batch, not per CQE, so no completion pays for the mode test.
++            // Picked once a batch, not per CQE, so no completion pays for the mode test. Picked again only after a pass
++            // outlives its slice (ServerConfig.PassSliceMs).
+             uint ready = _ring.CqReady();
+-            if (_incremental)
++            uint done = 0;
++            while (done < ready)
+             {
+-                for (uint i = 0; i < ready; i++)
++                if (_incremental)
+                 {
+-                    DispatchIncremental(in _ring.CqeAt(i));
++                    done = DispatchIncrementalFrom(done, ready);
+                 }
+-            }
+-            else
+-            {
+-                for (uint i = 0; i < ready; i++)
++                else
+                 {
+-                    DispatchSharedRing(in _ring.CqeAt(i));
++                    done = DispatchSharedRingFrom(done, ready);
+                 }
+             }
+             _ring.CqAdvance(ready);
++            EndPass();
+ 
+             RunDueTickers();
+         }
+diff --git a/src/ioxide/Reactor/Loop/Reactor.Timer.cs b/src/ioxide/Reactor/Loop/Reactor.Timer.cs
+index a1402dd8..cbf8624e 100644
+--- a/src/ioxide/Reactor/Loop/Reactor.Timer.cs
++++ b/src/ioxide/Reactor/Loop/Reactor.Timer.cs
+@@ -36,9 +36,18 @@ public sealed unsafe partial class Reactor
+ 
+         for (int i = 0; i < _tickers.Count; i++)
+         {
++            Action ticker = _tickers[i];
++            if (ReferenceEquals(ticker, _passTicker))
++            {
++                if (NowMs < _passTickDueMs)
++                {
++                    continue;   // it ran within the pass, on its own turn (Reactor.Loop.Slice.cs)
++                }
++                _passTickDueMs = NowMs + TickMs;
++            }
+             try
+             {
+-                _tickers[i]();
++                ticker();
+             }
+             catch (Exception e)
+             {
+diff --git a/src/ioxide/Reactor/Reactor.Runner.cs b/src/ioxide/Reactor/Reactor.Runner.cs
+index e8aed637..c0ea3d09 100644
+--- a/src/ioxide/Reactor/Reactor.Runner.cs
++++ b/src/ioxide/Reactor/Reactor.Runner.cs
+@@ -85,6 +85,10 @@ public sealed unsafe partial class Reactor
+         }
+ 
+         StartTicker();
++        if (_passSliceMs > 0)
++        {
++            PassWatch.Watch(this);
++        }
+ 
+             ranLoop = true;
+             Loop();
+@@ -199,6 +203,7 @@ public sealed unsafe partial class Reactor
+         _stopRequested = true;
+         _loopOver = true;   // nor does TcpSweepClose cancel a recv: the ring may take no more SQEs
+         LeaveAcceptFleet();   // first: a loop that faulted was never stopped, and its card would take sockets while it closes
++        PassWatch.Unwatch(this);
+         CloseAll();
+ 
+         // Taken away before it is closed, and its writers waited out: closing under one would
+diff --git a/src/ioxide/Reactor/Reactor.cs b/src/ioxide/Reactor/Reactor.cs
+index d68eb564..5ceec24e 100644
+--- a/src/ioxide/Reactor/Reactor.cs
++++ b/src/ioxide/Reactor/Reactor.cs
+@@ -126,6 +126,8 @@ public sealed unsafe partial class Reactor
+         _port = _tcp.Port;
+         _ringEntries = config.RingEntries;
+         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.OpSlots);
++        ArgumentOutOfRangeException.ThrowIfNegative(config.PassSliceMs, "config.PassSliceMs");
++        _passSliceMs = config.PassSliceMs;
+ 
+         // Here rather than at first use, which for most of these is the first accept, inside CQE
+         // dispatch, where a bad value ends or hangs the reactor (#102).
+diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs
+index 3cdee4f9..f996cb67 100644
+--- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs
++++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs
+@@ -18,7 +18,8 @@ public sealed unsafe partial class Reactor
+     private readonly int _sendTimeoutMs;
+ 
+     /// <summary>
+-    /// Native.MonotonicMs, refreshed once per loop pass rather than read per completion.
++    /// Native.MonotonicMs, refreshed once per loop pass rather than read per completion, and again when a pass outlives
++    /// its slice (<see cref="ServerConfig.PassSliceMs"/>).
+     ///
+     /// The stamps this feeds are read by a sweep that runs four times a second, so a clock good to
+     /// one batch of completions is far finer than anything that consumes it - while reading the
+diff --git a/src/ioxide/ServerConfig.cs b/src/ioxide/ServerConfig.cs
+index 774fe246..6cfd9a3c 100644
+--- a/src/ioxide/ServerConfig.cs
++++ b/src/ioxide/ServerConfig.cs
+@@ -18,6 +18,26 @@ public sealed record ServerConfig
+     // io_uring SQ/CQ depth.
+     public uint RingEntries { get; init; } = 8192;
+ 
++    /// <summary>
++    /// How long, in milliseconds, a reactor goes on through the completions of one pass before it hands the kernel the
++    /// sends those completions queued, and runs the rebalancer's tick if one is due (TcpOptions.Rebalance, which #799 removed: none here).
++    /// 5 by default; 0 turns it off.
++    ///
++    /// A pass runs every completion the ring has ready before its next wait, and the sends they queue reach the kernel
++    /// only at that wait, the tickers run only after it: with quick handlers, microseconds later. A handler that holds its
++    /// reactor (CPU work done inline, a call that blocks) stretches the pass, and a response queued before it waits for
++    /// the rest of the pass, done or not. With a slice it waits about the slice and the handler running when it ran out:
++    /// a handler is never stopped part way, so a 5 ms one still holds what came before it for 5 ms. Every other ticker
++    /// (the timeout sweeps, <see cref="Reactor.AddTicker"/>'s) still runs only between passes, after every completion
++    /// reaped with it is dispatched, and as often as without a slice: the rebalancer's tick has a turn of its own.
++    ///
++    /// A thread of ioxide's own, while a reactor with a slice runs, flags a pass past its slice: it wakes every
++    /// millisecond, reads the clock (CLOCK_MONOTONIC_COARSE, so the slice is as fine as the kernel's tick) and looks at
++    /// each reactor. The reactor pays a load of the flag after each completion of a pass but its last. What is posted to
++    /// the reactor runs outside the slice, between passes.
++    /// </summary>
++    public int PassSliceMs { get; init; } = 5;
++
+     /// <summary>
+     /// Slots each reactor's table of in-flight ring operations starts with: every timer, and every
+     /// socket or file operation of the pg, redis, HTTP and file clients, holds one until it
