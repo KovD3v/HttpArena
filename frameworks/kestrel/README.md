@@ -11,7 +11,7 @@ the framework layer costs rather than what Kestrel costs.
 
 | Port | Protocols | Profiles |
 |------|-----------|----------|
-| 8080 | HTTP/1.1 cleartext | baseline, pipelined, limited-conn, async, latency-1m, latency-10k, json-comp, 8gbit |
+| 8080 | HTTP/1.1 cleartext | baseline, pipelined, limited-conn, async, latency-1m, latency-10k, connections-1m, json-comp, 8gbit |
 | 8082 | HTTP/2 cleartext (prior knowledge) | baseline-h2c, json-h2c |
 | 8081 | HTTP/1.1 over TLS | json-tls, static-tls |
 | 8443 | HTTP/1.1 + HTTP/2 over TCP, HTTP/3 over QUIC | baseline-h2, static-h2, baseline-h3, static-h3 |
