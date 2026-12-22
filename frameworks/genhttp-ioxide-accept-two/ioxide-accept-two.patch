@@ -13,7 +13,7 @@ index f8c8891..9ebe485 100644
      /// Written before every arm and never cleared, because clearing it would put a store on
      /// CompleteFlush, which is the hottest path in the server.
 diff --git a/src/ioxide/Connection/Tcp/TcpConnection.cs b/src/ioxide/Connection/Tcp/TcpConnection.cs
-index d583a23..1acb068 100644
+index d583a23..3a2cf17 100644
 --- a/src/ioxide/Connection/Tcp/TcpConnection.cs
 +++ b/src/ioxide/Connection/Tcp/TcpConnection.cs
 @@ -55,14 +55,21 @@ public sealed unsafe partial class TcpConnection
@@ -41,7 +41,15 @@ index d583a23..1acb068 100644
  
      private long _writeShutdownMs;
      private int _writeShutdown;   // 0, 1 made (or suppressed), 2 deferred behind a flush - the tick makes it
-@@ -258,6 +265,10 @@ public sealed unsafe partial class TcpConnection
+@@ -150,6 +157,7 @@ public sealed unsafe partial class TcpConnection
+         }
+ 
+         Volatile.Write(ref _closed, 1);
++        _reactor.NoLongerCounted(this);
+ 
+         // Nobody reads the queue now: a recv the pause left down is armed again, to read up to the peer's FIN.
+         if (Volatile.Read(ref _recvPause) == PauseDown)
+@@ -258,6 +266,10 @@ public sealed unsafe partial class TcpConnection
  
      internal bool WriteShutdownDone => Volatile.Read(ref _writeShutdown) == 1;   // or suppressed
  
@@ -52,7 +60,7 @@ index d583a23..1acb068 100644
      // The FIN is made, deferred or suppressed: no close_notify can go ahead of it any more.
      internal bool WriteSideEnded => Volatile.Read(ref _writeShutdown) != 0;
  
-@@ -393,8 +404,8 @@ public sealed unsafe partial class TcpConnection
+@@ -393,8 +405,8 @@ public sealed unsafe partial class TcpConnection
  
              if (record is not null && result > 0 && (_sent += result) < record.Length)
              {
@@ -63,7 +71,7 @@ index d583a23..1acb068 100644
                  try
                  {
                      Submit();   // the rest of the record: a short send
-@@ -438,7 +449,7 @@ public sealed unsafe partial class TcpConnection
+@@ -438,7 +450,7 @@ public sealed unsafe partial class TcpConnection
      {
          if (IsClosed)
          {
@@ -72,7 +80,7 @@ index d583a23..1acb068 100644
              return sinceMs != 0;
          }
  
-@@ -448,10 +459,13 @@ public sealed unsafe partial class TcpConnection
+@@ -448,10 +460,13 @@ public sealed unsafe partial class TcpConnection
              return false;
          }
  
@@ -87,7 +95,7 @@ index d583a23..1acb068 100644
      internal void Clear()
      {
          // Bump generation first so stale IVTS tokens resolve to Closed()/no-op.
-@@ -470,7 +484,7 @@ public sealed unsafe partial class TcpConnection
+@@ -470,7 +485,7 @@ public sealed unsafe partial class TcpConnection
          _flushListener = null;
          Volatile.Write(ref FlushArmedMs, 0);
          Volatile.Write(ref ReadParkedMs, 0);
@@ -254,19 +262,31 @@ index 101b548..7ac6f5e 100644
 +        return clock(CLOCK_MONOTONIC_COARSE, &ts) == 0 ? clock : null;
      }
  }
-diff --git a/src/ioxide/Reactor/Loop/Reactor.Loop.DispatchCompletions.cs b/src/ioxide/Reactor/Loop/Reactor.Loop.DispatchCompletions.cs
-index ae2b496..dbf447b 100644
---- a/src/ioxide/Reactor/Loop/Reactor.Loop.DispatchCompletions.cs
-+++ b/src/ioxide/Reactor/Loop/Reactor.Loop.DispatchCompletions.cs
-@@ -75,6 +75,11 @@ public sealed unsafe partial class Reactor
-     // The kernel is done with the slab: complete the flush, then any teardown that waited for it.
-     private void FinishSend(TcpConnection conn)
+diff --git a/src/ioxide/Reactor/Loop/Reactor.Drainers.cs b/src/ioxide/Reactor/Loop/Reactor.Drainers.cs
+index 7491416..3de060b 100644
+--- a/src/ioxide/Reactor/Loop/Reactor.Drainers.cs
++++ b/src/ioxide/Reactor/Loop/Reactor.Drainers.cs
+@@ -218,6 +218,11 @@ public sealed unsafe partial class Reactor
+     // response, or the plain contiguous SEND for everything else (incl. the fast path and Grow mode).
+     private void SubmitFlush(TcpConnection conn, ushort gen)
      {
-+        conn.FlushDoneMs = NowMs;
 +        if (conn.CountedQuiet)
 +        {
 +            NoLongerQuiet(conn);
 +        }
++
+         if (!conn.TryClaimFlush())
+         {
+             return;   // released before it reached the kernel
+diff --git a/src/ioxide/Reactor/Loop/Reactor.Loop.DispatchCompletions.cs b/src/ioxide/Reactor/Loop/Reactor.Loop.DispatchCompletions.cs
+index ae2b496..f03c371 100644
+--- a/src/ioxide/Reactor/Loop/Reactor.Loop.DispatchCompletions.cs
++++ b/src/ioxide/Reactor/Loop/Reactor.Loop.DispatchCompletions.cs
+@@ -75,6 +75,7 @@ public sealed unsafe partial class Reactor
+     // The kernel is done with the slab: complete the flush, then any teardown that waited for it.
+     private void FinishSend(TcpConnection conn)
+     {
++        conn.FlushDoneMs = NowMs;
          conn.CompleteFlush();
  
          if (conn.CloseAfterSend && !conn.CloseNotifyInFlight)   // or the close_notify's completion lets go (CloseNotifyOver)
@@ -387,7 +407,7 @@ index e8aed63..9998e1c 100644
          // Wake a loop parked in io_uring_enter so it observes the flag promptly. Writing the eventfd is
          // the only ring-adjacent action safe off the reactor thread. WakeFdWrite skips a _wakeFd Run() has
 diff --git a/src/ioxide/Reactor/Reactor.cs b/src/ioxide/Reactor/Reactor.cs
-index d68eb56..9349219 100644
+index d68eb56..ad54319 100644
 --- a/src/ioxide/Reactor/Reactor.cs
 +++ b/src/ioxide/Reactor/Reactor.cs
 @@ -33,6 +33,7 @@ public sealed unsafe partial class Reactor
@@ -440,7 +460,7 @@ index d68eb56..9349219 100644
      [MethodImpl(MethodImplOptions.AggressiveInlining)]
      private TcpConnection? ConnAt(int slot, ushort gen)
      {
-@@ -228,15 +208,25 @@ public sealed unsafe partial class Reactor
+@@ -228,11 +208,13 @@ public sealed unsafe partial class Reactor
              if (_slotsUsed == _slots.Length)
              {
                  Array.Resize(ref _slots, _slotsUsed * 2);
@@ -454,19 +474,6 @@ index d68eb56..9349219 100644
      }
  
      // Out of the table, so no completion finds it. It keeps its slot until Recycle frees it.
--    private void Untrack(TcpConnection conn) => _slots[conn.Slot] = null;
-+    private void Untrack(TcpConnection conn)
-+    {
-+        _slots[conn.Slot] = null;
-+        NoLongerNew(conn);
-+        if (conn.CountedQuiet)
-+        {
-+            NoLongerQuiet(conn);
-+        }
-+    }
- 
-     // Writes addr, len and bid only: bytes 14-15 of entry 0 are the ring's tail.
-     [MethodImpl(MethodImplOptions.AggressiveInlining)]
 diff --git a/src/ioxide/Reactor/Transport/Tcp/AcceptBalanceOptions.cs b/src/ioxide/Reactor/Transport/Tcp/AcceptBalanceOptions.cs
 deleted file mode 100644
 index 1d449ab..0000000
@@ -938,10 +945,10 @@ index 8cbe864..0000000
 -    internal void CountStarted() => Volatile.Write(ref StartedTotal, StartedTotal + 1);
 -}
 diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
-index 1dc22be..da02ed5 100644
+index 1dc22be..051566a 100644
 --- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
 +++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
-@@ -1,164 +1,230 @@
+@@ -1,164 +1,241 @@
  using System.Runtime.CompilerServices;
 -using static ioxide.Native;
  
@@ -1031,10 +1038,7 @@ index 1dc22be..da02ed5 100644
  
 -    // An accepted socket on its way to the reactor that is to serve it, and the port it came in on.
 -    private sealed record Accepted(Reactor Target, int Fd, ushort Port);
-+    // An accepted socket on its way to the reactor that is to serve it, with the port it came in on and who handed it on: null
-+    // for one on its way back.
-+    private sealed record Accepted(Reactor Target, Reactor? From, int Fd, ushort Port);
- 
+-
 -    // From the constructor, so the card is there for a Stop that comes before the loop to mark.
 -    private void InitAcceptBalance()
 -    {
@@ -1048,7 +1052,10 @@ index 1dc22be..da02ed5 100644
 -        _balancer = new AcceptBalancer(options, fleet, _loadCard, TickMs, (ulong)Random.Shared.NextInt64());
 -        _timesWait = options.Reading == LoadReading.BusyTime;
 -    }
--
++    // An accepted socket on its way to the reactor that is to serve it, with the port it came in on and who handed it on: null
++    // for one on its way back.
++    private sealed record Accepted(Reactor Target, Reactor? From, int Fd, ushort Port);
+ 
 -    // Before the loop. A target from the start, not from its first tick: InitIncremental or InitSharedRingBuffer ran.
 +    // Before the loop: the others may hand it sockets from then on.
      private void JoinAcceptFleet()
@@ -1111,7 +1118,12 @@ index 1dc22be..da02ed5 100644
 +
 +    // In incremental mode, not with every group id taken: it closes what it accepts then.
 +    private bool HasRoom => !_incremental || _freeGids!.Count > 0;
-+
+ 
+-    // When, on both clocks; its thread's time on a CPU (a syscall, exact where schedstat's lags by up to a scheduler tick);
+-    // reading how busy it was, its time waiting for a CPU (its schedstat file, another; none without one, nor once a read
+-    // of it failed) and its loop's time in the wait; its connections, its group ids, and the shared ring's head, which
+-    // takes a syscall (Linux 6.8+). Not where the kernel can't tell, nor in incremental mode, which has no shared ring.
+-    private LoadSample MeasureLoad()
 +    // Whether it may be handed one. Not while recvs wait for buffers of the shared ring: the new connection's would too. Not
 +    // while those that came that way lately are a sixteenth of its connections that are not quiet, and eight more: what is
 +    // opened together is often busy together. Quiet ones that are used again count from the next tick on: at once, they
@@ -1124,12 +1136,7 @@ index 1dc22be..da02ed5 100644
 +    // How far behind it is: the further the longer its pass has run.
 +    private long BehindUsAt(long nowMs)
 +        => Volatile.Read(ref _behindUs) + 1000 * Math.Max(0, nowMs - Volatile.Read(ref _passStartMs));
- 
--    // When, on both clocks; its thread's time on a CPU (a syscall, exact where schedstat's lags by up to a scheduler tick);
--    // reading how busy it was, its time waiting for a CPU (its schedstat file, another; none without one, nor once a read
--    // of it failed) and its loop's time in the wait; its connections, its group ids, and the shared ring's head, which
--    // takes a syscall (Linux 6.8+). Not where the kernel can't tell, nor in incremental mode, which has no shared ring.
--    private LoadSample MeasureLoad()
++
 +    // False, and the socket stays. A stop there closes it, from the queue if need be (DrainStoppedPosts).
 +    private bool ForwardAccept(int fd, ushort port)
      {
@@ -1201,8 +1208,9 @@ index 1dc22be..da02ed5 100644
 -    // One that comes once the stop has begun is closed, as an accept is from the stop on. One that fails to start faults
 -    // the reactor, as one it accepted itself does (DrainPostQ lets it through; StartConnection closed it).
 -    private void StartForwarded(Accepted accepted)
-+    // As the sweep checks a connection. One handed over is new for three seconds. Then, as any other, it is in use until it
-+    // has not been used for three, and quiet until it is again (NoLongerQuiet). Returns when that can next change by itself.
++    // As the sweep checks a connection. One handed over is new for three seconds. Then, as any other, it is in use while it
++    // sends and until it has not been used for three, and quiet until it is again (NoLongerQuiet). One that has ended is
++    // neither (NoLongerCounted). Returns when that can next change by itself.
 +    private long CountQuiet(TcpConnection conn, long now)
      {
 -        try
@@ -1221,14 +1229,14 @@ index 1dc22be..da02ed5 100644
          }
 -        finally
 +
-+        if (conn.CountedQuiet)
-         {
--            Interlocked.Decrement(ref _loadCard!.PendingHandoffs);
++        if (conn.CountedQuiet || conn.IsClosed)
++        {
 +            return long.MaxValue;
 +        }
-+        long inUseUntilMs = conn.LastUsedMs + QuietMs;
++        long inUseUntilMs = (conn.FlushArmed ? now : conn.LastUsedMs) + QuietMs;
 +        if (now < inUseUntilMs)
-+        {
+         {
+-            Interlocked.Decrement(ref _loadCard!.PendingHandoffs);
 +            return inUseUntilMs;
 +        }
 +        conn.CountedQuiet = true;
@@ -1237,7 +1245,7 @@ index 1dc22be..da02ed5 100644
 +        return long.MaxValue;
 +    }
 +
-+    // Of a quiet one: something came in on it, a flush of it is done, or it is out of the table.
++    // Of a quiet one: something came in on it, it sends, or it has ended.
 +    [MethodImpl(MethodImplOptions.NoInlining)]
 +    private void NoLongerQuiet(TcpConnection conn)
 +    {
@@ -1245,6 +1253,16 @@ index 1dc22be..da02ed5 100644
 +        _quiet--;
 +        _quietHandedOver -= conn.HandedOverMs != 0 ? 1 : 0;
 +        _nextCheckMs[conn.Slot] = Math.Min(_nextCheckMs[conn.Slot], NowMs + QuietMs);
++    }
++
++    // Of one that has ended for its handler: it will ask for nothing more, however long its client takes to close.
++    internal void NoLongerCounted(TcpConnection conn)
++    {
++        NoLongerNew(conn);
++        if (conn.CountedQuiet)
++        {
++            NoLongerQuiet(conn);
++        }
 +    }
 +
 +    private void NoLongerNew(TcpConnection conn)
