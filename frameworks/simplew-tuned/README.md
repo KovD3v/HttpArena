@@ -28,4 +28,7 @@ SimpleW is Modern Web Server for .NET. Designed for Simplicity. Built for Speed.
 ## Notes
 
 - Plain HTTP listens on `8080`.
+- Static files are answered from the `.br`/`.gz` files next to them. On .NET 11, SimpleW 26.2 prefers zstd when a
+  client offers it at the same weight; there are no `.zst` files and the mount is read-only, so such a client
+  gets the file uncompressed.
 - If `/certs/server.crt` and `/certs/server.key` are mounted, HTTPS for `json-tls` and `static-tls` listens on `8081`.
