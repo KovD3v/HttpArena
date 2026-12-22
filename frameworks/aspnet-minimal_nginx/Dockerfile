@@ -6,6 +6,7 @@ WORKDIR /app
 COPY frameworks/aspnet-minimal_nginx/aspnet-minimal_nginx.csproj .
 COPY frameworks/aspnet-minimal_nginx/Program.cs .
 COPY frameworks/aspnet-minimal/Handlers.cs .
+COPY frameworks/aspnet-minimal/JsonArrays.cs .
 COPY frameworks/aspnet-minimal/Services ./Services
 COPY frameworks/aspnet-minimal/Types ./Types
 
