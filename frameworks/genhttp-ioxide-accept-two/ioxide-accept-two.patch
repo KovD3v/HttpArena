@@ -938,10 +938,10 @@ index 8cbe864..0000000
 -    internal void CountStarted() => Volatile.Write(ref StartedTotal, StartedTotal + 1);
 -}
 diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
-index 1dc22be..314d3b6 100644
+index 1dc22be..da02ed5 100644
 --- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
 +++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
-@@ -1,164 +1,225 @@
+@@ -1,164 +1,230 @@
  using System.Runtime.CompilerServices;
 -using static ioxide.Native;
  
@@ -1008,9 +1008,12 @@ index 1dc22be..314d3b6 100644
 +    // Its new ones, and the sockets on their way to it.
 +    private int _handedLately;
 +
-+    // Its quiet ones, those of them it was handed, and whether it has its fill of them (PublishQuiet).
++    // Its quiet ones, and those of them it was handed.
 +    private int _quiet;
 +    private int _quietHandedOver;
++
++    // For the others: how many were quiet at its last tick, and whether that was its fill of them (PublishQuiet).
++    private int _quietAtTick;
 +    private bool _quietFull;
 +
 +    // The other it looked at last, by ShardIndex.
@@ -1028,7 +1031,10 @@ index 1dc22be..314d3b6 100644
  
 -    // An accepted socket on its way to the reactor that is to serve it, and the port it came in on.
 -    private sealed record Accepted(Reactor Target, int Fd, ushort Port);
--
++    // An accepted socket on its way to the reactor that is to serve it, with the port it came in on and who handed it on: null
++    // for one on its way back.
++    private sealed record Accepted(Reactor Target, Reactor? From, int Fd, ushort Port);
+ 
 -    // From the constructor, so the card is there for a Stop that comes before the loop to mark.
 -    private void InitAcceptBalance()
 -    {
@@ -1042,10 +1048,7 @@ index 1dc22be..314d3b6 100644
 -        _balancer = new AcceptBalancer(options, fleet, _loadCard, TickMs, (ulong)Random.Shared.NextInt64());
 -        _timesWait = options.Reading == LoadReading.BusyTime;
 -    }
-+    // An accepted socket on its way to the reactor that is to serve it, with the port it came in on and who handed it on: null
-+    // for one on its way back.
-+    private sealed record Accepted(Reactor Target, Reactor? From, int Fd, ushort Port);
- 
+-
 -    // Before the loop. A target from the start, not from its first tick: InitIncremental or InitSharedRingBuffer ran.
 +    // Before the loop: the others may hand it sockets from then on.
      private void JoinAcceptFleet()
@@ -1105,27 +1108,28 @@ index 1dc22be..314d3b6 100644
 -    // Each tick.
 -    private void ReadLoad() => _balancer!.Tick(MeasureLoad(), NowMs);
 +    // The others ask these three of it while it goes on, so what they see may be a moment old.
++
++    // In incremental mode, not with every group id taken: it closes what it accepts then.
++    private bool HasRoom => !_incremental || _freeGids!.Count > 0;
++
++    // Whether it may be handed one. Not while recvs wait for buffers of the shared ring: the new connection's would too. Not
++    // while those that came that way lately are a sixteenth of its connections that are not quiet, and eight more: what is
++    // opened together is often busy together. Quiet ones that are used again count from the next tick on: at once, they
++    // would raise that limit just as they bring it work. Nor with its fill of quiet ones.
++    private bool MayTake
++        => (_incremental || _recvStarved.Count == 0)
++           && Volatile.Read(ref _handedLately) < (TcpLive - _quietAtTick) / 16 + 8
++           && !_quietFull;
++
++    // How far behind it is: the further the longer its pass has run.
++    private long BehindUsAt(long nowMs)
++        => Volatile.Read(ref _behindUs) + 1000 * Math.Max(0, nowMs - Volatile.Read(ref _passStartMs));
  
 -    // When, on both clocks; its thread's time on a CPU (a syscall, exact where schedstat's lags by up to a scheduler tick);
 -    // reading how busy it was, its time waiting for a CPU (its schedstat file, another; none without one, nor once a read
 -    // of it failed) and its loop's time in the wait; its connections, its group ids, and the shared ring's head, which
 -    // takes a syscall (Linux 6.8+). Not where the kernel can't tell, nor in incremental mode, which has no shared ring.
 -    private LoadSample MeasureLoad()
-+    // In incremental mode, not with every group id taken: it closes what it accepts then.
-+    private bool HasRoom => !_incremental || _freeGids!.Count > 0;
-+
-+    // Whether it may be handed one. Not while recvs wait for buffers of the shared ring: the new connection's would too. Not
-+    // while those that came that way lately are a sixteenth of its connections that are not quiet, and eight more: what is
-+    // opened together is often busy together. Nor with its fill of quiet ones.
-+    private bool MayTake
-+        => (_incremental || _recvStarved.Count == 0)
-+           && Volatile.Read(ref _handedLately) < (TcpLive - _quiet) / 16 + 8
-+           && !_quietFull;
-+
-+    // How far behind it is: the further the longer its pass has run.
-+    private long BehindUsAt(long nowMs)
-+        => Volatile.Read(ref _behindUs) + 1000 * Math.Max(0, nowMs - Volatile.Read(ref _passStartMs));
-+
 +    // False, and the socket stays. A stop there closes it, from the queue if need be (DrainStoppedPosts).
 +    private bool ForwardAccept(int fd, ushort port)
      {
@@ -1214,10 +1218,12 @@ index 1dc22be..314d3b6 100644
              }
 -            StartConnection(accepted.Fd, accepted.Port);
 +            NoLongerNew(conn);
-+        }
+         }
+-        finally
 +
 +        if (conn.CountedQuiet)
-+        {
+         {
+-            Interlocked.Decrement(ref _loadCard!.PendingHandoffs);
 +            return long.MaxValue;
 +        }
 +        long inUseUntilMs = conn.LastUsedMs + QuietMs;
@@ -1247,23 +1253,22 @@ index 1dc22be..314d3b6 100644
 +        {
 +            conn.HandedOverMs = -1;
 +            Interlocked.Decrement(ref _handedLately);
-         }
--        finally
++        }
 +    }
 +
-+    // On every tick, for the others to read: whether its quiet ones are its fill of them, an eighth more than the reactors
-+    // have on average and eight more. Only if as many of them were handed to it: where one has few, as after a restart, the
-+    // average is low, and the others are not full for what they accepted themselves.
++    // On every tick. Its fill of quiet ones is an eighth more than the reactors have on average and eight more. Only if as
++    // many of them were handed to it: where one has few, as after a restart, the average is low, and the others are not full
++    // for what they accepted themselves.
 +    private void PublishQuiet()
 +    {
++        _quietAtTick = _quiet;
 +        long all = 0;
 +        int running = 0;
 +        foreach (Reactor? reactor in _acceptFleet!)
-         {
--            Interlocked.Decrement(ref _loadCard!.PendingHandoffs);
++        {
 +            if (reactor is not null)
 +            {
-+                all += reactor._quiet;
++                all += reactor._quietAtTick;
 +                running++;
 +            }
          }
