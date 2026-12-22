@@ -362,26 +362,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "kestrel",
-      "language": "C#",
-      "rps": 5084333,
-      "avg_latency": "9.07ms",
-      "p99_latency": "54.40ms",
-      "max_latency": "",
-      "cpu": "5923.8%",
-      "memory": "431MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "499.31MB/s",
-      "reconnects": 0,
-      "status_2xx": 25421665,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "kestrel",
       "language": "C#",

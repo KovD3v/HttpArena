@@ -1239,6 +1239,10 @@ def main():
     p.add_argument("--ws-frame-len", type=int, default=(1 << 63) - 256, dest="ws_frame_len")
     p.add_argument("--ws-frag-size", type=int, default=4096, dest="ws_frag_size")
     p.add_argument("--tls", action="store_true")
+    # abort-storm's listeners. It runs on the Go client only; these are accepted
+    # here so the shared command line stays valid for every attack.
+    p.add_argument("--tls-port", type=int, default=0, dest="tls_port")
+    p.add_argument("--h2c-port", type=int, default=0, dest="h2c_port")
     args = p.parse_args()
 
     started = time.monotonic()

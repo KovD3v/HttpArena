@@ -231,25 +231,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "symfony-spawn-tas",
-      "language": "PHP",
-      "rps": 323418,
-      "avg_latency": "198.49ms",
-      "p99_latency": "355.20ms",
-      "cpu": "6400.9%",
-      "memory": "586MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "46.86MB/s",
-      "reconnects": 0,
-      "status_2xx": 1617092,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "symfony-spawn-tas",
       "language": "PHP",

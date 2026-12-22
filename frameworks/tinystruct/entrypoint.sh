@@ -4,8 +4,7 @@ set -euo pipefail
 JAVA_OPTS=(
   -server
   -Xms4g
-  -Xmx6g
-  -XX:+UseZGC
+  -XX:+UseG1GC
   -XX:+AlwaysPreTouch
   --enable-native-access=ALL-UNNAMED
   -Dio.netty.leakDetection.level=disabled
@@ -18,13 +17,14 @@ APP_ARGS=(
   --import org.tinystruct.system.NettyHttpServer
   --import httparena.Benchmark
   --server-port 8080
-  --server-virtual-threads true
+  --h2c-port 8082
   --logging.enabled false
 )
 
 if [[ -f /certs/server.crt && -f /certs/server.key ]]; then
   APP_ARGS+=(
     --ssl-port 8081
+    --h2-port 8443
     --ssl-cert /certs/server.crt
     --ssl-key /certs/server.key
   )

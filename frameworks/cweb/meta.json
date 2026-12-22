@@ -13,7 +13,6 @@
     "echo-ws",
     "echo-ws-limited",
     "echo-ws-pipeline",
-    "pipelined",
     "limited-conn",
     "async-db",
     "json-comp"

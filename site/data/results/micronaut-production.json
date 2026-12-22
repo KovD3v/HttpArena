@@ -497,25 +497,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "micronaut-production",
-      "language": "Java",
-      "rps": 6131292,
-      "avg_latency": "10.75ms",
-      "p99_latency": "24.00ms",
-      "cpu": "5970.7%",
-      "memory": "15.1GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "600.27MB/s",
-      "reconnects": 0,
-      "status_2xx": 30656464,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "micronaut-production",
       "language": "Java",

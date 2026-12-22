@@ -117,25 +117,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "caddy",
-      "language": "Go",
-      "rps": 761137,
-      "avg_latency": "60.67ms",
-      "p99_latency": "1.75s",
-      "cpu": "4439.1%",
-      "memory": "367MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "85.62MB/s",
-      "reconnects": 0,
-      "status_2xx": 3805687,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "caddy",
       "language": "Go",

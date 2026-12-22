@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "fastapi",
-      "language": "Python",
-      "rps": 343195,
-      "avg_latency": "187.01ms",
-      "p99_latency": "261.60ms",
-      "cpu": "6375.1%",
-      "memory": "5.0GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "44.17MB/s",
-      "reconnects": 0,
-      "status_2xx": 1715975,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "fastapi",
       "language": "Python",

@@ -452,25 +452,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "zix",
-      "language": "Zig",
-      "rps": 58761616,
-      "avg_latency": "1.11ms",
-      "p99_latency": "1.59ms",
-      "cpu": "6408.9%",
-      "memory": "193MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "3.61GB/s",
-      "reconnects": 0,
-      "status_2xx": 293808080,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "zix",
       "language": "Zig",

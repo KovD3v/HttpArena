@@ -52,7 +52,7 @@ You do **not** need `gcannon`, `h2load`, `h2load-h3`, `wrk` or `zrk` installed o
 
 For the default (native) mode, install each tool the host binary. If anything is missing, set `LOADGEN_DOCKER=true` and the script uses the Docker images described above instead.
 
-- **gcannon** - io_uring HTTP/1.1, WebSocket, and `--raw` multi-template generator. Requires Linux kernel ≥ 6.1 with `io_uring` enabled. `connections-5m` needs gcannon ≥ 0.8.2 (`--rate`, `--addr-span`), `connections-1m` and `connections-1m-tls` ≥ 0.12.0 (`--ramp-p99` with `--rate`, and `--ramp-tries`), `uneven-con` ≥ 0.13.2 (`--skew`, `--skew-cpus`), and `json` ≥ 0.15.0 (`--raw-dir`, `--seed`, several placeholders a request); `gcannon --version` prints it, and an older build has no `--version` at all.
+- **gcannon** - io_uring HTTP/1.1, WebSocket, and `--raw` multi-template generator. Requires Linux kernel ≥ 6.1 with `io_uring` enabled. `connections-1m` needs gcannon ≥ 0.12.0 (`--ramp-p99` with `--rate`, and `--ramp-tries`), `uneven-con` ≥ 0.13.2 (`--skew`, `--skew-cpus`), and `json` ≥ 0.15.0 (`--raw-dir`, `--seed`, several placeholders a request); `gcannon --version` prints it, and an older build has no `--version` at all.
 
   ```bash
   git clone --branch liburing-2.9 https://github.com/axboe/liburing.git
@@ -62,11 +62,7 @@ For the default (native) mode, install each tool the host binary. If anything is
   cd gcannon && make && sudo cp gcannon /usr/local/bin/
   ```
 
-- **h2load** - HTTP/2 and gRPC (unary) generator from the nghttp2 project.
-
-  ```bash
-  sudo apt install nghttp2-client
-  ```
+- **h2load** - HTTP/2 and gRPC (unary) generator from the nghttp2 project, 1.69.0 or newer. The Ubuntu 24.04 and 26.04 packages are [too old](/docs/load-generators/h2/h2load/#installation); if neither `h2load` nor `h2load-h3` on the `PATH` is new enough, `benchmark.sh` builds and uses the `h2load:1.69.0` image from `docker/h2load.Dockerfile` automatically.
 
 - **h2load-h3** - HTTP/3 over QUIC. No official distro package; the docker image (`docker/h2load-h3.Dockerfile`) builds `quictls` + `nghttp3` + `ngtcp2` + `nghttp2 --enable-http3` from source. Easiest path: use `LOADGEN_DOCKER=true` for h3 profiles.
 

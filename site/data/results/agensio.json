@@ -212,25 +212,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "agensio",
-      "language": "C++",
-      "rps": 4958241,
-      "avg_latency": "13.23ms",
-      "p99_latency": "20.00ms",
-      "cpu": "6142.0%",
-      "memory": "287MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "567.26MB/s",
-      "reconnects": 0,
-      "status_2xx": 24791205,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "agensio",
       "language": "C++",

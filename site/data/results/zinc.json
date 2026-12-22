@@ -326,25 +326,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "zinc",
-      "language": "Go",
-      "rps": 1105274,
-      "avg_latency": "42.74ms",
-      "p99_latency": "2.15s",
-      "cpu": "4343.2%",
-      "memory": "439MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "148.57MB/s",
-      "reconnects": 0,
-      "status_2xx": 5526373,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "zinc",
       "language": "Go",

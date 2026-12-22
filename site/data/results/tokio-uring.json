@@ -88,25 +88,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "tokio-uring",
-      "language": "Rust",
-      "rps": 48876057,
-      "avg_latency": "1.34ms",
-      "p99_latency": "2.11ms",
-      "cpu": "6577.5%",
-      "memory": "177MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "3.00GB/s",
-      "reconnects": 0,
-      "status_2xx": 244380286,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

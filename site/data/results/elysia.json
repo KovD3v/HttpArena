@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "elysia",
-      "language": "TS",
-      "rps": 329229,
-      "avg_latency": "153.66ms",
-      "p99_latency": "236.30ms",
-      "cpu": "6699.9%",
-      "memory": "1.9GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "37.98MB/s",
-      "reconnects": 52,
-      "status_2xx": 1646148,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "elysia",
       "language": "TS",

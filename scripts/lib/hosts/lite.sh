@@ -24,7 +24,6 @@ H3THREADS="$THREADS"
 # Entries are overridden one by one: profiles this host skips stay defined so
 # a meta.json subscribing to them still validates; PROFILE_ORDER decides what runs.
 PROFILES[baseline]="1|0||512|"
-PROFILES[pipelined]="16|0||512|pipeline"
 PROFILES[limited-conn]="1|10||512|"
 PROFILES[json-comp]="1|0||512|json-compressed"
 PROFILES[8gbit]="1|0||128|8gbit"
@@ -38,7 +37,7 @@ PROFILES[unary-grpc-tls]="1|0||512|grpc-tls"
 PROFILES[echo-ws]="1|0||512|ws-echo"
 
 PROFILE_ORDER=(
-    baseline pipelined limited-conn
+    baseline limited-conn
     json-comp
     8gbit async-db
     baseline-h2 static-h2

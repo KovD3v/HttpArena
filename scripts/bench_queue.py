@@ -173,8 +173,6 @@ def resolve(spec: dict, pr_tree: Path, main_meta) -> list[dict]:
     counts = series(pr_tree)
     pause = pacing(pr_tree)
     warm = warmups(pr_tree)
-    allow = read_json(pr_tree / "scripts" / "connections-5m-allowlist.json", pr_tree) or {}
-    allowed_5m = set(allow.get("frameworks") or []) if isinstance(allow, dict) else set()
 
     if spec["framework"] == "all":
         names = []
@@ -197,8 +195,6 @@ def resolve(spec: dict, pr_tree: Path, main_meta) -> list[dict]:
         profiles = [p for p in wanted if p in tests] if wanted else list(tests)
         if known is not None:
             profiles = [p for p in profiles if p in known]
-        if "connections-5m" in profiles and name not in allowed_5m:
-            profiles.remove("connections-5m")
         cooldown = 0
         if pause and not spec.get("spec_only") and not spec.get("resilience_only"):
             n = sum(counts.get(p, 1) for p in profiles)

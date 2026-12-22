@@ -19,14 +19,15 @@
   "tests": [
     "baseline",
     "limited-conn",
+    "uneven-con",
     "async",
     "latency-10k",
     "latency-1m",
+    "json",
     "json-comp",
     "json-tls",
     "8gbit",
-    "connections-1m",
-    "connections-1m-tls"
+    "connections-1m"
   ],
   "maintainers": ["nigrosimone"]
 }

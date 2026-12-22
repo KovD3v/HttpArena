@@ -497,25 +497,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "aegon-java",
-      "language": "Java",
-      "rps": 19567235,
-      "avg_latency": "3.35ms",
-      "p99_latency": "4.35ms",
-      "cpu": "6776.5%",
-      "memory": "1.0GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.88GB/s",
-      "reconnects": 0,
-      "status_2xx": 97836176,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "aegon-java",
       "language": "Java",

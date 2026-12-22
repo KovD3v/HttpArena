@@ -9,7 +9,7 @@
   "enabled": true,
   "tls_check": false,
   "tests": [
-    "baseline", "pipelined", "limited-conn", "async",
+    "baseline", "limited-conn", "async",
     "latency-1m", "latency-10k",
     "json-comp", "json-tls", "8gbit", "static-tls",
     "baseline-h2", "static-h2", "baseline-h2c", "json-h2c",

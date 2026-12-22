@@ -257,26 +257,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "ioxide",
-      "language": "C#",
-      "rps": 53821449,
-      "avg_latency": "1.22ms",
-      "p99_latency": "1.60ms",
-      "max_latency": "",
-      "cpu": "6146.2%",
-      "memory": "367MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "3.31GB/s",
-      "reconnects": 0,
-      "status_2xx": 269107248,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "ioxide",
       "language": "C#",

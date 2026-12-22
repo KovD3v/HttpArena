@@ -478,25 +478,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "nilo",
-      "language": "Zig",
-      "rps": 12006230,
-      "avg_latency": "5.47ms",
-      "p99_latency": "11.00ms",
-      "cpu": "6548.0%",
-      "memory": "140MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.15GB/s",
-      "reconnects": 0,
-      "status_2xx": 60031152,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "nilo",
       "language": "Zig",

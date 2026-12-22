@@ -11,7 +11,6 @@
     "json-comp",
     "json-tls",
     "static-tls",
-    "pipelined",
     "limited-conn",
     "baseline-h2",
     "baseline-h2c",

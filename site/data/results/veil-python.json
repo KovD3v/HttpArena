@@ -497,25 +497,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "veil-python",
-      "language": "Python",
-      "rps": 29490,
-      "avg_latency": "34.74ms",
-      "p99_latency": "38.70ms",
-      "cpu": "172.0%",
-      "memory": "116MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "2.95MB/s",
-      "reconnects": 0,
-      "status_2xx": 147451,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "veil-python",
       "language": "Python",

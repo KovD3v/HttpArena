@@ -213,25 +213,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "express",
-      "language": "JS",
-      "rps": 942872,
-      "avg_latency": "56.21ms",
-      "p99_latency": "137.40ms",
-      "cpu": "6537.6%",
-      "memory": "8.5GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "184.27MB/s",
-      "reconnects": 0,
-      "status_2xx": 4714364,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "express",
       "language": "JS",

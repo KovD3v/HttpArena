@@ -60,6 +60,34 @@ const json = (req, res) => {
 
 app.uwsLite.get('/json/:count', { compress }, json);
 
+// The json profile: every array, at every depth, reversed and then rotated right by k.
+const reorder = (value, k) => {
+    if (Array.isArray(value)) {
+        const n = value.length;
+        const r = n ? k % n : 0;
+        const out = new Array(n);
+        for (let i = 0; i < n; i++) out[i] = reorder(value[i < r ? r - 1 - i : n - 1 - i + r], k);
+        return out;
+    }
+    if (value !== null && typeof value === 'object') {
+        for (const key of Object.keys(value)) value[key] = reorder(value[key], k);
+    }
+    return value;
+};
+
+// Text and not 'json', which reads an empty body as {}: the profile wants a 400.
+app.uwsLite.post('/json', { body: 'text', limit: '1mb' }, (req, res) => {
+    const k = Number(req.query.k);
+    if (!Number.isInteger(k) || k < 0) return res.status(400).end();
+    let doc;
+    try {
+        doc = JSON.parse(req.body);
+    } catch {
+        return res.status(400).end();
+    }
+    res.json(reorder(doc, k));
+});
+
 // /spec, the compliance route for Http11Probe. A HEAD goes to the Express route lite registers.
 const specHeaders = (req, res) => {
     let out = '';
@@ -97,7 +125,7 @@ app.post('/parse',
         res.type('text/plain').send('ok');
     });
 
-// json-tls, 8gbit and connections-1m-tls over TLS on 8081, when the harness mounts the certs. json-tls never sends
+// json-tls and 8gbit over TLS on 8081, when the harness mounts the certs. json-tls never sends
 // Accept-Encoding, so this route has no compress.
 if (fs.existsSync('/certs/server.key') && fs.existsSync('/certs/server.crt')) {
     const tls = express({ uwsOptions: { key_file_name: '/certs/server.key', cert_file_name: '/certs/server.crt' } });

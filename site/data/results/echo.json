@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "echo",
-      "language": "Go",
-      "rps": 1186570,
-      "avg_latency": "40.75ms",
-      "p99_latency": "1.38s",
-      "cpu": "4167.9%",
-      "memory": "312MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "159.38MB/s",
-      "reconnects": 0,
-      "status_2xx": 5932852,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "echo",
       "language": "Go",

@@ -18,7 +18,7 @@ public sealed class Estimator(IReadOnlyDictionary<string, double> learned)
 {
     private static readonly Dictionary<string, double> Defaults = new()
     {
-        ["baseline"] = 26, ["pipelined"] = 26, ["limited-conn"] = 26,
+        ["baseline"] = 26, ["limited-conn"] = 26,
         ["json-comp"] = 52, ["json-tls"] = 26, ["8gbit"] = 26, ["static-tls"] = 26,
         ["async-db"] = 41, ["fortunes"] = 29,
         ["baseline-h2"] = 52, ["static-h2"] = 52, ["baseline-h2c"] = 74, ["json-h2c"] = 52,
@@ -27,7 +27,7 @@ public sealed class Estimator(IReadOnlyDictionary<string, double> learned)
         ["unary-grpc"] = 49, ["unary-grpc-tls"] = 50,
         ["echo-ws"] = 81, ["echo-ws-pipeline"] = 81, ["echo-ws-limited"] = 54,
         ["latency-1m"] = 74, ["latency-10k"] = 75, ["async"] = 44,
-        ["connections-5m"] = 400, ["connections-1m-tls"] = 478, ["connections-1m"] = 273,
+        ["connections-1m"] = 273,
         ["@build"] = 48, ["@spec"] = 56, ["@resilience"] = 865, ["@job"] = 36, ["@settle"] = 15
     };
 

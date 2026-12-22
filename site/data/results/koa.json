@@ -192,25 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "koa",
-      "language": "JS",
-      "rps": 1242756,
-      "avg_latency": "37.28ms",
-      "p99_latency": "60.50ms",
-      "cpu": "6646.3%",
-      "memory": "4.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "222.73MB/s",
-      "reconnects": 0,
-      "status_2xx": 6213781,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

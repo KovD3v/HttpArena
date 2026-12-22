@@ -593,25 +593,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "cnetmod",
-      "language": "C++",
-      "rps": 40190512,
-      "avg_latency": "1.63ms",
-      "p99_latency": "2.18ms",
-      "cpu": "6680.9%",
-      "memory": "510MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "3.03GB/s",
-      "reconnects": 0,
-      "status_2xx": 200952560,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "production-stack-1024": {
       "framework": "cnetmod",
       "language": "C++",

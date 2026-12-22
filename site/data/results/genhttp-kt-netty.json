@@ -345,25 +345,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "genhttp-kt-netty",
-      "language": "Kotlin",
-      "rps": 18024745,
-      "avg_latency": "3.65ms",
-      "p99_latency": "7.85ms",
-      "cpu": "6537.3%",
-      "memory": "2.6GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "2.16GB/s",
-      "reconnects": 0,
-      "status_2xx": 90123728,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "genhttp-kt-netty",
       "language": "Kotlin",

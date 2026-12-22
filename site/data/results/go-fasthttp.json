@@ -223,26 +223,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "go-fasthttp",
-      "language": "Go",
-      "rps": 16688883,
-      "avg_latency": "3.94ms",
-      "p99_latency": "5.80ms",
-      "max_latency": "",
-      "cpu": "6691.0%",
-      "memory": "165MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.93GB/s",
-      "reconnects": 0,
-      "status_2xx": 83444416,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "go-fasthttp",
       "language": "Go",

@@ -17,8 +17,8 @@
       <a class="brand-name" href="/" id="brandHome" aria-label="HttpArena home"><svg class="brand-ico" viewBox="0 0 28 28" aria-hidden="true"><rect class="bi-fr" x="1.75" y="1.75" width="24.5" height="24.5" rx="5"/><rect x="5.5" y="5.4" width="17" height="4.6" rx="1.2"/><rect x="5.5" y="11.7" width="17" height="4.6" rx="1.2"/><rect x="5.5" y="18" width="17" height="4.6" rx="1.2"/><circle class="bi-led" cx="19.3" cy="7.7" r="1.3"/><circle class="bi-led" cx="19.3" cy="14" r="1.3"/><circle class="bi-led a" cx="19.3" cy="20.3" r="1.3"/></svg><span><b>Http</b>Arena</span></a>
     <!--/chrome:brand--></div>
     <nav class="top-nav" aria-label="Site"><!--chrome:nav-->
-      <a class="tn" data-sec="board" href="/" data-tip="The leaderboard: every entry racked by its composite score."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16"/></svg><span>Racks</span></a>
       <a class="tn fw-btn" data-sec="frameworks" href="/frameworks/" data-tip="A results page for every entry, grouped by language, plus a summary comparing the entries of each language."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Frameworks</span></a>
+      <a class="tn" data-sec="tiers" href="/tiers/" data-tip="Every framework entry by tier: flagship, emerging or experimental. Think one is in the wrong tier? Vote, anonymously, for where it belongs."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 4.5-9 4.5-9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg><span>Tiers</span></a>
       <a class="tn" data-sec="compare" href="/compare/" data-tip="Put any two entries side by side on the bench."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13"/><path d="m14 5 3 3-3 3"/><path d="M20 16H7"/><path d="m10 13-3 3 3 3"/></svg><span>Compare</span></a>
       <a class="tn" data-sec="docs" href="/docs/" data-tip="The Knowledge Base: how the benchmark is run, scored and extended."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>Knowledge Base</span></a>
       <a class="tn" data-sec="timeline" href="https://timeline.http-arena.com/" data-tip="The Timeline: every result over time, a framework's history on any test against the field."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Timeline</span></a>
@@ -42,7 +42,10 @@
     <!--/chrome:links--></div>
   </header>
 
-  <div class="nav-mobile"><select id="navSelect" aria-label="Choose a view"></select></div>
+  <div class="nav-mobile">
+    <a class="mob-hack" href="/hackathon/" aria-label="December Hackathon: the HTCPCP test"><img src="/assets/hackathon/banner-rail.webp" width="600" height="338" alt=""><span class="mh-t"><i class="kled"></i><span>December Hackathon · HTCPCP</span></span><span class="mh-go" aria-hidden="true">→</span></a>
+    <select id="navSelect" aria-label="Choose a view"></select>
+  </div>
 
   <div class="layout">
     <!-- the views rail: every composite and every detailed view, collapsed to a
@@ -532,7 +535,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     mem:'Peak container memory (RSS) during the run.',
     score:'Composite - sum of normalized per-profile scores (each profile leader = 1000, times the profile’s weight on its column header), less 2.5% for each of routing, middleware, request and response the entry does not do for you. The (-n) beside a score is what that cost it.',
     scoreWs:'Composite - sum of normalized per-profile scores (each profile leader = 1000, times the profile’s weight on its column header). The completeness factor does not apply here: routing, middleware, request and response are the HTTP path, and this board is not measuring it.',
-    scoreHelp:'How the composite is built: every scored profile is worth 1000 to the entry leading it - including the fixed-rate profiles, which are normalized on their own CPU-and-tails score rather than on requests per second - times its weight: 1, or a share of 1 for profiles that measure the same thing (CON-1M and CON-1M-TLS, 0.5 each), and 0 for a reference profile. Each column header shows its weight. Those scores are summed, and the total is cut by 2.5% for each of routing, middleware, request and response the entry leaves to you — its completeness factor, ×1.00 down to ×0.90. Opens the scoring docs.',
+    scoreHelp:'How the composite is built: every scored profile is worth 1000 to the entry leading it - including the fixed-rate profiles, which are normalized on their own CPU-and-tails score rather than on requests per second - times its weight: 1, or a share of 1 for profiles that measure the same thing (Latency-1M and Latency-10K, 0.5 each), and 0 for a reference profile. Each column header shows its weight. Those scores are summed, and the total is cut by 2.5% for each of routing, middleware, request and response the entry leaves to you — its completeness factor, ×1.00 down to ×0.90. Opens the scoring docs.',
     scoreHelpWs:'How the composite is built: every scored profile is worth 1000 to the entry leading it, times its weight (shown on each column header), and those scores are summed. The completeness factor that scales the HTTP boards is not applied here — its four axes are the HTTP request-to-response path, which this family does not measure. Opens the scoring docs.',
     scoreAll:'Overall - the HTTP/1.1, HTTP/2, HTTP/3, gRPC and WebSocket composites added up, each as its own board scores it, completeness factor included where that board applies it. The (-n) beside a score is what completeness cost it across them. Gateway is not in it: it ranks whole stacks, not the entry’s own server.',
     scoreHelpAll:'How the overall is built: each family composite is computed exactly as on its own board - every scored profile worth its weight × 1000 to its leader - and the five are summed with no re-weighting (weight 1 each), so a family counts for as much as its weights add up to. A family an entry does not serve adds nothing. Opens the scoring docs.',
@@ -765,6 +768,10 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     var nav=document.getElementById('navTree'); nav.innerHTML='';
     var byCat={}; D.profiles.forEach(function(p){ (byCat[p.category]=byCat[p.category]||[]).push(p); });
 
+    var r0=document.createElement('div'); r0.className='kvm-row';
+    r0.innerHTML='<span class="kvm-l">'+esc(HACK.title)+'</span><div class="kvm-keys"><a class="kvm-key kvm-hack" href="'+HACK.href+'"><img src="'+HACK.img+'" width="600" height="338" alt=""><span>'+esc(HACK.test)+'</span></a></div>';
+    nav.appendChild(r0);
+
     var r1=document.createElement('div'); r1.className='kvm-row';
     r1.innerHTML='<span class="kvm-l">Composite</span>';
     var g1=document.createElement('div'); g1.className='kvm-keys';
@@ -803,6 +810,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       g2.appendChild(wrap);
     });
     r2.appendChild(g2); nav.appendChild(r2);
+
     buildMobileNav(byCat);
     buildRail(byCat);
   }
@@ -816,6 +824,16 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   // and closes again on a pick.
   var railOpen=false, railFocus=null, railFrom=null;
   var RAIL_ABBR={all:'ALL',h1:'H/1.1',h2:'H/2',h3:'H/3',gw:'GW',grpc:'gRPC',ws:'WS',db:'DB'};
+  // The December Hackathon is a page of its own, /hackathon/: one test and its table. It
+  // tops the rail - its banner, lit, under the tab of the view on screen - the KVM rows,
+  // and the phone's nav (as a lit link above the select as well as inside it).
+  var HACK={href:'/hackathon/', title:'December Hackathon', test:'HTCPCP', img:'/assets/hackathon/banner-rail.webp'};
+  function hackCard(open){
+    var nm=HACK.title+': the '+HACK.test+' test';
+    return '<div class="rail-sec"><a class="rail-hack" href="'+HACK.href+'" aria-label="'+esc(nm)+'"'+(open ? '' : ' data-tip="'+esc(nm)+'"')+'>'
+      + '<img src="'+HACK.img+'" width="600" height="338" alt="">'
+      + '<span class="rh-l">'+(open ? '<i class="kled"></i>'+esc(HACK.title+' · '+HACK.test) : 'Hackathon')+'</span></a></div>';
+  }
   // The address of a view: a profile at some connections, or a composite (conns 0).
   // rest is what else the address says, always in the hash. A view without a page - a
   // profile only an archived round has - is named in the hash of the front page.
@@ -874,6 +892,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     var h='<div class="rail-in">';
     if(railOpen){
       h+='<button class="rail-tog" type="button" id="railTog" aria-expanded="true" aria-label="Close the list of views">'+RAIL_BACK+'<span>Close</span></button>'
+        + hackCard(true)
         + '<div class="rail-sec"><div class="rail-h">Composite</div>';
       SCOPES.forEach(function(sc){
         var on=!cur && state.scope===sc.k;
@@ -899,6 +918,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
                     : (SCOPES.filter(function(s){ return s.k===state.scope; })[0]||{label:''}).label+' composite';
       h+='<button class="rail-tab" type="button" id="railTab" aria-expanded="false" aria-label="'+esc('On screen: '+sname+'. Open every view')+'" data-tip="'+esc(sname)+'">'
         + '<span class="rt-k"><i class="kled"></i><span>'+esc(RAIL_ABBR[sk]||sk)+'</span></span><span class="rt-c">'+esc(cur ? cur.label : 'Composite')+'</span></button>'
+        + hackCard(false)
         + '<div class="rail-sec"><div class="rail-h">Composite</div>';
       SCOPES.forEach(function(sc){
         if(!cur && sc.k===state.scope) return;
@@ -1064,6 +1084,9 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   function toggleGrp(elm,key){ if(expanded.has(key)){ expanded.delete(key); elm.classList.remove('open'); } else { expanded.add(key); elm.classList.add('open'); } }
   function buildMobileNav(byCat){
     var sel=document.getElementById('navSelect'); sel.innerHTML='';
+    var hg=document.createElement('optgroup'); hg.label=HACK.title;
+    var ho=document.createElement('option'); ho.value='url:'+HACK.href; ho.textContent=HACK.test; hg.appendChild(ho);
+    sel.appendChild(hg);
     var cg=document.createElement('optgroup'); cg.label='★ Composite';
     SCOPES.forEach(function(sc){ var o=document.createElement('option'); o.value='scope:'+sc.k; o.textContent=sc.label+' Composite'; if(state.view==='composite'&&state.scope===sc.k)o.selected=true; cg.appendChild(o); });
     sel.appendChild(cg);
@@ -1083,7 +1106,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       }); })(D.docs.c,0);
       sel.appendChild(dg);
     }
-    sel.onchange=function(){ var v=sel.value; if(v.indexOf('doc:')===0){ pickDoc(v.slice(4)); } else if(v.indexOf('scope:')===0) pickScope(v.slice(6)); else pickProfile(v.slice(3)); };
+    sel.onchange=function(){ var v=sel.value; if(v.indexOf('url:')===0){ location.href=v.slice(4); } else if(v.indexOf('doc:')===0){ pickDoc(v.slice(4)); } else if(v.indexOf('scope:')===0) pickScope(v.slice(6)); else pickProfile(v.slice(3)); };
   }
 
   // ── page search ─────────────────────────────────────────
@@ -1444,8 +1467,8 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   // global `scored` flag, engines `engineScored`, infrastructure `infraScored`.
   //
   // Infrastructure is the one league whose set is not a subset of the framework
-  // set: proxies are scored on Pipelined, which frameworks treat as
-  // reference-only (#1058). So its flag is read on its own rather than behind
+  // set: proxies are scored on Static TLS, which frameworks treat as
+  // reference-only (#1290). So its flag is read on its own rather than behind
   // the `scored` short-circuit the way engineScored is - gating it would drop
   // the profile from the infra composite without anything saying so.
   function scoredForType(pid,t){
@@ -1458,12 +1481,12 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   function isScored(pid,fw){ return scoredForType(pid, typeOf(fw)); }
   // What a profile's 0-1000 is multiplied by in the composite of an entry of
   // type t: 0 where the profile is not scored, and 1 split evenly over the
-  // scored profiles of its group - CON-1M and CON-1M-TLS, Latency-1M and
-  // Latency-10K, JSON Comp and JSON TLS each measure one thing twice, so a pair
-  // counts as one test, 0.5 apiece - and 1 for any other. A new test is scored
-  // but weighs 0, and takes no share of a group. The groups are WEIGHT_GROUP in
-  // gen_leaderboard_data.py and the new tests NEW_TESTS, carried on each profile
-  // in data.js as "group" and "newTest"; _weight_for() there is this function.
+  // scored profiles of its group - Latency-1M and Latency-10K, JSON Comp and JSON
+  // TLS each measure one thing twice, so a pair counts as one test, 0.5 apiece -
+  // and 1 for any other. A new test is scored but weighs 0, and takes no share of
+  // a group. The groups are WEIGHT_GROUP in gen_leaderboard_data.py and the new
+  // tests NEW_TESTS, carried on each profile in data.js as "group" and "newTest";
+  // _weight_for() there is this function.
   function weightForType(pid,t){
     if(!scoredForType(pid,t) || PROF[pid].newTest) return 0;
     var g=PROF[pid].group; if(!g) return 1;
@@ -1477,10 +1500,10 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     // avg rps/mem/bw over each profile's scored conns.
     var avg={},amem={},abw={};
     D.profiles.forEach(function(p){
-      // Reference-only profiles (scored:false — pipelined, for one) aggregate
+      // Reference-only profiles (scored:false - static-tls, for one) aggregate
       // too: they render as faded columns in the matrix, they just never enter
       // the framework composite sum (#1058). Load-bearing for infrastructure,
-      // whose composite does count Pipelined — scoredForType() can only pick a
+      // whose composite does count Static TLS - scoredForType() can only pick a
       // profile up if there is an average here for it.
       var pid=p.id, sums={},ms={},bs={},cn={};
       p.scoredConns.forEach(function(c){
@@ -1507,7 +1530,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     //
     // Decided here rather than by reordering the catalog, because which columns
     // are reference-only is a property of the league being shown, not of the
-    // profile. Infrastructure scores Pipelined and the framework leagues do not,
+    // profile. Infrastructure scores Static TLS and the framework leagues do not,
     // so a fixed order would have to be wrong for one of them.
     var _lt=leagueType(), _scored=[], _ref=[];
     pids.forEach(function(pid){ (scoredForType(pid,_lt)?_scored:_ref).push(pid); });
@@ -2093,11 +2116,11 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   // Offered rate that earns the whole rate factor, per profile. 95% of target:
   // the generator never quite reaches its own number, so the threshold has to
   // sit below it. Mirrors FULL_RATE in scripts/latency_score.py.
-  var LAT_FULL={'latency-1m':950000, 'latency-10k':9500, '8gbit':47500, 'connections-5m':1187500, 'connections-1m-tls':237500, 'connections-1m':237500};
+  var LAT_FULL={'latency-1m':950000, 'latency-10k':9500, '8gbit':47500, 'connections-1m':237500};
   // Logical CPUs each fixed-rate profile is pinned to, per scripts/lib/profiles.sh:
   // cpuset 0-31,64-95 is 32 cores with both threads, so 64. Used to turn CPU-per-request
   // into "how much of the machine it was allowed did this take".
-  var LAT_CPUS={'latency-1m':64, 'latency-10k':64, '8gbit':64, 'connections-5m':64, 'connections-1m-tls':64, 'connections-1m':64};
+  var LAT_CPUS={'latency-1m':64, 'latency-10k':64, '8gbit':64, 'connections-1m':64};
   // CPU microseconds per second / 1e6 = cores in use; over the allowance = 0-100%.
   function cpuTotPct(r,pid){
     if(r==null||r.cpu_per_req_us==null) return null;
@@ -2105,17 +2128,16 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     return (+r.cpu_per_req_us)*q/1e6/(LAT_CPUS[pid]||64)*100;
   }
   var LAT_W_CPU=0.50, LAT_W_P99=0.25, LAT_W_MEAN=0.25, LAT_DEC=3, LAT_MEAN_DEC=1;
-  // The held-connection profiles (CON-1M, CON-1M-TLS, CON-5M) score what holding the
-  // fleet costs, on four equal terms: CPU per request and peak memory as plain
-  // ratios, p50 and p99 on the three-decade scale. Mirrors HELD in scripts/latency_score.py.
-  var LAT_HELD={'connections-1m':1, 'connections-1m-tls':1, 'connections-5m':1};
+  // The held-connection profiles (CON-1M) score what holding the fleet costs, on
+  // four equal terms: CPU per request and memory per connection as plain ratios,
+  // p50 and p99 on the three-decade scale. Mirrors HELD in scripts/latency_score.py.
+  var LAT_HELD={'connections-1m':1};
   var HELD_W_CPU=0.25, HELD_W_MEM=0.25, HELD_W_P50=0.25, HELD_W_P99=0.25;
-  // The step ramps among them (CON-1M, CON-1M-TLS) and their ceilings: the row is the
-  // last step that passed, and the score is the held one at that step times the share
-  // of the ceiling it held - memory per connection, the rate factor against what that
-  // step offered, the bests from the rows that held the whole ceiling. Mirrors RAMPED
-  // in scripts/latency_score.py.
-  var LAT_RAMP={'connections-1m':1000000, 'connections-1m-tls':1000000};
+  // Their step ramps and ceilings: the row is the last step that passed, and the score
+  // is the held one at that step times the share of the ceiling it held - memory per
+  // connection, the rate factor against what that step offered, the bests from the
+  // rows that held the whole ceiling. Mirrors RAMPED in scripts/latency_score.py.
+  var LAT_RAMP={'connections-1m':1000000};
   // Connections a row held: a ramp's connections_reached, else a fixed fleet's open ones.
   function heldOf(r){ var v=r.connections_reached!=null?+r.connections_reached:(r.connections_open!=null?+r.connections_open:0); return v>0?v:0; }
   var _latScores={};
@@ -2162,24 +2184,6 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       });
       return;
     }
-    if(LAT_HELD[pid]){
-      var hc=Infinity,hm=Infinity,h5=Infinity,h9=Infinity, hfull=LAT_FULL[pid]||1;
-      rows.forEach(function(r){
-        var c=+r.cpu_per_req_us, m=mem(r.memory), p5=lat(r.p50_latency), p9=lat(r.p99_latency);
-        if(c>0) hc=Math.min(hc,c);
-        if(m>0) hm=Math.min(hm,m);
-        if(p5>0&&isFinite(p5)) h5=Math.min(h5,p5);
-        if(p9>0&&isFinite(p9)) h9=Math.min(h9,p9);
-      });
-      rows.forEach(function(r){
-        var rf=clamp01((r.rps||0)/hfull);
-        out[r.fw]=100*rf*(HELD_W_CPU*latLinear(+r.cpu_per_req_us,hc)
-                         +HELD_W_MEM*latLinear(mem(r.memory),hm)
-                         +HELD_W_P50*latDecade(lat(r.p50_latency),h5,LAT_DEC)
-                         +HELD_W_P99*latDecade(lat(r.p99_latency),h9,LAT_DEC));
-      });
-      return;
-    }
     var bc=Infinity,bp=Infinity,bm=Infinity, full=LAT_FULL[pid]||1;
     rows.forEach(function(r){
       var c=+r.cpu_per_req_us, p=lat(r.p99_latency), m=lat(r.avg_latency);
@@ -2220,19 +2224,12 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     // queueing signal this view has to show. Dropping the other two buys the
     // name back ~200px and loses no information.
     if(LAT_HELD[state.profile]){
-      var ramped=!!LAT_RAMP[state.profile];
-      c.push({k:'l1mscore', label:'Score', num:true, w:'92px', min:0, tip:ramped
-        ? '0-100. held/1,000,000 \u00d7 rateFactor \u00d7 (0.25\u00d7CPU per request + 0.25\u00d7memory per connection + 0.25\u00d7p50 + 0.25\u00d7p99), at the last step of the ramp the server held, each against the best of the entries that held the whole million. rateFactor is 1 at 95% of the rate that step offered. Higher is better.'
-        : '0-100. rateFactor \u00d7 (0.25\u00d7CPU per request + 0.25\u00d7memory + 0.25\u00d7p50 + 0.25\u00d7p99), each measured against the best in the field. rateFactor is 1 at 95% of the offered rate and falls proportionally below it. Higher is better.'});
+      c.push({k:'l1mscore', label:'Score', num:true, w:'92px', min:0, tip:'0-100. held/1,000,000 \u00d7 rateFactor \u00d7 (0.25\u00d7CPU per request + 0.25\u00d7memory per connection + 0.25\u00d7p50 + 0.25\u00d7p99), at the last step of the ramp the server held, each against the best of the entries that held the whole million. rateFactor is 1 at 95% of the rate that step offered. Higher is better.'});
       c.push({k:'rps', label:'Requests / sec', num:true, w:'minmax(150px,1fr)', min:0, tip:TIP.rps});
       // How much of the fleet was actually held: the rate cannot say it alone, since a connection that never opened sends nothing.
-      c.push({k:'held', label:'Held', num:true, w:'104px', min:0, tip:ramped
-        ? 'Connections held: the last step of the ramp (from 1,024, 100K more a step, to 1,000,000) whose connections all stayed up and answered within a 1 s p99, in up to three windows. The score is multiplied by it.'
-        : 'Connections still open at the end of the measured window: 5,000,000 is the whole fleet on CON-5M.'});
+      c.push({k:'held', label:'Held', num:true, w:'104px', min:0, tip:'Connections held: the last step of the ramp (from 1,024, 100K more a step, to 1,000,000) whose connections all stayed up and answered within a 1 s p99, in up to three windows. The score is multiplied by it.'});
       c.push({k:'cpureq', label:'CPU / req', num:true, w:'110px', min:0, tip:'CPU microseconds the server spent per request, read exactly out of its cgroup rather than sampled. A quarter of the score - lower is better.'});
-      c.push({k:'mem', label:'Mem', num:true, w:'92px', min:0, tip:ramped
-        ? 'The server container\u2019s memory at the last step it held. Scored per connection held, a quarter of the score - lower is better.'
-        : 'The server container\u2019s peak memory while it held the fleet. A quarter of the score - lower is better.'});
+      c.push({k:'mem', label:'Mem', num:true, w:'92px', min:0, tip:'The server container\u2019s memory at the last step it held. Scored per connection held, a quarter of the score - lower is better.'});
       c.push({k:'p50', label:'p50', num:true, w:'92px', min:0, tip:'Median latency, coordinated-omission corrected. A quarter of the score, on a three-decade scale against the best.'});
       c.push({k:'p99', label:'p99', num:true, w:'92px', min:0, tip:'99th-percentile latency, coordinated-omission corrected. A quarter of the score, on a three-decade scale against the best.'});
       c.push({k:'cputot', label:'CPU used', num:true, w:'100px', min:640, tip:'The same CPU cost read as a share of the 64 logical CPUs the profile pins: CPU-per-request \u00d7 the rate delivered. 100% would mean the entry saturated everything it was given.'});

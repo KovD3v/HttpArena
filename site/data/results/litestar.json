@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "litestar",
-      "language": "Python",
-      "rps": 373405,
-      "avg_latency": "172.07ms",
-      "p99_latency": "261.50ms",
-      "cpu": "6530.3%",
-      "memory": "4.6GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "48.06MB/s",
-      "reconnects": 0,
-      "status_2xx": 1867028,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "litestar",
       "language": "Python",

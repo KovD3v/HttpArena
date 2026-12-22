@@ -253,26 +253,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "php-fpm",
-      "language": "PHP",
-      "rps": 284705,
-      "avg_latency": "224.80ms",
-      "p99_latency": "242.60ms",
-      "cpu": "6149.0%",
-      "memory": "3.9GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "54.29MB/s",
-      "input_bw": "",
-      "reconnects": 0,
-      "status_2xx": 1423529,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "php-fpm",
       "language": "PHP",

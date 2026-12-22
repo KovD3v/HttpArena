@@ -177,26 +177,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "rage",
-      "language": "Ruby",
-      "rps": 970612,
-      "avg_latency": "67.03ms",
-      "p99_latency": "177.80ms",
-      "max_latency": "",
-      "cpu": "6543.1%",
-      "memory": "6.7GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "134.19MB/s",
-      "reconnects": 0,
-      "status_2xx": 4853063,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "upload-256": {
       "framework": "rage",
       "language": "Ruby",

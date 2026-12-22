@@ -18,7 +18,6 @@
     "async",
     "latency-1m",
     "latency-10k",
-    "pipelined",
     "limited-conn",
     "uneven-con",
     "json",

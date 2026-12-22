@@ -92,26 +92,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "cadente",
-      "language": "C#",
-      "rps": 2055812,
-      "avg_latency": "31.88ms",
-      "p99_latency": "45.80ms",
-      "max_latency": "",
-      "cpu": "5190.2%",
-      "memory": "656MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "264.65MB/s",
-      "reconnects": 0,
-      "status_2xx": 10279060,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

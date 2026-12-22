@@ -9,7 +9,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"log"
@@ -24,7 +27,10 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unsafe"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/urpc/uio"
@@ -50,8 +56,29 @@ type DatasetItem struct {
 }
 
 type ProcessedItem struct {
-	DatasetItem
-	Total int `json:"total"`
+	ID       int      `json:"id"`
+	Name     string   `json:"name"`
+	Category string   `json:"category"`
+	Price    int      `json:"price"`
+	Quantity int      `json:"quantity"`
+	Active   bool     `json:"active"`
+	Tags     []string `json:"tags"`
+	Rating   Rating   `json:"rating"`
+	Total    int      `json:"total"`
+}
+
+func makeProcessedItem(d DatasetItem, total int) ProcessedItem {
+	return ProcessedItem{
+		ID:       d.ID,
+		Name:     d.Name,
+		Category: d.Category,
+		Price:    d.Price,
+		Quantity: d.Quantity,
+		Active:   d.Active,
+		Tags:     d.Tags,
+		Rating:   d.Rating,
+		Total:    total,
+	}
 }
 
 type ProcessResponse struct {
@@ -266,14 +293,11 @@ type jsonScratch struct {
 	items  [50]ProcessedItem
 	resp   ProcessResponse
 	buf    bytes.Buffer
-	enc    *json.Encoder
 }
 
 var jsonScratchPool = sync.Pool{New: func() any {
 	s := &jsonScratch{}
 	s.buf.Grow(12 << 10)
-	s.enc = json.NewEncoder(&s.buf)
-	s.enc.SetEscapeHTML(false)
 	return s
 }}
 
@@ -295,7 +319,7 @@ func jsonItems(w uhttp.ResponseWriter, r *uhttp.Request) {
 	if count <= len(s.items) {
 		if !s.seeded && len(dataset) <= len(s.items) {
 			for i := 0; i < len(dataset); i++ {
-				s.items[i].DatasetItem = dataset[i]
+				s.items[i] = makeProcessedItem(dataset[i], 0)
 			}
 			s.seeded = true
 		}
@@ -308,27 +332,29 @@ func jsonItems(w uhttp.ResponseWriter, r *uhttp.Request) {
 		} else {
 			for i := 0; i < count; i++ {
 				d := dataset[i]
-				items[i] = ProcessedItem{DatasetItem: d, Total: d.Price * d.Quantity * m}
+				items[i] = makeProcessedItem(d, d.Price*d.Quantity*m)
 			}
 		}
 	} else {
 		items = make([]ProcessedItem, count)
 		for i := 0; i < count; i++ {
 			d := dataset[i]
-			items[i] = ProcessedItem{DatasetItem: d, Total: d.Price * d.Quantity * m}
+			items[i] = makeProcessedItem(d, d.Price*d.Quantity*m)
 		}
 	}
 
 	s.resp.Items = items
 	s.resp.Count = count
 	s.buf.Reset()
-	_ = s.enc.Encode(&s.resp)
+	// MarshalWrite writes directly into the pre-grown *bytes.Buffer via
+	// jsontext's bytesBufferEncoderPool, avoiding encoding/json.Encoder's
+	// bufferedEncoderPool 4-strike evictions across rotating response sizes.
+	_ = jsonv2.MarshalWrite(&s.buf, &s.resp)
 	body := s.buf.Bytes()
-	if len(body) > 0 && body[len(body)-1] == '\n' {
-		body = body[:len(body)-1]
-	}
 
-	w.Header().Set("Content-Type", "application/json")
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Content-Length", strconv.Itoa(len(body)))
 	_, _ = w.Write(body)
 
 	s.resp.Items = nil
@@ -490,7 +516,27 @@ func staticFile(w uhttp.ResponseWriter, r *uhttp.Request) {
 		w.WriteHeader(uhttp.StatusOK)
 		return
 	}
-	if r.TLS() != nil || size <= 64<<10 {
+	if r.TLS() != nil {
+		// Kernel sendfile(2) cannot bypass userspace TLS encryption; reading
+		// into a pooled buffer and calling w.Write lets uhttp + utls coalesce
+		// headers and body into a single encrypted write without dup(fd) or
+		// layer file-queue handoffs, while still reading fresh bytes from disk.
+		bp := staticTLSPool.Get().(*[]byte)
+		buf := *bp
+		if size <= int64(len(buf)) {
+			if _, err := io.ReadFull(file, buf[:size]); err != nil {
+				h.Del("Content-Length")
+				w.WriteHeader(http.StatusInternalServerError)
+			} else {
+				_, _ = w.Write(buf[:size])
+			}
+		} else {
+			_, _ = io.CopyBuffer(struct{ io.Writer }{w}, file, buf)
+		}
+		staticTLSPool.Put(bp)
+		return
+	}
+	if size <= 64<<10 {
 		_, _ = w.SendFile(file, 0, size)
 		return
 	}
@@ -532,6 +578,11 @@ func captureConnContext(_ context.Context, c uio.Conn) context.Context {
 
 var staticCopyPool = sync.Pool{New: func() any {
 	b := make([]byte, 16<<10)
+	return &b
+}}
+
+var staticTLSPool = sync.Pool{New: func() any {
+	b := make([]byte, 64<<10)
 	return &b
 }}
 
@@ -624,36 +675,33 @@ var (
 )
 
 type dbItem struct {
-	ID       int             `json:"id"`
-	Name     string          `json:"name"`
-	Category string          `json:"category"`
-	Price    int             `json:"price"`
-	Quantity int             `json:"quantity"`
-	Active   bool            `json:"active"`
-	Tags     json.RawMessage `json:"tags"`
-	Rating   Rating          `json:"rating"`
+	ID       int            `json:"id"`
+	Name     string         `json:"name"`
+	Category string         `json:"category"`
+	Price    int            `json:"price"`
+	Quantity int            `json:"quantity"`
+	Active   bool           `json:"active"`
+	Tags     jsontext.Value `json:"tags"`
+	Rating   Rating         `json:"rating"`
 }
 
 type dbQueryScratch struct {
 	items     []dbItem
-	tags      []byte
+	arena     []byte
 	itemsResp itemsResponse
 	listResp  crudListResponse
 	buf       bytes.Buffer
-	enc       *json.Encoder
 }
 
 var (
-	emptyTagsJSON = json.RawMessage("[]")
+	emptyTagsJSON = jsontext.Value("[]")
 	nullJSONBytes = []byte("null")
 	dbItemsPool   = sync.Pool{New: func() any {
 		sc := &dbQueryScratch{
 			items: make([]dbItem, 0, 64),
-			tags:  make([]byte, 0, 4096),
+			arena: make([]byte, 0, 16<<10),
 		}
 		sc.buf.Grow(16 << 10)
-		sc.enc = json.NewEncoder(&sc.buf)
-		sc.enc.SetEscapeHTML(false)
 		return sc
 	}}
 )
@@ -661,16 +709,16 @@ var (
 func putDBQueryScratch(sc *dbQueryScratch) {
 	sc.itemsResp.Items = nil
 	sc.listResp.Items = nil
+	clear(sc.items[:cap(sc.items)])
 	if cap(sc.items) > 256 {
 		sc.items = make([]dbItem, 0, 64)
 	} else {
 		sc.items = sc.items[:0]
 	}
-	if cap(sc.tags) > 64<<10 {
-		clear(sc.items[:cap(sc.items)])
-		sc.tags = make([]byte, 0, 4096)
+	if cap(sc.arena) > 128<<10 {
+		sc.arena = make([]byte, 0, 16<<10)
 	} else {
-		sc.tags = sc.tags[:0]
+		sc.arena = sc.arena[:0]
 	}
 	if sc.buf.Cap() <= 256<<10 {
 		dbItemsPool.Put(sc)
@@ -714,13 +762,46 @@ func loadPgPool() *pgxpool.Pool {
 		maxConns = 1
 	}
 	cfg.MaxConns = int32(maxConns)
+	if cfg.ConnConfig.RuntimeParams == nil {
+		cfg.ConnConfig.RuntimeParams = make(map[string]string, 1)
+	}
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = strconv.Itoa(int(dbTimeout / time.Millisecond))
 	p, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
 		log.Printf("database pool: %v", err)
 		return nil
 	}
+	initDBWorkPool(maxConns)
 	pgPool.Store(p)
 	return p
+}
+
+var dbWorkCh atomic.Pointer[chan func()]
+
+func initDBWorkPool(workers int) {
+	if dbWorkCh.Load() != nil {
+		return
+	}
+	ch := make(chan func(), max(workers*4, 1024))
+	for i := 0; i < workers; i++ {
+		go func() {
+			for fn := range ch {
+				fn()
+			}
+		}()
+	}
+	dbWorkCh.Store(&ch)
+}
+
+func runDBTask(fn func()) {
+	if chp := dbWorkCh.Load(); chp != nil {
+		select {
+		case *chp <- fn:
+			return
+		default:
+		}
+	}
+	go fn()
 }
 
 func closePgPool() {
@@ -745,35 +826,107 @@ func loadRedis() {
 	rdb = redis.NewClient(opt)
 }
 
+func decodePgInt(raw []byte, binaryFmt bool) (int, error) {
+	if binaryFmt {
+		switch len(raw) {
+		case 4:
+			return int(int32(binary.BigEndian.Uint32(raw))), nil
+		case 8:
+			return int(int64(binary.BigEndian.Uint64(raw))), nil
+		case 2:
+			return int(int16(binary.BigEndian.Uint16(raw))), nil
+		}
+	}
+	if len(raw) == 0 {
+		return 0, errors.New("empty int")
+	}
+	return strconv.Atoi(unsafe.String(unsafe.SliceData(raw), len(raw)))
+}
+
+func decodePgBool(raw []byte, binaryFmt bool) bool {
+	if binaryFmt && len(raw) == 1 {
+		return raw[0] != 0
+	}
+	return len(raw) > 0 && (raw[0] == 't' || raw[0] == 'T' || raw[0] == '1')
+}
+
 func queryItemsInto(ctx context.Context, p *pgxpool.Pool, sc *dbQueryScratch, sql string, args ...any) ([]dbItem, error) {
 	rows, err := p.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	fds := rows.FieldDescriptions()
+	if len(fds) != 9 {
+		return nil, errors.New("unexpected items column count")
+	}
+	var bin [9]bool
+	for i := range bin {
+		bin[i] = fds[i].Format == pgx.BinaryFormatCode
+	}
+	tagsBinaryJSONB := bin[6] && fds[6].DataTypeOID == pgtype.JSONBOID
+
 	items := sc.items[:0]
-	tagsBuf := sc.tags[:0]
+	arena := sc.arena[:0]
 	for rows.Next() {
+		raw := rows.RawValues()
+		if len(raw) != 9 {
+			sc.items = items
+			sc.arena = arena
+			return nil, errors.New("unexpected items row width")
+		}
 		var it dbItem
-		var tags []byte
-		if err := rows.Scan(&it.ID, &it.Name, &it.Category, &it.Price, &it.Quantity,
-			&it.Active, &tags, &it.Rating.Score, &it.Rating.Count); err != nil {
-			clear(items)
-			sc.items = items[:0]
-			sc.tags = tagsBuf[:0]
+		if it.ID, err = decodePgInt(raw[0], bin[0]); err != nil {
+			sc.items = items
+			sc.arena = arena
 			return nil, err
 		}
+		if len(raw[1]) > 0 {
+			off := len(arena)
+			arena = append(arena, raw[1]...)
+			it.Name = unsafe.String(unsafe.SliceData(arena[off:]), len(raw[1]))
+		}
+		if len(raw[2]) > 0 {
+			off := len(arena)
+			arena = append(arena, raw[2]...)
+			it.Category = unsafe.String(unsafe.SliceData(arena[off:]), len(raw[2]))
+		}
+		if it.Price, err = decodePgInt(raw[3], bin[3]); err != nil {
+			sc.items = items
+			sc.arena = arena
+			return nil, err
+		}
+		if it.Quantity, err = decodePgInt(raw[4], bin[4]); err != nil {
+			sc.items = items
+			sc.arena = arena
+			return nil, err
+		}
+		it.Active = decodePgBool(raw[5], bin[5])
+		tags := raw[6]
+		if tagsBinaryJSONB && len(tags) > 0 && tags[0] == 1 {
+			tags = tags[1:]
+		}
 		if len(tags) > 0 && !bytes.Equal(tags, nullJSONBytes) {
-			off := len(tagsBuf)
-			tagsBuf = append(tagsBuf, tags...)
-			it.Tags = tagsBuf[off:len(tagsBuf):len(tagsBuf)]
+			off := len(arena)
+			arena = append(arena, tags...)
+			it.Tags = arena[off:len(arena):len(arena)]
 		} else {
 			it.Tags = emptyTagsJSON
+		}
+		if it.Rating.Score, err = decodePgInt(raw[7], bin[7]); err != nil {
+			sc.items = items
+			sc.arena = arena
+			return nil, err
+		}
+		if it.Rating.Count, err = decodePgInt(raw[8], bin[8]); err != nil {
+			sc.items = items
+			sc.arena = arena
+			return nil, err
 		}
 		items = append(items, it)
 	}
 	sc.items = items
-	sc.tags = tagsBuf
+	sc.arena = arena
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -821,14 +974,11 @@ func dbContext() (context.Context, context.CancelFunc) {
 
 func writeScratchJSON(w uhttp.ResponseWriter, status int, sc *dbQueryScratch, v any) {
 	sc.buf.Reset()
-	if err := sc.enc.Encode(v); err != nil {
+	if err := jsonv2.MarshalWrite(&sc.buf, v); err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	body := sc.buf.Bytes()
-	if len(body) > 0 && body[len(body)-1] == '\n' {
-		body = body[:len(body)-1]
-	}
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
 	h.Set("Content-Length", strconv.Itoa(len(body)))
@@ -858,13 +1008,27 @@ func asyncDb(w uhttp.ResponseWriter, r *uhttp.Request) {
 		writeEmptyItems(w)
 		return
 	}
-	ctx, cancel := dbContext()
-	defer cancel()
+	minPrice := queryInt(r, "min", 10)
+	maxPrice := queryInt(r, "max", 50)
+	limit := clamp(queryInt(r, "limit", 50), 1, 50)
+	ctx := r.Context()
+	if !r.Chunked && r.ContentLength <= 0 {
+		if d, err := uhttp.Defer(w); err == nil {
+			runDBTask(func() {
+				serveAsyncDb(w, ctx, p, minPrice, maxPrice, limit)
+				d.Complete()
+			})
+			return
+		}
+	}
+	serveAsyncDb(w, ctx, p, minPrice, maxPrice, limit)
+}
+
+func serveAsyncDb(w uhttp.ResponseWriter, ctx context.Context, p *pgxpool.Pool, minPrice, maxPrice, limit int) {
 	sc := dbItemsPool.Get().(*dbQueryScratch)
 	items, err := queryItemsInto(ctx, p, sc,
 		"SELECT "+itemColumns+" FROM items WHERE price BETWEEN $1 AND $2 LIMIT $3",
-		queryInt(r, "min", 10), queryInt(r, "max", 50),
-		clamp(queryInt(r, "limit", 50), 1, 50))
+		minPrice, maxPrice, limit)
 	if err != nil {
 		putDBQueryScratch(sc)
 		writeEmptyItems(w)
@@ -880,16 +1044,37 @@ type Fortune struct {
 	Message string
 }
 
-var fortunesSlicePool = sync.Pool{New: func() any {
-	s := make([]Fortune, 0, 256)
-	return &s
+type fortunesScratch struct {
+	list  []Fortune
+	arena []byte
+	buf   bytes.Buffer
+}
+
+var fortunesScratchPool = sync.Pool{New: func() any {
+	sc := &fortunesScratch{
+		list:  make([]Fortune, 0, 256),
+		arena: make([]byte, 0, 32<<10),
+	}
+	sc.buf.Grow(32 << 10)
+	return sc
 }}
 
-var fortunesBufPool = sync.Pool{New: func() any {
-	b := &bytes.Buffer{}
-	b.Grow(32 << 10)
-	return b
-}}
+func putFortunesScratch(sc *fortunesScratch) {
+	clear(sc.list[:cap(sc.list)])
+	if cap(sc.list) > 512 {
+		sc.list = make([]Fortune, 0, 256)
+	} else {
+		sc.list = sc.list[:0]
+	}
+	if cap(sc.arena) > 128<<10 {
+		sc.arena = make([]byte, 0, 32<<10)
+	} else {
+		sc.arena = sc.arena[:0]
+	}
+	if sc.buf.Cap() <= 256<<10 {
+		fortunesScratchPool.Put(sc)
+	}
+}
 
 func fortunes(w uhttp.ResponseWriter, r *uhttp.Request) {
 	p := loadPgPool()
@@ -897,35 +1082,70 @@ func fortunes(w uhttp.ResponseWriter, r *uhttp.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	ctx, cancel := dbContext()
-	defer cancel()
+	ctx := r.Context()
+	head := r.Method == uhttp.MethodHead
+	if !r.Chunked && r.ContentLength <= 0 {
+		if d, err := uhttp.Defer(w); err == nil {
+			runDBTask(func() {
+				serveFortunes(w, ctx, p, head)
+				d.Complete()
+			})
+			return
+		}
+	}
+	serveFortunes(w, ctx, p, head)
+}
 
+func serveFortunes(w uhttp.ResponseWriter, ctx context.Context, p *pgxpool.Pool, head bool) {
 	rows, err := p.Query(ctx, "SELECT id, message FROM fortune")
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	sp := fortunesSlicePool.Get().(*[]Fortune)
-	list := (*sp)[:0]
+	sc := fortunesScratchPool.Get().(*fortunesScratch)
+	list := sc.list[:0]
+	arena := sc.arena[:0]
+	fds := rows.FieldDescriptions()
+	idBinary := len(fds) >= 1 && fds[0].Format == pgx.BinaryFormatCode
+
 	for rows.Next() {
-		var f Fortune
-		if err := rows.Scan(&f.ID, &f.Message); err != nil {
+		raw := rows.RawValues()
+		if len(raw) != 2 {
 			rows.Close()
-			if cap(list) <= 512 {
-				*sp = list[:0]
-				fortunesSlicePool.Put(sp)
-			}
+			sc.list = list
+			sc.arena = arena
+			putFortunesScratch(sc)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		list = append(list, f)
+		var id int
+		if idBinary && len(raw[0]) == 4 {
+			id = int(int32(binary.BigEndian.Uint32(raw[0])))
+		} else {
+			n, perr := strconv.Atoi(string(raw[0]))
+			if perr != nil {
+				rows.Close()
+				sc.list = list
+				sc.arena = arena
+				putFortunesScratch(sc)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			id = n
+		}
+		var msg string
+		if len(raw[1]) > 0 {
+			off := len(arena)
+			arena = append(arena, raw[1]...)
+			msg = unsafe.String(unsafe.SliceData(arena[off:]), len(raw[1]))
+		}
+		list = append(list, Fortune{ID: id, Message: msg})
 	}
 	rows.Close()
+	sc.list = list
+	sc.arena = arena
 	if err := rows.Err(); err != nil {
-		if cap(list) <= 512 {
-			*sp = list[:0]
-			fortunesSlicePool.Put(sp)
-		}
+		putFortunesScratch(sc)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
@@ -934,38 +1154,29 @@ func fortunes(w uhttp.ResponseWriter, r *uhttp.Request) {
 		ID:      0,
 		Message: "Additional fortune added at request time.",
 	})
+	sc.list = list
 	slices.SortFunc(list, func(a, b Fortune) int {
 		return strings.Compare(a.Message, b.Message)
 	})
 
-	buf := fortunesBufPool.Get().(*bytes.Buffer)
-	buf.Reset()
-	err = fortunesPage(list).Render(context.Background(), buf)
-
-	if cap(list) <= 512 {
-		*sp = list[:0]
-		fortunesSlicePool.Put(sp)
-	}
+	sc.buf.Reset()
+	err = fortunesPage(list).Render(context.Background(), &sc.buf)
 	if err != nil {
-		if buf.Cap() <= 256<<10 {
-			fortunesBufPool.Put(buf)
-		}
+		putFortunesScratch(sc)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 
-	out := buf.Bytes()
+	out := sc.buf.Bytes()
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Length", strconv.Itoa(len(out)))
-	if r.Method == uhttp.MethodHead {
+	if head {
 		w.WriteHeader(uhttp.StatusOK)
 	} else {
 		_, _ = w.Write(out)
 	}
-	if buf.Cap() <= 256<<10 {
-		fortunesBufPool.Put(buf)
-	}
+	putFortunesScratch(sc)
 }
 
 type crudListResponse struct {

@@ -248,25 +248,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "cardigan",
-      "language": "Java",
-      "rps": 45708428,
-      "avg_latency": "1.43ms",
-      "p99_latency": "2.73ms",
-      "cpu": "6479.0%",
-      "memory": "1.5GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "2.81GB/s",
-      "reconnects": 0,
-      "status_2xx": 228542144,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "cardigan",
       "language": "Java",

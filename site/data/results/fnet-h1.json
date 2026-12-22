@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "fnet-h1",
-      "language": "Go",
-      "rps": 13726828,
-      "avg_latency": "4.77ms",
-      "p99_latency": "21.70ms",
-      "cpu": "6470.2%",
-      "memory": "228MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.32GB/s",
-      "reconnects": 0,
-      "status_2xx": 68634143,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "fnet-h1",
       "language": "Go",

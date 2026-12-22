@@ -92,26 +92,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "minima-sync",
-      "language": "C#",
-      "rps": 57198022,
-      "avg_latency": "1.15ms",
-      "p99_latency": "1.53ms",
-      "max_latency": "",
-      "cpu": "6400.0%",
-      "memory": "143MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "3.52GB/s",
-      "reconnects": 0,
-      "status_2xx": 285990112,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

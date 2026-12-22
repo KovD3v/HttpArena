@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "aiohttp",
-      "language": "Python",
-      "rps": 1071731,
-      "avg_latency": "60.92ms",
-      "p99_latency": "114.60ms",
-      "cpu": "6395.3%",
-      "memory": "625MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "142.01MB/s",
-      "reconnects": 0,
-      "status_2xx": 5358656,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "aiohttp",
       "language": "Python",

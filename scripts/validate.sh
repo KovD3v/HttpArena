@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# A December Hackathon entry (meta.json lists htcpcp) has scripts of its own: scripts/hackathon/.
+grep -qs '"htcpcp"' "$(dirname "$0")/../frameworks/${1:-.}/meta.json" && exec "$(dirname "$0")/hackathon/validate.sh" "$@"
+
 FRAMEWORK="$1"
 IMAGE_NAME="httparena-${FRAMEWORK}"
 CONTAINER_NAME="httparena-validate-${FRAMEWORK}"
@@ -209,7 +212,7 @@ if has_test "baseline-h2" || has_test "static-h2" || has_test "baseline-h3" || h
 fi
 
 needs_h1tls=false
-if has_test "json-tls" || has_test "static-tls" || has_test "8gbit" || has_test "connections-1m-tls"; then
+if has_test "json-tls" || has_test "static-tls" || has_test "8gbit"; then
     needs_h1tls=true
 fi
 
@@ -804,23 +807,31 @@ tls_sni_probe() {
 
 # Resumption decides what a reconnecting client pays. Noted rather than failed:
 # TLS 1.3 tickets are off by default in several stacks.
+#
+# A TLS 1.3 server sends its ticket after the handshake, and s_client stops at
+# the end of its input unless told otherwise, often before the ticket lands.
+# So each connection sends a request that asks the server to close, and
+# -ign_eof keeps s_client reading until it does. s_client writes -sess_out as
+# soon as a ticket arrives, so a server that ignores the close still has its
+# ticket kept when the timeout ends the connection.
 tls_resumption_probe() {
     local docs="$1" sess out
+    local req=$'GET /json/1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'
     sess=$(mktemp)
-    timeout 8 openssl s_client -connect "localhost:$TLS_CHECK_PORT" -servername localhost \
-        -sess_out "$sess" </dev/null >/dev/null 2>&1 || true
+    printf '%s' "$req" | timeout 8 openssl s_client -connect "localhost:$TLS_CHECK_PORT" -servername localhost \
+        -ign_eof -sess_out "$sess" >/dev/null 2>&1 || true
     if [ ! -s "$sess" ]; then
-        echo "  NOTE [tls_check session resumption]: no session ticket issued, so every connection pays a full handshake"
+        echo "  NOTE [tls_check session resumption]: no session ticket received, so every connection pays a full handshake"
         rm -f "$sess"; return 0
     fi
-    out=$(timeout 8 openssl s_client -connect "localhost:$TLS_CHECK_PORT" -servername localhost \
-          -sess_in "$sess" </dev/null 2>/dev/null || true)
+    out=$(printf '%s' "$req" | timeout 8 openssl s_client -connect "localhost:$TLS_CHECK_PORT" -servername localhost \
+          -ign_eof -sess_in "$sess" 2>/dev/null || true)
     rm -f "$sess"
     if grep -q "Reused" <<< "$out"; then
         echo "  PASS [tls_check session resumption] (ticket issued and accepted)"
         PASS=$((PASS + 1))
     else
-        echo "  NOTE [tls_check session resumption]: a ticket was issued but not accepted on reconnect"
+        echo "  NOTE [tls_check session resumption]: a session ticket was received, but a second connection presenting it was not resumed"
     fi
 }
 
@@ -977,7 +988,7 @@ tls_posture_probe() {
     TLS_CHECKED=true
 
     local expected_fp
-    expected_fp=$(openssl x509 -in "$CERTS_DIR/server.crt" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')
+    expected_fp=$(openssl x509 -in "$CERTS_DIR/server.crt" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//' || true)
     if [ -z "$expected_fp" ]; then
         echo "  SKIP [$label TLS posture] (cannot read $CERTS_DIR/server.crt)"
         return 0
@@ -985,7 +996,7 @@ tls_posture_probe() {
 
     local out
     out=$(timeout 10 openssl s_client -connect "localhost:$port" -servername localhost \
-              ${want_alpn:+-alpn "$want_alpn"} </dev/null 2>/dev/null)
+              ${want_alpn:+-alpn "$want_alpn"} </dev/null 2>/dev/null || true)
     if [ -z "$out" ]; then
         fail_with_link "[$label TLS posture]: no TLS handshake completed on port $port" "$docs"
         return 0
@@ -1275,7 +1286,7 @@ wait_h2() {
 # The fixed-rate profiles drive GET /baseline11, so they need the same
 # handler to be correct and gets its coverage from this section rather than
 # one of its own -- there is nothing about it a request-shaped check can see.
-if has_test "baseline" || has_test "limited-conn" || has_test "uneven-con" || has_test "latency-1m" || has_test "latency-10k" || has_test "connections-5m" || has_test "connections-1m-tls" || has_test "connections-1m"; then
+if has_test "baseline" || has_test "limited-conn" || has_test "uneven-con" || has_test "latency-1m" || has_test "latency-10k" || has_test "connections-1m"; then
     BASELINE_DOCS="$DOCS_BASE/h1/baseline/validation"
     echo "[test] baseline endpoints"
     check "GET /baseline11?a=13&b=42" "55" "$BASELINE_DOCS" \
@@ -1378,40 +1389,19 @@ fi
 
 # ───── Held connections: a listener on every loopback address ─────
 
-# connections-5m spreads its five million connections over 127.0.0.1-
-# 127.0.0.160 (connections-1m its million over .1-.32), because one source
-# address holds at most ~64K connections to one destination. A server bound to
-# 127.0.0.1 or "localhost" passes every check above and refuses all of these
-# but the first, so the profiles ask for a listener on 0.0.0.0 or [::] and this
-# is where an entry finds out. Both ends of the widest range.
+# connections-1m spreads its million connections over 127.0.0.1-127.0.0.32,
+# because one source address holds at most ~64K connections to one
+# destination. A server bound to 127.0.0.1 or "localhost" passes every check
+# above and refuses all of these but the first, so the profile asks for a
+# listener on 0.0.0.0 or [::] and this is where an entry finds out. Both ends
+# of the range.
 HELD_DOCS="$DOCS_BASE/h1/connections/validation"
-if has_test "connections-5m" || has_test "connections-1m"; then
+if has_test "connections-1m"; then
     echo "[test] held connections: listener on every address"
     check "GET /baseline11 on 127.0.0.2" "55" "$HELD_DOCS" \
         "http://127.0.0.2:$PORT/baseline11?a=13&b=42"
-    check "GET /baseline11 on 127.0.0.160" "55" "$HELD_DOCS" \
-        "http://127.0.0.160:$PORT/baseline11?a=13&b=42"
-fi
-# connections-1m-tls: a million over TLS on the h1 TLS port (127.0.0.1-.32),
-# where the baseline GET has to answer too, and over TLS 1.3 - the only
-# version gcannon offers - or every handshake of the run fails.
-if has_test "connections-1m-tls"; then
-    echo "[test] held connections over TLS: listener on every address, TLS 1.3"
-    check "GET /baseline11 over TLS 1.3 on 127.0.0.2" "55" "$HELD_DOCS" \
-        -k --tlsv1.3 --http1.1 "https://127.0.0.2:$H1TLS_PORT/baseline11?a=13&b=42"
-    check "GET /baseline11 over TLS 1.3 on 127.0.0.32" "55" "$HELD_DOCS" \
-        -k --tlsv1.3 --http1.1 "https://127.0.0.32:$H1TLS_PORT/baseline11?a=13&b=42"
-fi
-
-# ───── Pipelined (GET /pipeline) ─────
-
-if has_test "pipelined"; then
-    PIPELINED_DOCS="$DOCS_BASE/h1/pipelined/validation"
-    echo "[test] pipelined endpoint"
-    check "GET /pipeline" "ok" "$PIPELINED_DOCS" \
-        "http://localhost:$PORT/pipeline"
-    check_header "GET /pipeline Content-Type" "Content-Type" "text/plain" "$PIPELINED_DOCS" \
-        "http://localhost:$PORT/pipeline"
+    check "GET /baseline11 on 127.0.0.32" "55" "$HELD_DOCS" \
+        "http://127.0.0.32:$PORT/baseline11?a=13&b=42"
 fi
 
 # ───── Async delay (GET /delay/{ms}) ─────

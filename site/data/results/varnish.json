@@ -160,25 +160,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "varnish",
-      "language": "C",
-      "rps": 2268731,
-      "avg_latency": "23.66ms",
-      "p99_latency": "388.40ms",
-      "cpu": "6496.3%",
-      "memory": "832MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "356.66MB/s",
-      "reconnects": 0,
-      "status_2xx": 11343659,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "varnish",
       "language": "C",

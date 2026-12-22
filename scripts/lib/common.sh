@@ -38,6 +38,25 @@ ASYNC_THREADS="${ASYNC_THREADS:-64}"
 H2THREADS="${H2THREADS:-64}"
 H3THREADS="${H3THREADS:-64}"
 
+# Answers that are not 2xx, one rule whatever the load generator: rps counts the
+# 2xx answers alone (each adapter in tools/ reports it so), and a run whose
+# answers are less than MIN_2XX_SHARE 2xx does not count. At 1, any answer that
+# is not a 2xx rejects the run. benchmark.sh applies it to every run, never an
+# adapter; site/content/docs/load-generators/_index.md states it.
+MIN_2XX_SHARE="${MIN_2XX_SHARE:-0.999}"
+
+# meets_2xx_share <2xx> <3xx> <4xx> <5xx>: whether a run's answers, counted by
+# status class, meet MIN_2XX_SHARE. Prints why not when they do not.
+meets_2xx_share() {
+    awk -v ok="${1:-0}" -v s3="${2:-0}" -v s4="${3:-0}" -v s5="${4:-0}" -v min="$MIN_2XX_SHARE" 'BEGIN {
+        n = ok + s3 + s4 + s5
+        if (ok >= min * n) exit 0
+        printf "%d of %d answers were not 2xx (3xx %d, 4xx %d, 5xx %d), %.3f%%: more than the %.3f%% a run may have\n",
+               n - ok, n, s3, s4, s5, 100 * (n - ok) / n, 100 * (1 - min)
+        exit 1
+    }'
+}
+
 # Load generator binaries + docker images.
 GCANNON="${GCANNON:-gcannon}"
 GCANNON_IMAGE="${GCANNON_IMAGE:-gcannon:latest}"
@@ -82,24 +101,16 @@ HARD_NOFILE=$(ulimit -Hn 2>/dev/null || echo 1048576)
 [[ "$HARD_NOFILE" =~ ^[0-9]+$ ]] || HARD_NOFILE=1048576
 ulimit -n "$HARD_NOFILE" 2>/dev/null || true
 
-# The held-connection profiles' server container. HARD_NOFILE is whatever the
-# shell running the harness was given, which can be below the fleet; these
-# profiles need a socket per connection plus the server's own, so the container
+# The held-connection profile's server container. HARD_NOFILE is whatever the
+# shell running the harness was given, which can be below the fleet; the
+# profile needs a socket per connection plus the server's own, so the container
 # gets these instead (capped at fs.nr_open, which system_tune_held_connections
 # raises). The memory cap keeps an entry from taking the host down with it: it
-# is OOM-killed and the run reports what it held.
-#
-# The 5M caps are what the 251 GiB bench host has left after the fleet itself:
-# ~4 KiB of gcannon and ~8 KiB of kernel (both sockets and a conntrack entry)
-# per connection is ~57 GiB at five million; a server spending ~25 KiB per
-# connection fits in 128g. The million-connection profiles (connections-1m-tls,
-# connections-1m) get the 1M caps. Over TLS the kernel adds ~4 KiB of TLS
-# state per socket on each side that uses it, so the fleet costs ~20 KiB a
-# connection, ~19 GiB at a million, besides the server.
+# is OOM-killed and the run reports what it held. The fleet itself takes ~4 KiB
+# of gcannon and ~8 KiB of kernel (both sockets and a conntrack entry) per
+# connection, ~11 GiB at a million, besides the server.
 CONN1M_NOFILE="${CONN1M_NOFILE:-2097152}"
 CONN1M_MEM_LIMIT="${CONN1M_MEM_LIMIT:-96g}"
-CONN5M_NOFILE="${CONN5M_NOFILE:-8388608}"
-CONN5M_MEM_LIMIT="${CONN5M_MEM_LIMIT:-128g}"
 
 # Between held-connection runs the harness waits for the host's TCP socket
 # count to come back down (system.sh, held_conn_drain) instead of sleeping: to
@@ -110,12 +121,9 @@ HELD_CONN_DRAIN_SLACK="${HELD_CONN_DRAIN_SLACK:-50000}"
 HELD_CONN_DRAIN_STALL="${HELD_CONN_DRAIN_STALL:-30}"
 HELD_CONN_DRAIN_TIMEOUT="${HELD_CONN_DRAIN_TIMEOUT:-600}"
 
-# "<nofile> <memory cap>" for a held-connection profile's server container.
+# "<nofile> <memory cap>" for the held-connection profile's server container.
 held_conn_limits() {
-    case "$1" in
-        connections-5m)     echo "$CONN5M_NOFILE $CONN5M_MEM_LIMIT" ;;
-        *)                  echo "$CONN1M_NOFILE $CONN1M_MEM_LIMIT" ;;
-    esac
+    echo "$CONN1M_NOFILE $CONN1M_MEM_LIMIT"
 }
 
 # Postgres sidecar.

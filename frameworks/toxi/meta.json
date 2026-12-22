@@ -5,9 +5,9 @@
   "type": "experimental",
   "mode": "standard",
   "completeness": {"routing": true, "middleware": true, "request": true, "response": true},
-  "description": "Modular Rust web framework with typed request extractors.",
+  "description": "Modular Rust web framework with typed request extractors and its own HTTP/1.1 codec.",
   "repo": "https://github.com/meshackbahati/toxi",
   "enabled": true,
-  "tests": ["baseline", "async", "pipelined", "limited-conn", "json-comp", "json-tls", "8gbit"],
+  "tests": ["baseline", "async", "limited-conn", "json-comp", "json-tls", "8gbit", "static-tls", "baseline-h2", "static-h2", "baseline-h2c", "echo-ws", "echo-ws-pipeline", "echo-ws-limited"],
   "maintainers": ["meshackbahati"]
 }

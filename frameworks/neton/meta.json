@@ -16,7 +16,6 @@
   "tests": [
     "baseline",
     "limited-conn",
-    "pipelined",
     "async",
     "latency-1m",
     "latency-10k",

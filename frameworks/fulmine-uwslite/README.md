@@ -14,4 +14,5 @@ fulmine.js with its routes written with `app.uwsLite`: `(req, res)` handlers tha
 - `GET` and `POST /baseline11`: the sum of the query, and of the body
 - `GET /delay/:ms`: answers after the wait
 - `GET /json/:count?m=`: the dataset, compressed with brotli when asked
+- `POST /json?k=`: any JSON document, its arrays reordered by `k`
 - `GET /json/:count` and `POST /echo` over TLS on 8081

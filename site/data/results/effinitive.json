@@ -543,26 +543,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "effinitive",
-      "language": "C#",
-      "rps": 6178793,
-      "avg_latency": "10.60ms",
-      "p99_latency": "77.00ms",
-      "max_latency": "",
-      "cpu": "6119.2%",
-      "memory": "1.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.26GB/s",
-      "reconnects": 0,
-      "status_2xx": 30893968,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "effinitive",
       "language": "C#",

@@ -192,25 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "velocity",
-      "language": "JS",
-      "rps": 2674890,
-      "avg_latency": "17.00ms",
-      "p99_latency": "25.90ms",
-      "cpu": "6466.1%",
-      "memory": "2.9GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "382.52MB/s",
-      "reconnects": 0,
-      "status_2xx": 13374452,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

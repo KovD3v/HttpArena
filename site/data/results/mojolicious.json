@@ -192,25 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "mojolicious",
-      "language": "Perl",
-      "rps": 72483,
-      "avg_latency": "809.95ms",
-      "p99_latency": "1.69s",
-      "cpu": "6419.3%",
-      "memory": "503MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "10.02MB/s",
-      "reconnects": 0,
-      "status_2xx": 362415,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

@@ -192,25 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "http.jl",
-      "language": "Julia",
-      "rps": 1070821,
-      "avg_latency": "3.14ms",
-      "p99_latency": "7.97ms",
-      "cpu": "4336.5%",
-      "memory": "291MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "67.41MB/s",
-      "reconnects": 0,
-      "status_2xx": 5354108,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

@@ -31,7 +31,7 @@ Arguments can appear in any order.
 | Load generators | Native binaries by default | Docker, always |
 | CPU pinning | Server and generators on separate cores | None - every container sees every core |
 | Generator threads | 64 | `nproc / 2` (at least 1) |
-| Profiles | 27, several connection counts each | 13, one connection count each |
+| Profiles | 28, several connection counts each | 12, one connection count each |
 | Framework argument | Required | Optional - all enabled frameworks if omitted |
 | `--save` writes to | `results/` + site data | `results-hosts/lite/` only |
 
@@ -42,7 +42,6 @@ Everything else is shared with `benchmark.sh`: host tuning, the Postgres sidecar
 | Profile | Pipeline | Req/conn | Connections | Tool | Endpoint |
 |---|---|---|---|---|---|
 | `baseline` | 1 | ∞ | 512 | gcannon | `/baseline11` |
-| `pipelined` | 16 | ∞ | 512 | gcannon | `/pipeline` |
 | `limited-conn` | 1 | 10 | 512 | gcannon | `/baseline11` |
 | `json-comp` | 1 | ∞ | 512 | gcannon | `/json/{count}` + compression |
 | `8gbit` | 1 | ∞ | 128 | zrk | `POST /echo` (TLS) |
@@ -62,7 +61,7 @@ Not included: `json`, `json-tls`, `static-tls`, `async`, `latency-1m`, `latency-
 The first invocation (or the first after a `docker rmi`) builds every load-generator image from `docker/*.Dockerfile`:
 
 - `gcannon:latest` - clones `github.com/MDA2AV/gcannon` main, pulls `liburing-2.9`, compiles.
-- `h2load:latest` - Ubuntu 24.04 + `apt install nghttp2-client` (glibc build, not musl).
+- `h2load:1.69.0` - Ubuntu 24.04 + `h2load` from the nghttp2 1.69.0 source (glibc build, not musl).
 - `h2load-h3:local` - Ubuntu 24.04 + `quictls` + `nghttp3` + `ngtcp2` + `nghttp2 --enable-http3` from source. Takes 5–10 minutes the first time.
 - `wrk:local` - Ubuntu 24.04 + `wrk` source build.
 - `zrk:local` - the zrk release for the host's architecture (x86_64 or aarch64).

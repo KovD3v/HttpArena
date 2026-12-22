@@ -497,25 +497,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "veil-api",
-      "language": "Rust",
-      "rps": 3430341,
-      "avg_latency": "336us",
-      "p99_latency": "360us",
-      "cpu": "6520.8%",
-      "memory": "229MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "343.39MB/s",
-      "reconnects": 0,
-      "status_2xx": 17151708,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "veil-api",
       "language": "Rust",

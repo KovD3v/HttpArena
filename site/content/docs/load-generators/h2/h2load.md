@@ -8,19 +8,17 @@ description: "h2load from the nghttp2 project drives every HTTP/2 profile in Htt
 
 ## Installation
 
+The benchmark needs h2load 1.69.0 or newer. In older versions, a client whose TLS handshake is still running when `-D` ends never stops: the run lasts until the harness kills it after 45 seconds, and has no result.
+
+There is nothing to install. When `h2load` is missing or too old, `benchmark.sh` uses the native `h2load-h3` in HTTP/2 mode if that one is new enough, and otherwise builds and runs the `docker/h2load.Dockerfile` image. The log names the client it picked.
+
+Do not install the `nghttp2-client` package on Ubuntu 24.04 or 26.04 for this: they ship 1.59 and 1.68. To run h2load yourself, build the image:
+
 ```bash
-sudo apt install nghttp2-client
+docker build -t h2load:1.69.0 -f docker/h2load.Dockerfile docker
 ```
 
-The benchmark requires nghttp2 1.69.0 or newer to avoid a duration-mode hang
-during connection setup. When the default `h2load` is missing or too old,
-the full runner first tries a compatible native `h2load-h3` in HTTP/2 mode,
-then builds the pinned `docker/h2load.Dockerfile` image for HTTP/2 profiles.
-Other load generators keep their configured mode. Setup runs before host
-tuning and the selected client is recorded in the log.
-
-Explicit `H2LOAD` or `H2LOAD_CMD` overrides are validated and fail if unsupported;
-they are never replaced automatically.
+`H2LOAD` and `H2LOAD_CMD` overrides are checked as well. One that is too old fails the run and is never replaced by another client.
 
 ## How it's used
 
@@ -38,6 +36,12 @@ h2load https://localhost:8443/baseline2?a=1&b=1 -c 256 -m 100 -t 64 -D 5s
 | `-D` | Duration | 5s |
 | `-i` | URI list file, rotated per request | multi-URI profiles (`static-h2`, `json-h2c`, `gateway-64`, `production-stack`) |
 | `-p h2c` | Cleartext HTTP/2 with prior knowledge | `baseline-h2c`, `json-h2c` |
+
+## Status codes
+
+h2load reports how many requests `succeeded`, answered 2xx or 3xx, and how many `failed`: answered with another status, or not answered at all because the stream broke off, which it also counts as `errored`. It prints the answers by status class as well. A run with any `errored` or `timeout` request is rejected, since those have no answer to judge. The answers are held to the [rule for answers that are not 2xx](/docs/load-generators/#answers-that-are-not-2xx), and requests per second counts the 2xx alone. A failed answer whose status h2load puts in none of its classes (600 and up, or none) is recorded as a 5xx.
+
+A gRPC call that ends in an error `grpc-status` is still an HTTP 200, so it counts as a 2xx here.
 
 ## Why h2load?
 

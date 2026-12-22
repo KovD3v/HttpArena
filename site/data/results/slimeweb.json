@@ -168,25 +168,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "slimeweb",
-      "language": "Python",
-      "rps": 81574,
-      "avg_latency": "257.68ms",
-      "p99_latency": "1.96s",
-      "cpu": "1323.8%",
-      "memory": "159MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "9.64MB/s",
-      "reconnects": 0,
-      "status_2xx": 407872,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "upload-256": {
       "framework": "slimeweb",
       "language": "Python",

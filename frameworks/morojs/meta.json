@@ -18,9 +18,10 @@
     "baseline",
     "latency-1m",
     "latency-10k",
-    "pipelined",
     "limited-conn",
+    "uneven-con",
     "async",
+    "json",
     "json-comp",
     "8gbit",
     "async-db",
@@ -37,9 +38,7 @@
     "static-h2",
     "baseline-h2c",
     "json-h2c",
-    "connections-1m",
-    "connections-1m-tls",
-    "connections-5m"
+    "connections-1m"
   ],
   "spec": [
     "h1",

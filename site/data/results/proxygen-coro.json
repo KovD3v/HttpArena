@@ -404,25 +404,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "proxygen-coro",
-      "language": "C++",
-      "rps": 1619441,
-      "avg_latency": "37.31ms",
-      "p99_latency": "43.40ms",
-      "cpu": "6792.9%",
-      "memory": "189MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "196.09MB/s",
-      "reconnects": 0,
-      "status_2xx": 8097205,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "proxygen-coro",
       "language": "C++",

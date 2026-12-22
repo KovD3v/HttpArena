@@ -36,7 +36,7 @@ func main() {
 		MaxHeaderBytes:      8 << 10,
 		MaxFramePayload:     64 << 10,
 		MaxMessageSize:      64 << 10,
-		MaxOutboundBuffered: 64 << 10,
+		MaxOutboundBuffered: 128 << 10,
 	})
 
 	stop := make(chan os.Signal, 1)

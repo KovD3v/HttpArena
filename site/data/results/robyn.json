@@ -109,25 +109,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "robyn",
-      "language": "Python",
-      "rps": 16183222,
-      "avg_latency": "3.99ms",
-      "p99_latency": "15.90ms",
-      "cpu": "6371.7%",
-      "memory": "962MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.78GB/s",
-      "reconnects": 0,
-      "status_2xx": 80916112,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "upload-256": {
       "framework": "robyn",
       "language": "Python",

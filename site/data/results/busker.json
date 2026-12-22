@@ -345,25 +345,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "busker",
-      "language": "Clojure",
-      "rps": 364962,
-      "avg_latency": "176.62ms",
-      "p99_latency": "278.10ms",
-      "cpu": "3046.5%",
-      "memory": "1.6GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "52.20MB/s",
-      "reconnects": 0,
-      "status_2xx": 1824811,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "busker",
       "language": "Clojure",

@@ -477,25 +477,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "flare",
-      "language": "Mojo",
-      "rps": 14575354,
-      "avg_latency": "4.48ms",
-      "p99_latency": "66.30ms",
-      "cpu": "6710.2%",
-      "memory": "343MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.72GB/s",
-      "reconnects": 71698,
-      "status_2xx": 72876774,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "flare",
       "language": "Mojo",

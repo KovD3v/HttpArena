@@ -593,25 +593,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "roadrunner",
-      "language": "Erlang",
-      "rps": 6106728,
-      "avg_latency": "10.26ms",
-      "p99_latency": "578.90ms",
-      "cpu": "6289.3%",
-      "memory": "329MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "687.07MB/s",
-      "reconnects": 30470,
-      "status_2xx": 30533640,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "production-stack-1024": {
       "framework": "roadrunner",
       "language": "Erlang",

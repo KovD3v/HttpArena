@@ -192,25 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "plug-cowboy",
-      "language": "Elixir",
-      "rps": 470931,
-      "avg_latency": "118.77ms",
-      "p99_latency": "395.00ms",
-      "cpu": "6202.3%",
-      "memory": "769MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "93.84MB/s",
-      "reconnects": 0,
-      "status_2xx": 2354657,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

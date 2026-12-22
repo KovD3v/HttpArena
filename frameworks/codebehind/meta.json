@@ -22,7 +22,6 @@
     "json-tls",
     "8gbit",
     "static-tls",
-    "pipelined",
     "latency-1m",
     "latency-10k"
   ],

@@ -58,12 +58,6 @@ const itemShape = (r) => ({
 });
 const ITEM_COLUMNS = 'id, name, category, price, quantity, active, tags, rating_score, rating_count';
 
-// Only literals, so listen() compiles it to a uWS declarative response.
-// https://fulmine.sndesign.it/examples/fast-routes
-app.get('/pipeline', (req, res) => {
-    res.type('text/plain').send('ok');
-});
-
 // GET and POST registered apart: each one goes native on uWS, and the GET reads no header.
 const baseline = (req, res) => {
     res.type('text/plain').send(String(sumQuery(req.query)));
@@ -102,6 +96,33 @@ const registerJsonRoute = (target, path = '/json/:count', ...before) => target.g
         };
     }
     res.json({ items, count });
+});
+
+// The json profile: every array, at every depth, reversed and then rotated right by k.
+const reorder = (value, k) => {
+    if (Array.isArray(value)) {
+        const n = value.length;
+        const r = n ? k % n : 0;
+        const out = new Array(n);
+        for (let i = 0; i < n; i++) out[i] = reorder(value[i < r ? r - 1 - i : n - 1 - i + r], k);
+        return out;
+    }
+    if (value !== null && typeof value === 'object') {
+        for (const key of Object.keys(value)) value[key] = reorder(value[key], k);
+    }
+    return value;
+};
+
+// express.json() reads an empty body, or only a byte order mark, as {}: here it is a 400.
+const notEmpty = (req, res, buf) => {
+    if (buf.length === 0 || (buf.length === 3 && buf.toString('hex') === 'efbbbf')) {
+        throw Object.assign(new Error('empty body'), { status: 400 });
+    }
+};
+app.post('/json', express.json({ limit: '1mb', verify: notEmpty }), (req, res) => {
+    const k = Number(req.query.k);
+    if (!Number.isInteger(k) || k < 0) return res.status(400).end();
+    res.json(reorder(req.body, k));
 });
 
 // an empty body leaves req.body unset
@@ -268,7 +289,7 @@ app.uwsApp.ws('/ws', {
     }
 });
 
-// json-tls, static-tls, 8gbit and connections-1m-tls over TLS on 8081, when the harness mounts the certs.
+// json-tls, static-tls and 8gbit over TLS on 8081, when the harness mounts the certs.
 // https://fulmine.sndesign.it/examples/https
 const tlsApp = (dir) => {
     const target = configure(express({

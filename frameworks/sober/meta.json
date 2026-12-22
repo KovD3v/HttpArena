@@ -16,7 +16,6 @@
   "resilience": true,
   "tests": [
     "baseline",
-    "pipelined",
     "limited-conn",
     "latency-1m",
     "latency-10k",
@@ -29,8 +28,7 @@
     "json-h2c",
     "baseline-h2",
     "static-h2",
-    "connections-1m",
-    "connections-1m-tls"
+    "connections-1m"
   ],
   "spec": ["h1", "h2"],
   "maintainers": [

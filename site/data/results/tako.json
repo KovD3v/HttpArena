@@ -622,26 +622,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "tako",
-      "language": "Rust",
-      "rps": 20799968,
-      "avg_latency": "3.15ms",
-      "p99_latency": "3.29ms",
-      "max_latency": "",
-      "cpu": "6767.5%",
-      "memory": "121MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "2.29GB/s",
-      "reconnects": 0,
-      "status_2xx": 103999840,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "production-stack-1024": {
       "framework": "tako",
       "language": "Rust",

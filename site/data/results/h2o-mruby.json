@@ -250,25 +250,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "h2o-mruby",
-      "language": "Ruby",
-      "rps": 2511269,
-      "avg_latency": "6.51ms",
-      "p99_latency": "9.45ms",
-      "cpu": "6323.6%",
-      "memory": "146MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "378.27MB/s",
-      "reconnects": 0,
-      "status_2xx": 12556346,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "h2o-mruby",
       "language": "Ruby",

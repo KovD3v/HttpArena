@@ -148,26 +148,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "fastpysgi-asgi",
-      "language": "Python",
-      "rps": 1541772,
-      "avg_latency": "42.47ms",
-      "p99_latency": "77.00ms",
-      "cpu": "6720.6%",
-      "memory": "799.0MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "242.54MB/s",
-      "input_bw": "",
-      "reconnects": 0,
-      "status_2xx": 7708863,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "upload-256": {
       "framework": "fastpysgi-asgi",
       "language": "Python",

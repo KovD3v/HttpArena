@@ -223,26 +223,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "servicestack",
-      "language": "C#",
-      "rps": 19088,
-      "avg_latency": "824.59ms",
-      "p99_latency": "3.23s",
-      "max_latency": "",
-      "cpu": "492.5%",
-      "memory": "403MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "4.13MB/s",
-      "reconnects": 0,
-      "status_2xx": 95443,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "servicestack",
       "language": "C#",

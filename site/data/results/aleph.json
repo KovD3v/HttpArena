@@ -478,25 +478,6 @@
       "status_4xx": 0,
       "status_5xx": 1401
     },
-    "pipelined-4096": {
-      "framework": "aleph",
-      "language": "Clojure",
-      "rps": 330255,
-      "avg_latency": "117.05ms",
-      "p99_latency": "494.10ms",
-      "cpu": "6494.4%",
-      "memory": "2.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "49.49MB/s",
-      "reconnects": 0,
-      "status_2xx": 1651275,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 1462
-    },
     "static-h2-1024": {
       "framework": "aleph",
       "language": "Clojure",

@@ -1,4 +1,4 @@
-"""scripts/conn_hold.py with a step ramp (connections-1m, -1m-tls): the summary is the window
+"""scripts/conn_hold.py with a step ramp (connections-1m): the summary is the window
 gcannon reports, ramp.best - the best one of the last step that passed - with the server's CPU
 and memory over exactly that window.
 
@@ -60,7 +60,7 @@ CEILING = [[1024, 900], [1000000, 400_000], [1000000, 90_000], [1000000, 250_000
 
 
 class ConnHoldRampTests(unittest.TestCase):
-    def run_hold(self, windows=STOPPED, best=1, stopped="p99", version="0.12.0", ramp=True):
+    def run_hold(self, windows=STOPPED, best=1, stopped="p99", version="0.12.0"):
         with tempfile.TemporaryDirectory() as tmp:
             fake = pathlib.Path(tmp) / "gcannon"
             fake.write_text(FAKE)
@@ -69,10 +69,8 @@ class ConnHoldRampTests(unittest.TestCase):
             cg.mkdir()
             (cg / "cpu.stat").write_text("usage_usec 0\n")
             gargs = ["http://127.0.0.1:8080/baseline11?a=1&b=2", "-c", "1000000", "-t", "64", "-d", "10s",
+                     "--ramp", "1024", "--ramp-step", "+100000", "--ramp-p99", "1s", "--ramp-tries", "3",
                      "--rate", "250000", "--json"]
-            if ramp:
-                gargs[7:7] = ["--ramp", "1024", "--ramp-step", "+100000", "--ramp-p99", "1s",
-                              "--ramp-tries", "3"]
             out = subprocess.run(
                 [sys.executable, str(ROOT / "scripts/conn_hold.py"), "--profile", "connections-1m",
                  "--conns", "1000000", "--rate", "250000", "--port", "8080", "--cpu-stat", str(cg / "cpu.stat"),
@@ -119,11 +117,6 @@ class ConnHoldRampTests(unittest.TestCase):
     def test_an_older_gcannon_is_refused(self):
         d, _ = self.run_hold(version="0.11.0")
         self.assertIn("needs gcannon >= 0.12.0", d["hold_error"])
-
-    def test_a_fixed_fleet_is_unchanged(self):
-        d, _ = self.run_hold(version="0.10.0", ramp=False)
-        self.assertNotIn("hold_error", d)
-        self.assertNotIn("connections_reached", d)
 
 
 if __name__ == "__main__":

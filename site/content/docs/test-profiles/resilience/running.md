@@ -67,6 +67,7 @@ How long an attack runs and when it ends early:
 | `RES_MIN_DURATION` | `8` | never declare "surviving" before this many seconds |
 | `RES_SETTLE` | `6` | …and only after peak RSS has been flat and liveness 100% this long |
 | `RES_RECOVERY` | `15` | seconds to wait for the server to serve again after the attack stops |
+| `RES_FD_HOLD` | `20` | seconds `fd-exhaustion` holds its connections before closing them all. `abort-storm` always runs the full `RES_DURATION` |
 
 ### Connection counts
 
@@ -79,6 +80,8 @@ The lever for the slow/hold and flood families. Every connection goes to one `12
 | `RES_DECOMP_CONNS` | `32768` | HTTP/1.1 payload / parser floods |
 | `RES_WS_CONNS` | `32768` | WebSocket attacks |
 | `RES_TLS_CONNS` | `4000` | TLS handshake attacks |
+| `RES_ABORT_CONNS` | `256` | `abort-storm` clients, each dropping connection after connection |
+| `RES_FD_CONNS` | `8192` (twice `RES_NOFILE`) | `fd-exhaustion` held connections |
 
 ### Per-attack sizes
 
@@ -111,6 +114,7 @@ Each attack's magnitude:
 | `RES_STALL_STREAMS` | `64` | stalled streams per connection (`window-stall`) |
 | `RES_WS_FRAME_LEN` | `9223372036854775552` | declared WS frame length (`ws-giant-frame`) |
 | `RES_WS_FRAG_SIZE` | `4096` | bytes per WS fragment (`ws-fragment-bomb`) |
+| `RES_NOFILE` | `4096` | the entry's open-file limit during `abort-storm` and `fd-exhaustion` |
 
 ### Client selection
 
@@ -123,4 +127,4 @@ Each attack's magnitude:
 
 To actually *use* the attack cores, **most of the suite runs on a dependency-free Go client** (`scripts/resilience/attacker/`): the frame-construction floods (the HTTP/2 floods, the TLS-handshake flood), where CPython's GIL otherwise caps a flood near one core; and the slow/hold family (`slow-body`/`-headers`/`-read`, `keepalive-hoard`, the content-length/expect/chunked holds, `large-upload`, `pipelining-flood`, `window-stall`), whose lever is connection count — a goroutine per connection holds tens of thousands where CPython's thread-per-connection model tops out near a few thousand.
 
-Only the parser-differential attacks (`hashdos`, `decompression-bomb`, the JSON/multipart/header floods — where the client sends one small payload and the *server* does the work, so neither the GIL nor connection count is the limit), the WebSocket attacks, and `dheat` (Go's `crypto/tls` has no finite-field DHE) stay on the Python client (`scripts/resilience/attack.py`). Set `RES_USE_GO=0` to force the Python client everywhere.
+Only the parser-differential attacks (`hashdos`, `decompression-bomb`, the JSON/multipart/header floods — where the client sends one small payload and the *server* does the work, so neither the GIL nor connection count is the limit), the WebSocket attacks, and `dheat` (Go's `crypto/tls` has no finite-field DHE) stay on the Python client (`scripts/resilience/attack.py`). Set `RES_USE_GO=0` to force the Python client everywhere. `abort-storm` and `fd-exhaustion` exist only in the Go client: without it they are recorded as not measured.

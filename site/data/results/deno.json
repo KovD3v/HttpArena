@@ -173,25 +173,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "deno",
-      "language": "TS",
-      "rps": 2554321,
-      "avg_latency": "25.45ms",
-      "p99_latency": "72.60ms",
-      "cpu": "6566.8%",
-      "memory": "2.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "284.90MB/s",
-      "reconnects": 0,
-      "status_2xx": 12771608,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "deno",
       "language": "TS",

@@ -88,25 +88,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "libreactorng",
-      "language": "C",
-      "rps": 43424448,
-      "avg_latency": "1.51ms",
-      "p99_latency": "2.12ms",
-      "cpu": "6397.2%",
-      "memory": "122MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "4.61GB/s",
-      "reconnects": 0,
-      "status_2xx": 217122240,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

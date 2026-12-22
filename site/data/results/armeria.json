@@ -478,25 +478,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "armeria",
-      "language": "Java",
-      "rps": 1894542,
-      "avg_latency": "34.36ms",
-      "p99_latency": "104.60ms",
-      "cpu": "6225.4%",
-      "memory": "4.8GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "254.70MB/s",
-      "reconnects": 0,
-      "status_2xx": 9472712,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "armeria",
       "language": "Java",

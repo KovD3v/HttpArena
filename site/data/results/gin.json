@@ -213,25 +213,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "gin",
-      "language": "Go",
-      "rps": 1206205,
-      "avg_latency": "40.48ms",
-      "p99_latency": "1.76s",
-      "cpu": "4337.8%",
-      "memory": "314MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "135.69MB/s",
-      "reconnects": 0,
-      "status_2xx": 6031026,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "gin",
       "language": "Go",

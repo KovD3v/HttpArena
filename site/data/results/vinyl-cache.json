@@ -40,25 +40,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "Vinyl Cache",
-      "language": "C",
-      "rps": 2275691,
-      "avg_latency": "8.11ms",
-      "p99_latency": "48.90ms",
-      "cpu": "6507.4%",
-      "memory": "164MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "361.29MB/s",
-      "reconnects": 0,
-      "status_2xx": 11378455,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

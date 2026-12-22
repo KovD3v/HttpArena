@@ -40,25 +40,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "swerverts",
-      "language": "TS",
-      "rps": 1442572,
-      "avg_latency": "44.99ms",
-      "p99_latency": "83.80ms",
-      "cpu": "6581.3%",
-      "memory": "3.3GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "162.40MB/s",
-      "reconnects": 4034,
-      "status_2xx": 7212863,
-      "status_3xx": 0,
-      "status_4xx": 4020,
-      "status_5xx": 0
     }
   }
 }

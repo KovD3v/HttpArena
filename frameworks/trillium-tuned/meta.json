@@ -18,7 +18,6 @@
     "latency-1m",
     "latency-10k",
     "async",
-    "pipelined",
     "limited-conn",
     "json-comp",
     "json-tls",

@@ -192,26 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "fletch",
-      "language": "Dart",
-      "rps": 944151,
-      "avg_latency": "52.25ms",
-      "p99_latency": "761.50ms",
-      "cpu": "6574.9%",
-      "memory": "3.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "175.59MB/s",
-      "input_bw": "",
-      "reconnects": 0,
-      "status_2xx": 4720755,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

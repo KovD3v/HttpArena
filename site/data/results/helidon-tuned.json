@@ -478,25 +478,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "helidon-tuned",
-      "language": "Java",
-      "rps": 10654871,
-      "avg_latency": "6.01ms",
-      "p99_latency": "18.90ms",
-      "cpu": "6194.5%",
-      "memory": "11.3GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.24GB/s",
-      "reconnects": 0,
-      "status_2xx": 53274358,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "helidon-tuned",
       "language": "Java",

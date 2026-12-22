@@ -192,25 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "http4k",
-      "language": "Kotlin",
-      "rps": 441225,
-      "avg_latency": "134.00ms",
-      "p99_latency": "393.80ms",
-      "cpu": "1224.1%",
-      "memory": "8.8GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "53.42MB/s",
-      "reconnects": 0,
-      "status_2xx": 2206128,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

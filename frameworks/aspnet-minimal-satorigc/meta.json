@@ -17,7 +17,6 @@
   "spec": ["h1", "h2", "h3"],
   "tests": [
     "baseline",
-    "pipelined",
     "limited-conn",
     "async",
     "latency-1m",

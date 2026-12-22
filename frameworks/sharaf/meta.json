@@ -18,7 +18,6 @@
   "tls_check": true,
   "tests": [
     "baseline",
-    "pipelined",
     "limited-conn",
     "async",
     "json-comp",
@@ -30,8 +29,7 @@
     "latency-1m",
     "latency-10k",
     "uneven-con",
-    "connections-1m",
-    "connections-1m-tls"
+    "connections-1m"
   ],
   "maintainers": ["sake92"]
 }

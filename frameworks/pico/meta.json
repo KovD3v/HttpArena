@@ -7,7 +7,6 @@
   "repo": "https://github.com/vlang/v",
   "enabled": false,
   "tests": [
-    "pipelined"
   ],
   "maintainers": [
     "enghitalo"

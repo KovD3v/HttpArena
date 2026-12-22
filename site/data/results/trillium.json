@@ -593,25 +593,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "trillium",
-      "language": "Rust",
-      "rps": 3941520,
-      "avg_latency": "6.41ms",
-      "p99_latency": "21.60ms",
-      "cpu": "6293.7%",
-      "memory": "150MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "552.38MB/s",
-      "reconnects": 0,
-      "status_2xx": 19707603,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "production-stack-1024": {
       "framework": "trillium",
       "language": "Rust",

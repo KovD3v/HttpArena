@@ -170,25 +170,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "uvicorn",
-      "language": "Python",
-      "rps": 799828,
-      "avg_latency": "80.22ms",
-      "p99_latency": "91.30ms",
-      "cpu": "6376.6%",
-      "memory": "3.4GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "117.44MB/s",
-      "reconnects": 0,
-      "status_2xx": 3999144,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

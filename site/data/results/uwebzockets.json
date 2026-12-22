@@ -413,25 +413,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "uWebZockets",
-      "language": "Zig",
-      "rps": 5043188,
-      "avg_latency": "13.02ms",
-      "p99_latency": "18.20ms",
-      "cpu": "6145.6%",
-      "memory": "1.3GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "389.47MB/s",
-      "reconnects": 0,
-      "status_2xx": 25215943,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

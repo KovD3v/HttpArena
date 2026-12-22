@@ -404,25 +404,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "proxygen",
-      "language": "C++",
-      "rps": 1857311,
-      "avg_latency": "31.39ms",
-      "p99_latency": "36.80ms",
-      "cpu": "6495.4%",
-      "memory": "155MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "224.90MB/s",
-      "reconnects": 0,
-      "status_2xx": 9286559,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "proxygen",
       "language": "C++",

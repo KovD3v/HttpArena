@@ -16,7 +16,6 @@
   "resilience": true,
   "tests": [
     "baseline",
-    "pipelined",
     "limited-conn",
     "async",
     "async-db",
@@ -41,8 +40,7 @@
     "echo-ws-limited",
     "latency-1m",
     "latency-10k",
-    "connections-1m",
-    "connections-1m-tls"
+    "connections-1m"
   ],
   "spec": ["h1", "h2", "h3", "ws"],
   "maintainers": ["Antruly"]

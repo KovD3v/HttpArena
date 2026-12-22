@@ -280,25 +280,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "cweb",
-      "language": "C",
-      "rps": 36428550,
-      "avg_latency": "1.80ms",
-      "p99_latency": "2.31ms",
-      "cpu": "6384.8%",
-      "memory": "382MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "2.24GB/s",
-      "reconnects": 0,
-      "status_2xx": 182142752,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

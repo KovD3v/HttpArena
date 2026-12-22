@@ -212,25 +212,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "nginx",
-      "language": "C",
-      "rps": 4037345,
-      "avg_latency": "16.23ms",
-      "p99_latency": "35.90ms",
-      "cpu": "6388.7%",
-      "memory": "3.5GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "546.59MB/s",
-      "reconnects": 0,
-      "status_2xx": 20186725,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "nginx",
       "language": "C",

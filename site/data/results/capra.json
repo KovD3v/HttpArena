@@ -300,25 +300,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "capra",
-      "language": "Clojure",
-      "rps": 47157,
-      "avg_latency": "575.26ms",
-      "p99_latency": "1.99s",
-      "cpu": "229.4%",
-      "memory": "4.1GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "5.30MB/s",
-      "reconnects": 2703,
-      "status_2xx": 235789,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

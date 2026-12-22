@@ -345,25 +345,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "oxpecker",
-      "language": "F#",
-      "rps": 14011805,
-      "avg_latency": "3.80ms",
-      "p99_latency": "11.30ms",
-      "cpu": "5838.6%",
-      "memory": "263MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.54GB/s",
-      "reconnects": 0,
-      "status_2xx": 70059025,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "oxpecker",
       "language": "F#",

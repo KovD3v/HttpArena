@@ -192,25 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "django",
-      "language": "Python",
-      "rps": 55483,
-      "avg_latency": "1.03s",
-      "p99_latency": "1.61s",
-      "cpu": "6168.8%",
-      "memory": "5.7GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "7.35MB/s",
-      "reconnects": 0,
-      "status_2xx": 277417,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

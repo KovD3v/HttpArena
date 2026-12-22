@@ -9,7 +9,7 @@
     "request": true,
     "response": true
   },
-  "engine": "puma",
+  "engine": "falcon",
   "description": "Sinatra DSL web framework on Puma, multi-threaded with one worker per CPU core.",
   "repo": "https://github.com/sinatra/sinatra",
   "enabled": true,
@@ -18,7 +18,6 @@
     "async",
     "latency-1m",
     "latency-10k",
-    "pipelined",
     "limited-conn",
     "json-comp",
     "json-tls",

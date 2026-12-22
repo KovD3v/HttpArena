@@ -129,26 +129,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "hyper",
-      "language": "Rust",
-      "rps": 16218012,
-      "avg_latency": "4.03ms",
-      "p99_latency": "5.31ms",
-      "cpu": "6408.6%",
-      "memory": "126.2MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.78GB/s",
-      "input_bw": "",
-      "reconnects": 0,
-      "status_2xx": 81090064,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "hyper",
       "language": "Rust",

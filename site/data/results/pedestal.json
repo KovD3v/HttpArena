@@ -478,25 +478,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "pedestal",
-      "language": "Clojure",
-      "rps": 453285,
-      "avg_latency": "8.44ms",
-      "p99_latency": "31.30ms",
-      "cpu": "4575.6%",
-      "memory": "6.5GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "62.66MB/s",
-      "reconnects": 0,
-      "status_2xx": 2266428,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "pedestal",
       "language": "Clojure",

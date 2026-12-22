@@ -16,13 +16,11 @@
   "resilience": true,
   "tests": [
     "baseline",
-    "pipelined",
     "limited-conn",
     "async",
     "async-db",
     "latency-1m",
     "connections-1m",
-    "connections-1m-tls",
     "latency-10k",
     "json-comp",
     "json-tls",

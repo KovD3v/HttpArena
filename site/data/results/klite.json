@@ -108,25 +108,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "klite",
-      "language": "Kotlin",
-      "rps": 348419,
-      "avg_latency": "72.26ms",
-      "p99_latency": "1.37s",
-      "cpu": "1313.7%",
-      "memory": "2.8GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "45.51MB/s",
-      "reconnects": 1187,
-      "status_2xx": 1742099,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

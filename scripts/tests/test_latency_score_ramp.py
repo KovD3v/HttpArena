@@ -1,5 +1,5 @@
-"""latency_score.RAMPED: CON-1M and CON-1M-TLS are scored on the connections the ramp held
-times the held-connection terms at that step."""
+"""latency_score.RAMPED: CON-1M is scored on the connections the ramp held times the
+held-connection terms at that step."""
 
 import pathlib
 import sys
@@ -53,9 +53,9 @@ class RampScoreTests(unittest.TestCase):
     def test_nothing_held_scores_nothing(self):
         self.assertEqual(scores([row("a", 1_000_000), row("none", 0, rps=0)])["none"], 0.0)
 
-    def test_tls_is_ramped_too_and_5m_is_not(self):
-        self.assertIn("connections-1m-tls", ls.RAMPED)
-        self.assertNotIn("connections-5m", ls.RAMPED)
+    def test_every_held_profile_ramps(self):
+        # the ramp's is the only held-connection score
+        self.assertEqual(ls.HELD, frozenset(ls.RAMPED))
 
     def test_a_row_saved_before_the_ramp_counts_its_open_connections(self):
         self.assertEqual(ls.reached_of({"connections_open": 999_100}), 999_100)

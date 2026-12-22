@@ -345,25 +345,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "phoenix-bandit",
-      "language": "Elixir",
-      "rps": 632232,
-      "avg_latency": "90.28ms",
-      "p99_latency": "175.10ms",
-      "cpu": "6576.3%",
-      "memory": "512MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "138.04MB/s",
-      "reconnects": 0,
-      "status_2xx": 3161161,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "phoenix-bandit",
       "language": "Elixir",

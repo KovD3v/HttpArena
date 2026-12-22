@@ -172,25 +172,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "fastpysgi-wsgi",
-      "language": "Python",
-      "rps": 2681196,
-      "avg_latency": "24.40ms",
-      "p99_latency": "30.80ms",
-      "cpu": "6479.3%",
-      "memory": "845MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "421.79MB/s",
-      "reconnects": 0,
-      "status_2xx": 13405981,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

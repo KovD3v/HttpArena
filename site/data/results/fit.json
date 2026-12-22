@@ -212,25 +212,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "fit",
-      "language": "Go",
-      "rps": 8884374,
-      "avg_latency": "7.36ms",
-      "p99_latency": "60.30ms",
-      "cpu": "5772.9%",
-      "memory": "291MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "872.43MB/s",
-      "reconnects": 0,
-      "status_2xx": 44421872,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "fit",
       "language": "Go",

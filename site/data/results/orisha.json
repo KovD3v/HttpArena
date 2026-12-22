@@ -147,25 +147,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "orisha",
-      "language": "Koru",
-      "rps": 7953337,
-      "avg_latency": "8.25ms",
-      "p99_latency": "12.40ms",
-      "cpu": "6212.4%",
-      "memory": "215MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "781.03MB/s",
-      "reconnects": 0,
-      "status_2xx": 39766688,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

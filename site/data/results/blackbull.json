@@ -288,25 +288,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "blackbull",
-      "language": "Python",
-      "rps": 491314,
-      "avg_latency": "128.74ms",
-      "p99_latency": "480.60ms",
-      "cpu": "6394.2%",
-      "memory": "2.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "66.04MB/s",
-      "reconnects": 0,
-      "status_2xx": 2456572,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "blackbull",
       "language": "Python",

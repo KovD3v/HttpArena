@@ -172,25 +172,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "lapis",
-      "language": "Lua",
-      "rps": 798275,
-      "avg_latency": "80.60ms",
-      "p99_latency": "195.50ms",
-      "cpu": "6577.1%",
-      "memory": "649MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "132.43MB/s",
-      "reconnects": 2043,
-      "status_2xx": 3991379,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

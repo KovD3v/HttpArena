@@ -403,26 +403,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "aspnet-minimal-satorigc",
-      "language": "C#",
-      "rps": 3617334,
-      "avg_latency": "17.99ms",
-      "p99_latency": "588.30ms",
-      "max_latency": "",
-      "cpu": "5799.6%",
-      "memory": "609MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "634.60MB/s",
-      "reconnects": 0,
-      "status_2xx": 18086673,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "aspnet-minimal-satorigc",
       "language": "C#",

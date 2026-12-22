@@ -326,25 +326,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "neton",
-      "language": "Kotlin",
-      "rps": 433496,
-      "avg_latency": "38.63ms",
-      "p99_latency": "550.70ms",
-      "cpu": "3939.8%",
-      "memory": "1.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "48.77MB/s",
-      "reconnects": 0,
-      "status_2xx": 2167484,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "neton",
       "language": "Kotlin",

@@ -326,25 +326,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "apex-tuned",
-      "language": "C",
-      "rps": 59539961,
-      "avg_latency": "1.10ms",
-      "p99_latency": "1.39ms",
-      "cpu": "6036.2%",
-      "memory": "241MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "3.55GB/s",
-      "reconnects": 0,
-      "status_2xx": 297699808,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "apex-tuned",
       "language": "C",

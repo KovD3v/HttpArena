@@ -192,25 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "http4s",
-      "language": "Scala",
-      "rps": 582913,
-      "avg_latency": "11.32ms",
-      "p99_latency": "142.70ms",
-      "cpu": "5890.9%",
-      "memory": "13.1GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "78.91MB/s",
-      "reconnects": 0,
-      "status_2xx": 2914566,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

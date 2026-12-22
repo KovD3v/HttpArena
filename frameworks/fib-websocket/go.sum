@@ -1,2 +1,4 @@
-github.com/lesismal/fib v1.8.0 h1:sBrfxDPn0cf7TehgwfN69aw7zLWwzty/sfA4CLpfatg=
-github.com/lesismal/fib v1.8.0/go.mod h1:twNZUwXjldYLBTGzZSqA8Y+GDC+o7+Zan8LuyZDTGt4=
+github.com/lesismal/fib v1.13.1-0.20261216124634-33274446d9d4 h1:8xVx5wZjVg3XToQ7cY87bpQkVhSHvAPhWUGiVJF0LPk=
+github.com/lesismal/fib v1.13.1-0.20261216124634-33274446d9d4/go.mod h1:twNZUwXjldYLBTGzZSqA8Y+GDC+o7+Zan8LuyZDTGt4=
+github.com/lesismal/fib v1.13.1-0.20261217100708-412bbe0590b0 h1:Ea/ufzD7C9rpZbX7iVSMBeSD4liSVilh0TKiYwd1EPc=
+github.com/lesismal/fib v1.13.1-0.20261217100708-412bbe0590b0/go.mod h1:twNZUwXjldYLBTGzZSqA8Y+GDC+o7+Zan8LuyZDTGt4=

@@ -4,7 +4,7 @@ github.com/petermattis/goid v0.0.0-20261202000921-637b57f4e54c h1:HW1O8Wud46Uasq
 github.com/petermattis/goid v0.0.0-20261202000921-637b57f4e54c/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
 github.com/segmentio/asm v1.2.1 h1:DTNbBqs57ioxAD4PrArqftgypG4/qNpXoJx8TVXxPR0=
 github.com/segmentio/asm v1.2.1/go.mod h1:BqMnlJP91P8d+4ibuonYZw9mfnzI9HfxselHZr5aAcs=
-github.com/urpc/uio v1.11.0 h1:/byzo3KsiaTo91H9wZxNmh0/8Uvo1oMQvUZqOpW7E88=
-github.com/urpc/uio v1.11.0/go.mod h1:NFA36zXxKaGdN/ujPuWC9tdcotsHQLqesB3f3wrosXE=
+github.com/urpc/uio v1.11.1 h1:qRkjtCDfJw0AdLrxAbPzY7uPCuimeiGsR2gYiEVbG8I=
+github.com/urpc/uio v1.11.1/go.mod h1:NFA36zXxKaGdN/ujPuWC9tdcotsHQLqesB3f3wrosXE=
 golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
 golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

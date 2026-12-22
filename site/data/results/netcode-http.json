@@ -240,25 +240,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "netcode-http",
-      "language": "Zig",
-      "rps": 5362064,
-      "avg_latency": "12.22ms",
-      "p99_latency": "18.80ms",
-      "cpu": "6626.1%",
-      "memory": "85MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "414.09MB/s",
-      "reconnects": 0,
-      "status_2xx": 26810324,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

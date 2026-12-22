@@ -98,25 +98,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "h2o",
-      "language": "C",
-      "rps": 4938603,
-      "avg_latency": "13.32ms",
-      "p99_latency": "34.70ms",
-      "cpu": "6419.3%",
-      "memory": "69MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "484.95MB/s",
-      "reconnects": 0,
-      "status_2xx": 24693016,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "h2o",
       "language": "C",

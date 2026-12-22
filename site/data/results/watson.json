@@ -201,26 +201,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "watson",
-      "language": "C#",
-      "rps": 129887,
-      "avg_latency": "31.45ms",
-      "p99_latency": "35.30ms",
-      "max_latency": "",
-      "cpu": "1425.1%",
-      "memory": "172MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "51.39MB/s",
-      "reconnects": 649441,
-      "status_2xx": 649436,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

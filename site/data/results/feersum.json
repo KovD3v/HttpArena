@@ -383,25 +383,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "feersum",
-      "language": "Perl",
-      "rps": 3641519,
-      "avg_latency": "18.01ms",
-      "p99_latency": "35.10ms",
-      "cpu": "6190.2%",
-      "memory": "249MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "357.62MB/s",
-      "reconnects": 0,
-      "status_2xx": 18207599,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "feersum",
       "language": "Perl",

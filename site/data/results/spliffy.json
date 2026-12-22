@@ -345,25 +345,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "spliffy",
-      "language": "JS",
-      "rps": 32385980,
-      "avg_latency": "2.02ms",
-      "p99_latency": "3.31ms",
-      "cpu": "6466.1%",
-      "memory": "1.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "3.62GB/s",
-      "reconnects": 0,
-      "status_2xx": 161929904,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "spliffy",
       "language": "JS",

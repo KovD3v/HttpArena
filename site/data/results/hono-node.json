@@ -192,25 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "hono-node",
-      "language": "TS",
-      "rps": 1598912,
-      "avg_latency": "30.12ms",
-      "p99_latency": "43.20ms",
-      "cpu": "6531.3%",
-      "memory": "4.7GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "257.61MB/s",
-      "reconnects": 0,
-      "status_2xx": 7994560,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

@@ -39,6 +39,8 @@ await check("the entries", "api/frameworks", (r, body) => r.status !== 200 ? `an
 await check("the publishes", "api/publishes", (r, body) => r.status !== 200 ? `answered ${r.status}` : Array.isArray(JSON.parse(body)) ? null : "not a list");
 await check("a log is sent on to the repository", "logs/baseline/4096/actix.log", (r) => r.status !== 302 ? `answered ${r.status}` : r.headers.get("location") === "https://raw.githubusercontent.com/MDA2AV/HttpArena/main/site/static/logs/baseline/4096/actix.log" ? null : `sent to ${r.headers.get("location")}`);
 await check("ingest wants a key", "api/ingest/site", status(401));
+await check("the tier votes", "api/votes", (r, body) => r.status !== 200 ? `answered ${r.status}` : JSON.parse(body) && !Array.isArray(JSON.parse(body)) ? null : "not an object");
+await check("the tiers page", "tiers/", (r, body) => r.status !== 200 ? `answered ${r.status}` : body.includes('class="tv-row"') ? null : "no entries on it");
 
 // one entry's results, when anything was published yet
 const results = await fetch(new URL("api/results", base)).then((r) => r.json()).catch(() => ({}));

@@ -478,25 +478,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "hirundo",
-      "language": "Clojure",
-      "rps": 3247448,
-      "avg_latency": "1.45ms",
-      "p99_latency": "1.45ms",
-      "cpu": "6103.6%",
-      "memory": "13.4GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "452.15MB/s",
-      "reconnects": 0,
-      "status_2xx": 16237244,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "hirundo",
       "language": "Clojure",

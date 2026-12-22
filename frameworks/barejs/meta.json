@@ -22,13 +22,11 @@
   ],
   "tests": [
     "baseline",
-    "pipelined",
     "limited-conn",
     "async",
     "latency-1m",
     "latency-10k",
     "connections-1m",
-    "connections-1m-tls",
     "json-comp",
     "json-tls",
     "8gbit",

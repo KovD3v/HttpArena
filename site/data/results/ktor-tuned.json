@@ -503,26 +503,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "ktor-tuned",
-      "language": "Kotlin",
-      "rps": 2437462,
-      "avg_latency": "26.88ms",
-      "p99_latency": "60.30ms",
-      "max_latency": "",
-      "cpu": "5687.6%",
-      "memory": "7.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "153.38MB/s",
-      "reconnects": 0,
-      "status_2xx": 12187312,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "ktor-tuned",
       "language": "Kotlin",

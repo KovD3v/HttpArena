@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "hono-bun",
-      "language": "TS",
-      "rps": 313124,
-      "avg_latency": "164.31ms",
-      "p99_latency": "251.80ms",
-      "cpu": "6701.9%",
-      "memory": "1.8GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "36.73MB/s",
-      "reconnects": 25,
-      "status_2xx": 1565621,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "hono-bun",
       "language": "TS",

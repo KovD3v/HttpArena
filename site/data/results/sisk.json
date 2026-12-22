@@ -221,26 +221,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "sisk",
-      "language": "C#",
-      "rps": 861011,
-      "avg_latency": "75.76ms",
-      "p99_latency": "113.00ms",
-      "max_latency": "",
-      "cpu": "5814.6%",
-      "memory": "412MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "108.37MB/s",
-      "reconnects": 0,
-      "status_2xx": 4305057,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

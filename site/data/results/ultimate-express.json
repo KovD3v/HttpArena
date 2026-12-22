@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "ultimate-express",
-      "language": "JS",
-      "rps": 4451574,
-      "avg_latency": "14.72ms",
-      "p99_latency": "37.90ms",
-      "cpu": "6380.7%",
-      "memory": "8.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "814.83MB/s",
-      "reconnects": 0,
-      "status_2xx": 22257872,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "ultimate-express",
       "language": "JS",

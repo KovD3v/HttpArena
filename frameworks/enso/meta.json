@@ -8,7 +8,7 @@
   "enabled": true,
   "tests": [
     "baseline", "async", "latency-1m", "latency-10k",
-    "pipelined", "limited-conn", "json-comp", "json-tls", "8gbit",
+    "limited-conn", "json-comp", "json-tls", "8gbit",
     "baseline-h2", "baseline-h2c", "json-h2c", "baseline-h3",
     "static-tls", "static-h2", "static-h3",
     "echo-ws", "echo-ws-pipeline", "echo-ws-limited"

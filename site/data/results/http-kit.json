@@ -300,25 +300,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "http-kit",
-      "language": "Clojure",
-      "rps": 311821,
-      "avg_latency": "58.95ms",
-      "p99_latency": "110.90ms",
-      "cpu": "801.7%",
-      "memory": "1.9GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "35.97MB/s",
-      "reconnects": 0,
-      "status_2xx": 1559106,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

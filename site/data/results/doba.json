@@ -226,26 +226,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "doba",
-      "language": "C++",
-      "rps": 24215769,
-      "avg_latency": "2.72ms",
-      "p99_latency": "5.53ms",
-      "max_latency": "",
-      "cpu": "6275.5%",
-      "memory": "92MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "2.32GB/s",
-      "reconnects": 0,
-      "status_2xx": 121078848,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "doba",
       "language": "C++",

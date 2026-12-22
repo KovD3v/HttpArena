@@ -243,26 +243,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "nifra",
-      "language": "TS",
-      "rps": 2340131,
-      "avg_latency": "28.01ms",
-      "p99_latency": "31.30ms",
-      "max_latency": "",
-      "cpu": "6606.4%",
-      "memory": "5.5GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "368.16MB/s",
-      "reconnects": 0,
-      "status_2xx": 11700655,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "nifra",
       "language": "TS",

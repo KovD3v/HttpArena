@@ -11,8 +11,7 @@
     "async",
     "latency-1m",
     "latency-10k",
-    "limited-conn",
-    "pipelined"
+    "limited-conn"
   ],
   "maintainers": ["p8"]
 }

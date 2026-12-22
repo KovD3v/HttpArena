@@ -1,6 +1,7 @@
 // api/: the results and entries as JSON, for anybody, and api/ingest/, where the HttpArena
 // repository's publish workflow puts them and the site - behind the X-Api-Key header, which has
-// to be the secret ARENA_INGEST_KEY. Without that secret set, nothing gets in.
+// to be the secret ARENA_INGEST_KEY. Without that secret set, nothing gets in. api/votes takes the
+// visitors' anonymous votes on the entries' tiers (TierVotes.cs), the one thing anybody writes.
 //
 // The JSON the read routes answer with is written from the stored rows as they are, in the
 // shapes of the files in site/data/, so anything that read those files reads these.
@@ -18,14 +19,14 @@ public static class Api
 
     private static readonly Publisher Workflow = new("httparena-publish", []);
 
-    public static IHandlerBuilder Create(ArenaStore store, SiteStore site)
+    public static IHandlerBuilder Create(ArenaStore store, SiteStore site, TierVotes votes)
     {
         var key = ApiKeyAuthentication.Create()
                                       .WithHeader("X-Api-Key")
                                       .Authenticator((_, given) => ValueTask.FromResult<IUser>(Accepts(given) ? Workflow : null));
 
         var ingest = Inline.Create()
-                           .Post("publish", (Snapshot snapshot) => store.Publish(snapshot))
+                           .Post("publish", async (Stream body) => store.Publish(await ArenaStore.ReadAsync(body)))
                            .Get("site", () => site.Manifest())
                            .Put("site/:sha256", (string sha256, Stream body) => site.PutAsync(sha256, body))
                            .Post("site", (SiteUpload upload) => site.Publish(upload))
@@ -42,6 +43,7 @@ public static class Api
 
         return Layout.Create()
                      .Add("ingest", ingest)
+                     .Add("votes", votes.Routes())
                      .Add(read);
     }
 

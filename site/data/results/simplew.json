@@ -343,26 +343,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "simplew",
-      "language": "C#",
-      "rps": 5314847,
-      "avg_latency": "1.18ms",
-      "p99_latency": "3.21ms",
-      "max_latency": "",
-      "cpu": "5467.5%",
-      "memory": "765MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "719.56MB/s",
-      "reconnects": 0,
-      "status_2xx": 26574236,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "simplew",
       "language": "C#",

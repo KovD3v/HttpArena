@@ -47,7 +47,7 @@ If you've run `benchmark-lite.sh` or `LOADGEN_DOCKER=true ./scripts/benchmark.sh
 
 ```bash
 docker build -t gcannon:latest    -f docker/gcannon.Dockerfile    docker
-docker build -t h2load:latest     -f docker/h2load.Dockerfile     docker
+docker build -t h2load:1.69.0     -f docker/h2load.Dockerfile     docker
 docker build -t h2load-h3:local   -f docker/h2load-h3.Dockerfile  docker
 docker build -t wrk:local         -f docker/wrk.Dockerfile        docker
 docker build -t zrk:local         -f docker/zrk.Dockerfile        docker
@@ -72,11 +72,6 @@ DFLAGS='--rm --network host --ulimit nofile=1048576:1048576 --ulimit memlock=-1:
 docker run $DFLAGS gcannon:latest \
     http://localhost:8080/baseline11?a=1\&b=1 \
     -c 512 -t 64 -d 5s -p 1
-
-# Pipelined (depth 16)
-docker run $DFLAGS gcannon:latest \
-    http://localhost:8080/pipeline \
-    -c 512 -t 64 -d 5s -p 16
 
 # Multi-template raw request rotation (mount repo's requests/ dir read-only)
 docker run $DFLAGS \
@@ -118,14 +113,14 @@ Values are zero-padded to a fixed width so `Content-Length` stays correct. `{RAN
 
 ```bash
 # HTTP/2 over TLS, 256 connections, 100 streams/conn
-docker run $DFLAGS h2load:latest \
+docker run $DFLAGS h2load:1.69.0 \
     https://localhost:8443/baseline2?a=1\&b=1 \
     -c 256 -m 100 -t 64 -D 5
 
 # gRPC unary over h2c (need a prebuilt request body)
 docker run $DFLAGS \
     -v "$(pwd)/requests:/requests:ro" \
-    h2load:latest \
+    h2load:1.69.0 \
     http://localhost:8080/benchmark.BenchmarkService/GetSum \
     -d /requests/grpc-sum.bin \
     -H 'content-type: application/grpc' -H 'te: trailers' \
@@ -145,10 +140,10 @@ docker run $DFLAGS h2load-h3:local \
     -c 64 -m 64 -t 64 -D 5
 ```
 
-If h3 errors out with `connect error`, bump the host's UDP buffer sizes - the benchmark driver sets these to 7.5 MB but a plain shell doesn't inherit them:
+If h3 errors out with `connect error`, bump the host's UDP buffer sizes - the benchmark driver sets these to 16 MiB but a plain shell doesn't inherit them:
 
 ```bash
-sudo sysctl -w net.core.rmem_max=7500000 net.core.wmem_max=7500000
+sudo sysctl -w net.core.rmem_max=16777216 net.core.wmem_max=16777216
 ```
 
 ### wrk - static-tls, json-tls

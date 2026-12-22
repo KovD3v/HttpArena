@@ -10,7 +10,6 @@
   "enabled": true,
   "tests": [
     "baseline",
-    "pipelined",
     "limited-conn",
     "baseline-h3",
     "echo-ws",

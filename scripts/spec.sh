@@ -23,6 +23,9 @@
 # site/content/docs/test-profiles/compliance/.
 set -euo pipefail
 
+# A December Hackathon entry (meta.json lists htcpcp) has no compliance suites: scripts/hackathon/.
+grep -qs '"htcpcp"' "$(dirname "$0")/../frameworks/${1:-.}/meta.json" && { echo "[info] $1: a December Hackathon entry, no compliance suites"; exit 0; }
+
 SOURCE_DIR="$(cd "$(dirname "$0")/lib" && pwd)"
 source "$SOURCE_DIR/common.sh"
 source "$SOURCE_DIR/framework.sh"
@@ -44,7 +47,7 @@ done
 # A changed pin rebuilds or re-pulls that tool: the local image tags hash their
 # inputs, and the upstream images are referenced by digest. Every pin is also
 # written into the scores, so a result always says what produced it.
-H1SPEC_COMMIT="d50d818a0e008e9feb3bb9860ad5d9cc40342bc3"   # MDA2AV/Http11Probe
+H1SPEC_COMMIT="d91311da62c48bf8985818545abc29069a882eb4"   # MDA2AV/Http11Probe
 H2SPEC_VERSION="2.6.0"
 H2SPEC_IMAGE="summerwind/h2spec:2.6.0@sha256:5f4a65c30cae8569558ced048b4bfe0dcf01a221e36767ae504ccd8348a7aeb0"
 H3SPEC_VERSION="v0.1.15"

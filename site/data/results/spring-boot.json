@@ -232,26 +232,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "spring-boot",
-      "language": "Java",
-      "rps": 548229,
-      "avg_latency": "48.92ms",
-      "p99_latency": "373.20ms",
-      "cpu": "2184.2%",
-      "memory": "2.3GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "60.20MB/s",
-      "input_bw": "",
-      "reconnects": 27309,
-      "status_2xx": 2741146,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "spring-boot",
       "language": "Java",

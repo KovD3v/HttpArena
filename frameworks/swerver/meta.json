@@ -15,11 +15,9 @@
   "enabled": true,
   "tests": [
     "baseline", "latency-1m", "latency-10k",
-    "pipelined",
     "async",
     "limited-conn",
     "connections-1m",
-    "connections-1m-tls",
     "json-tls",
     "8gbit",
     "static-tls",

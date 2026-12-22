@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/jackc/pgx/v5 v5.11.0
-	github.com/lesismal/fib v1.8.0
+	github.com/lesismal/fib v1.13.1-0.20261217100708-412bbe0590b0
 	google.golang.org/protobuf v1.36.10
 )
 

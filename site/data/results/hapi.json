@@ -201,26 +201,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "hapi",
-      "language": "JS",
-      "rps": 1476761,
-      "avg_latency": "44.29ms",
-      "p99_latency": "49.60ms",
-      "max_latency": "",
-      "cpu": "6606.5%",
-      "memory": "7.1GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "298.49MB/s",
-      "reconnects": 0,
-      "status_2xx": 7383807,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

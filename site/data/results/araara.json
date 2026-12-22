@@ -478,25 +478,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "araara",
-      "language": "OCaml",
-      "rps": 18076012,
-      "avg_latency": "3.63ms",
-      "p99_latency": "7.16ms",
-      "cpu": "6176.8%",
-      "memory": "900MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.99GB/s",
-      "reconnects": 0,
-      "status_2xx": 90380064,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "araara",
       "language": "OCaml",

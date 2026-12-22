@@ -14,14 +14,15 @@ Many profiles run at more than one connection count to show how frameworks scale
 
 ## API Specification
 
-All benchmark endpoints are described in machine-readable OpenAPI 3.0 specifications. Each spec covers request/response schemas, status codes, standard and tuned implementation rules, and links back to the relevant documentation pages.
+All benchmark endpoints are described in machine-readable OpenAPI 3.0 and AsyncAPI 3.1 specifications. Each spec covers request/response schemas, status codes, standard and tuned implementation rules, and links back to the relevant documentation pages.
 
-The endpoints are split across two files:
+The endpoints are split across three files:
 
 | Spec | Profiles covered | |
 |------|-----------------|---|
-| [openapi.json](/openapi.json) | All HTTP/1.1, HTTP/2, HTTP/3, gRPC, and WebSocket profiles | [Browse](https://redocly.github.io/redoc/?url=https://http-arena.com/openapi.json) |
+| [openapi.json](/openapi.json) | All HTTP/1.1, HTTP/2, HTTP/3, and gRPC profiles | [Browse](https://redocly.github.io/redoc/?url=https://http-arena.com/openapi.json) |
 | [openapi-gateway.json](/openapi-gateway.json) | Gateway profiles (production-stack) | [Browse](https://redocly.github.io/redoc/?url=https://http-arena.com/openapi-gateway.json) |
+| [asyncapi.json](/asyncapi.json) | WebSocket profiles | [Browse](https://studio.asyncapi.com/?url=https://http-arena.com/asyncapi.json) |
 
 ## Benchmark parameters
 

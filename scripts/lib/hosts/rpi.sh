@@ -33,7 +33,6 @@ ZRK_RATE_LATENCY_10K=10000
 # Entries are overridden one by one: profiles this host skips stay defined so
 # a meta.json subscribing to them still validates; PROFILE_ORDER decides what runs.
 PROFILES[baseline]="1|0|$SERVER_CPUS|256|"
-PROFILES[pipelined]="16|0|$SERVER_CPUS|256|pipeline"
 PROFILES[limited-conn]="1|10|$SERVER_CPUS|256|"
 PROFILES[json-comp]="1|0|$SERVER_CPUS|256|json-compressed"
 PROFILES[json-tls]="1|0|$SERVER_CPUS|256|json-tls"
@@ -53,7 +52,7 @@ PROFILES[latency-10k]="1|0|$SERVER_CPUS|128|latency-10k"
 PROFILES[async]="1|0|$SERVER_CPUS|4096|async"
 
 PROFILE_ORDER=(
-    baseline pipelined limited-conn
+    baseline limited-conn
     json-comp json-tls
     static-tls
     baseline-h2 static-h2

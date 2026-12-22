@@ -212,25 +212,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "veil",
-      "language": "Rust",
-      "rps": 596569,
-      "avg_latency": "1.72ms",
-      "p99_latency": "2.27ms",
-      "cpu": "6244.8%",
-      "memory": "210MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "37.54MB/s",
-      "reconnects": 0,
-      "status_2xx": 2982845,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "veil",
       "language": "Rust",

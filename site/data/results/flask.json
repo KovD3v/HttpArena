@@ -190,25 +190,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "flask",
-      "language": "Python",
-      "rps": 77697,
-      "avg_latency": "28.52ms",
-      "p99_latency": "161.70ms",
-      "cpu": "3325.3%",
-      "memory": "3.2GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "11.41MB/s",
-      "reconnects": 388479,
-      "status_2xx": 388489,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

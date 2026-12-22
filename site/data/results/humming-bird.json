@@ -192,26 +192,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "humming-bird",
-      "language": "Swift",
-      "rps": 786408,
-      "avg_latency": "40.07ms",
-      "p99_latency": "77.60ms",
-      "cpu": "6142.9%",
-      "memory": "143.8MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "92.96MB/s",
-      "input_bw": "",
-      "reconnects": 0,
-      "status_2xx": 3932043,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

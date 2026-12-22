@@ -306,25 +306,6 @@
       "status_3xx": 0,
       "status_4xx": 0,
       "status_5xx": 0
-    },
-    "pipelined-4096": {
-      "framework": "ktor-kronos",
-      "language": "Kotlin",
-      "rps": 16017228,
-      "avg_latency": "4.09ms",
-      "p99_latency": "7.81ms",
-      "cpu": "6312.5%",
-      "memory": "7.1GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1007.90MB/s",
-      "reconnects": 0,
-      "status_2xx": 80086144,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
     }
   }
 }

@@ -383,26 +383,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "fastendpoints",
-      "language": "C#",
-      "rps": 4970763,
-      "avg_latency": "13.10ms",
-      "p99_latency": "203.00ms",
-      "max_latency": "",
-      "cpu": "5952.0%",
-      "memory": "412MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "867.30MB/s",
-      "reconnects": 0,
-      "status_2xx": 24853817,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "fastendpoints",
       "language": "C#",

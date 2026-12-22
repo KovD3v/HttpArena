@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "axum",
-      "language": "Rust",
-      "rps": 6474608,
-      "avg_latency": "10.09ms",
-      "p99_latency": "32.40ms",
-      "cpu": "6330.5%",
-      "memory": "222MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "728.42MB/s",
-      "reconnects": 0,
-      "status_2xx": 32373040,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "uneven-con-64000": {
       "framework": "axum",
       "language": "Rust",

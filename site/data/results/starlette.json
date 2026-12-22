@@ -193,25 +193,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "starlette",
-      "language": "Python",
-      "rps": 487988,
-      "avg_latency": "132.34ms",
-      "p99_latency": "220.60ms",
-      "cpu": "6431.9%",
-      "memory": "3.7GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "63.74MB/s",
-      "reconnects": 0,
-      "status_2xx": 2439940,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-tls-1024": {
       "framework": "starlette",
       "language": "Python",

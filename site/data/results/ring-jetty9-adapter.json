@@ -478,25 +478,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "ring-jetty9-adapter",
-      "language": "Clojure",
-      "rps": 1532171,
-      "avg_latency": "35.43ms",
-      "p99_latency": "75.40ms",
-      "cpu": "4292.3%",
-      "memory": "14.0GiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "219.09MB/s",
-      "reconnects": 0,
-      "status_2xx": 7660856,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "ring-jetty9-adapter",
       "language": "Clojure",

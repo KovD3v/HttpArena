@@ -12,7 +12,7 @@ Every attack runs against a **fresh capped container** (a crash in one must not 
 The suite is **opt-in per entry** — the attacks are destructive and need the whole machine — and, once enabled, runs on the bench host when a PR comment asks for it with `/resilience -f <entry>`; `/benchmark` never runs it. See [Running & Tuning](running) for how to opt an entry in and how to run it yourself.
 
 {{< cards >}}
-  {{< card link="attacks" title="The Attacks" subtitle="The 41 attacks across HTTP/1.1, HTTP/2, WebSocket and TLS — what each one exhausts and the CVE class it models." icon="shield" >}}
+  {{< card link="attacks" title="The Attacks" subtitle="The 43 attacks across HTTP/1.1, HTTP/2, WebSocket and TLS — what each one exhausts and the CVE class it models." icon="shield" >}}
   {{< card link="verdicts" title="Verdicts & Scores" subtitle="survived / degraded / hung / crashed / oom-killed — how each is read from the container, and the per-entry results file a run writes." icon="check-circle" >}}
   {{< card link="running" title="Running & Tuning" subtitle="Opt an entry in, run the suite locally, and tune the box, CPU split, connection counts and per-attack sizes for any machine." icon="terminal" >}}
 {{< /cards >}}

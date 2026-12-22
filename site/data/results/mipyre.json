@@ -326,25 +326,6 @@
       "status_4xx": 0,
       "status_5xx": 0
     },
-    "pipelined-4096": {
-      "framework": "mipyre",
-      "language": "Python",
-      "rps": 8944163,
-      "avg_latency": "7.33ms",
-      "p99_latency": "14.00ms",
-      "cpu": "3202.4%",
-      "memory": "1016MiB",
-      "connections": 4096,
-      "threads": 64,
-      "duration": "5s",
-      "pipeline": 16,
-      "bandwidth": "1.17GB/s",
-      "reconnects": 0,
-      "status_2xx": 44720816,
-      "status_3xx": 0,
-      "status_4xx": 0,
-      "status_5xx": 0
-    },
     "static-h2-1024": {
       "framework": "mipyre",
       "language": "Python",
