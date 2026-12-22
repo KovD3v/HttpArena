@@ -1,0 +1,84 @@
+[accept-balance] on, 64 reactors
+[r31] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r24] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r46] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r18] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r13] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r7] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r29] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r37] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r9] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r53] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r15] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r47] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r32] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r27] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r19] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r38] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r35] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r22] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r2] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r43] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r55] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r54] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r5] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r50] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r6] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r25] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r42] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r14] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r40] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r16] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r48] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r30] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r52] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r39] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r17] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r45] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r36] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r26] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r10] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r49] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r4] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r3] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r23] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r8] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r44] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r34] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r11] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r1] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r0] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r51] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r12] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r20] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r21] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r33] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r41] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r28] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r56] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r57] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r58] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r59] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r60] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r61] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r62] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[r63] listening on [::]:8080,8082,8081,8443 udp:8443 (incremental=False)
+[accept-balance] 436 sockets handed on (+436 in 30 s), by 64 of 64 reactors
+[accept-balance] 3106 sockets handed on (+2670 in 30 s), by 64 of 64 reactors
+[accept-balance] 11032 sockets handed on (+7926 in 30 s), by 64 of 64 reactors
+[accept-balance] 27426 sockets handed on (+16394 in 30 s), by 64 of 64 reactors
+[accept-balance] 55071 sockets handed on (+27645 in 30 s), by 64 of 64 reactors
+[accept-balance] 95817 sockets handed on (+40746 in 30 s), by 64 of 64 reactors
+[accept-balance] 150207 sockets handed on (+54390 in 30 s), by 64 of 64 reactors
+[accept-balance] 214363 sockets handed on (+64156 in 30 s), by 64 of 64 reactors
+[accept-balance] 275612 sockets handed on (+61249 in 30 s), by 64 of 64 reactors
+[accept-balance] 331705 sockets handed on (+56093 in 30 s), by 64 of 64 reactors
+[accept-balance] 381685 sockets handed on (+49980 in 30 s), by 64 of 64 reactors
+[accept-balance] 427522 sockets handed on (+45837 in 30 s), by 64 of 64 reactors
+[accept-balance] 474204 sockets handed on (+46682 in 30 s), by 64 of 64 reactors
+[accept-balance] 519321 sockets handed on (+45117 in 30 s), by 64 of 64 reactors
+[accept-balance] 564660 sockets handed on (+45339 in 30 s), by 64 of 64 reactors
+[accept-balance] 609851 sockets handed on (+45191 in 30 s), by 64 of 64 reactors
+[accept-balance] 655436 sockets handed on (+45585 in 30 s), by 64 of 64 reactors
+[accept-balance] 699439 sockets handed on (+44003 in 30 s), by 64 of 64 reactors
+[accept-balance] 736114 sockets handed on (+36675 in 30 s), by 64 of 64 reactors
