@@ -29,13 +29,12 @@ Handlers get that reactor's pool from `IoxideReactor.Current`, so the engine its
 depend on Postgres. The database routes are mounted only when `DATABASE_URL` is set. The TLS
 listeners come up only when a certificate pair is mounted.
 
-TLS is terminated by the engine in OpenSSL, with kernel TLS (kTLS) for sending. kTLS pins the
+TLS is terminated by the engine in BoringSSL, with kernel TLS (kTLS) for sending. kTLS pins the
 minimum version to TLS 1.3 and needs the Linux `tls` module on the host
 (`/proc/sys/net/ipv4/tcp_available_ulp` should list `tls`).
 
 ## Build
 
-The entry targets .NET 11. The Dockerfile builds GenHTTP from source at a pinned commit
-(`GENHTTP_COMMIT`), so the entry can run engine changes before they are released. The `ioxide.pg`
-and `ioxide.timer` packages must match the ioxide version that this GenHTTP commit pins, so
+The entry targets .NET 11 and uses the released GenHTTP packages. The `ioxide.pg` and
+`ioxide.timer` packages must match the ioxide version that `GenHTTP.Engine.Ioxide` references, so
 update them together.
