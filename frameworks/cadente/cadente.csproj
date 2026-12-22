@@ -7,6 +7,6 @@
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Sisk.Cadente" Version="1.6.3-rc2" />
+    <PackageReference Include="Sisk.Cadente" Version="1.7.1" />
   </ItemGroup>
 </Project>
