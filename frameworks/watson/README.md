@@ -13,7 +13,16 @@ HTTP/1.1 cleartext on `:8080`, the same routes over TLS on `:8081`, plus the asy
 
 | Profiles |
 |---|
-| baseline, pipelined, limited-conn, async, latency-1m, latency-10k, json-comp, json-tls, 8gbit |
+| baseline, pipelined, limited-conn, async, latency-1m, latency-10k, connections-1m, json-comp, json-tls, 8gbit |
+
+## Settings that differ from Watson's defaults
+
+| Setting | Default | Here | Why |
+|---|---|---|---|
+| `IO.EnableKeepAlive` | `false` | `true` | off, Watson closes the connection after every response; `connections-1m` holds its connections open |
+| `IO.MaxRequests` | `1024` | `1048576` | the limit is taken per open connection, so it caps connections rather than requests in flight |
+
+Both listeners use them, on every profile.
 
 ## Notes
 

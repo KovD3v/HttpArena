@@ -10,6 +10,6 @@
     <RootNamespace>WatsonArena</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Watson" Version="7.1.1" />
+    <PackageReference Include="Watson" Version="8.1.2" />
   </ItemGroup>
 </Project>

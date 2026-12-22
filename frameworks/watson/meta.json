@@ -20,6 +20,7 @@
     "async",
     "latency-1m",
     "latency-10k",
+    "connections-1m",
     "json-comp",
     "json-tls",
     "8gbit"

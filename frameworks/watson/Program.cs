@@ -20,7 +20,7 @@ var dataset = new Dataset();
 
 var port = int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var p) ? p : 8080;
 
-var server = new Webserver(new WebserverSettings("*", port), NotFound);
+var server = new Webserver(Settings(port), NotFound);
 Routes(server);
 
 // The harness mounts a certificate pair; without it only the cleartext listener comes up.
@@ -31,7 +31,7 @@ Webserver? secure = null;
 
 if (File.Exists(certPath) && File.Exists(keyPath))
 {
-    var settings = new WebserverSettings("*", 8081);
+    var settings = Settings(8081);
 
     settings.Ssl.Enable = true;
 
@@ -52,6 +52,19 @@ server.Start();
 secure?.Start();
 await Task.Delay(Timeout.Infinite);
 return;
+
+// Watson closes the connection after every response unless keep-alive is switched on, and
+// MaxRequests, 1024 by default, counts open connections rather than requests in flight - so it has
+// to exceed the million that connections-1m holds.
+WebserverSettings Settings(int listenPort)
+{
+    var settings = new WebserverSettings("*", listenPort);
+
+    settings.IO.EnableKeepAlive = true;
+    settings.IO.MaxRequests = 1_048_576;
+
+    return settings;
+}
 
 // Both listeners answer the same routes; only the transport underneath them differs.
 void Routes(Webserver target)
