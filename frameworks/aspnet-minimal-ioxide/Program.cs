@@ -18,13 +18,20 @@ var hasCert = File.Exists(certPath) && File.Exists(keyPath);
 builder.WebHost.UseIoxide(o =>
 {
     // 64 KB per-connection write slab so larger responses (fortunes, json) fit without growing it.
-    o.ConfigureServer = cfg => cfg with { WriteSlabSize = 64 * 1024 };
+    o.ConfigureServer = cfg => cfg with { Tcp = (cfg.Tcp ?? new()) with { WriteSlabSize = 64 * 1024 } };
 
     // kTLS termination in the transport for the json-tls profile (HTTP/1.1 over TLS on 8081). No
-    // UseHttps() below — the transport runs the TLS 1.3 handshake and the kernel does the record crypto.
+    // UseHttps() below — the transport runs the TLS 1.3 handshake and the kernel encrypts what is sent
+    // (KernelTx, which ioxide leaves off unless asked).
     if (hasCert)
     {
-        o.UseTls(certPath, keyPath, new[] { 8081 });
+        o.Tls = new IoxideTlsOptions
+        {
+            CertificatePath = certPath,
+            KeyPath = keyPath,
+            Ports = [8081],
+            KernelTx = true
+        };
     }
 
     // Open a per-reactor ioxide.pg pool so DB queries run on the connection's reactor (thread-per-core).
@@ -49,7 +56,7 @@ builder.WebHost.ConfigureKestrel(options =>
     });
 
     // HTTP/1.1-over-TLS (json-tls), terminated by the ioxide transport via kTLS — wired above by
-    // UseTls(...8081). No UseHttps() here: Kestrel sees a plaintext, already-TLS connection.
+    // o.Tls. No UseHttps() here: Kestrel sees a plaintext, already-TLS connection.
     if (hasCert)
     {
         options.ListenAnyIP(8081, lo =>
