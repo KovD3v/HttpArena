@@ -14,7 +14,7 @@ Nothing the image is built from is unpinned: the framework, every library and ev
 
 - The framework and every library the entry uses are pinned, the libraries they pull in included: an exact version in the manifest, a version range with the lockfile committed beside it, a constraints file, or a git tag or full commit hash.
 - A branch (`main`, `master`, a release branch), a git clone without a ref, `latest`, and a range such as `^1.8`, `~2` or `*` with no lockfile are not pinned.
-- Base images, and the images a compose file runs, name a version: a tag that tracks a release line, such as `node:22-slim`, `golang:1.23` or `rust:1`, is enough. A tag that names no version - `latest`, `stable`, `nightly`, `edge` - is not. A pre-release version only where the Standard rules do not bind the entry.
+- Base images, and the images a compose file runs, name a version: a tag that tracks a release line, such as `node:22-slim`, `golang:1.23` or `rust:1`, is enough. A tag that names no version - `latest`, `stable`, `nightly`, `edge` - is not. A pre-release version is only for entries [Standard's release rule](/docs/add-framework/implementation-rules/frameworks/standard/#released-versions-used-as-released) does not bind: tuned, engine and infrastructure.
 - What the distribution's package manager installs (`apt`, `apk`, `dnf`) - system libraries, build tools, a compiler toolchain - is pinned by the base image's version and needs none of its own. The framework or server the entry measures is named with its version even there.
 
 A pin moves only in a pull request, where the review reads what the new version changed.
