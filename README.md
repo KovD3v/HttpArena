@@ -1,6 +1,6 @@
 # HttpArena
 
-[![Discord](https://discordapp.com/api/guilds/1177529388229734410/widget.png?style=shield)](https://discord.com/invite/H84B5ZqDXR)
+[![Discord](https://discordapp.com/api/guilds/1471619950538915911/widget.png?style=shield)](https://discord.com/invite/H84B5ZqDXR)
 
 Results and instructions are on **[http-arena.com](https://http-arena.com/)**:
 
