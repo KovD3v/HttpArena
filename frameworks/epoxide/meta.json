@@ -11,6 +11,7 @@
     "limited-conn",
     "latency-1m",
     "latency-10k",
+    "connections-1m",
     "async",
     "json-tls",
     "8gbit"
