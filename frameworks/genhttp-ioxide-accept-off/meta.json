@@ -21,7 +21,8 @@
     "ws"
   ],
   "tests": [
-    "churn"
+    "churn",
+    "connections-1m"
   ],
   "maintainers": [
     "MDA2AV"
