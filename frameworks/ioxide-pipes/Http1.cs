@@ -88,7 +88,7 @@ internal sealed class Http1(Dataset dataset) : IDisposable
 
         // Taken by ref, so it gets a local of its own rather than the caller's.
         ReadOnlySequence<byte> head = input;
-        if (!FlexibleParser.TryExtractFullHeader(ref head, _request, out int headIndex))
+        if (!FlexibleParser.TryParseRequestHeader(ref head, _request, out int headBytes))
         {
             if (input.Length > MaxHeadBytes)
             {
@@ -97,8 +97,6 @@ internal sealed class Http1(Dataset dataset) : IDisposable
             return 0;
         }
 
-        // Glyph11 reports the last index of the head, not its length.
-        long headBytes = headIndex + 1;
         ReadOnlySequence<byte> rawBody = input.Slice(headBytes);
 
         // Routed before the body is read, so a 100 KB echo is not also walked for digits it has

@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.IO.Pipelines;
-using System.Runtime.InteropServices;
 
 using ioxide;
 using ioxide.timer;
@@ -28,20 +27,6 @@ namespace IoxidePipes;
 /// </summary>
 internal static class Program
 {
-    /// <summary>
-    /// Connection: close is an HTTP decision, so honouring it is this entry's job - ioxide moves
-    /// bytes and knows nothing about HTTP. Half-closing the write side is what puts the FIN the
-    /// peer is waiting for on the wire.
-    ///
-    /// SHUT_WR rather than close(2), deliberately: the descriptor belongs to ioxide, which closes
-    /// it once its own reference goes, and closing it here would free a number the reactor still
-    /// holds - the next accept could then hand the same integer to somebody else.
-    /// </summary>
-    private const int ShutWr = 1;
-
-    [DllImport("libc", EntryPoint = "shutdown", SetLastError = true)]
-    private static extern int Shutdown(int fd, int how);
-
     private static ushort _tlsPort;
     private static Dataset _dataset = Dataset.Empty;
 
@@ -82,7 +67,7 @@ internal static class Program
         //
         // KernelTx is the one TLS knob moved off its default. The plaintext goes into the write
         // slab and the kernel makes the records, which is one pass over the bytes instead of
-        // OpenSSL's encrypt-then-copy. Nothing above changes: TlsConnectionDualPipe pairs its
+        // BoringSSL's encrypt-then-copy. Nothing above changes: TlsConnectionDualPipe pairs its
         // halves from the SESSION, so it picks the plain writer here and the encrypting one
         // otherwise, and the serve loop cannot tell.
         //
@@ -98,7 +83,7 @@ internal static class Program
         };
 
         Console.WriteLine($"[ioxide-pipes] {reactors} reactors on :{port}"
-                        + (tls ? $" + :{_tlsPort} tls ({(tlsOptions.KernelTx ? "kernel tx" : "openssl tx")})"
+                        + (tls ? $" + :{_tlsPort} tls ({(tlsOptions.KernelTx ? "kernel tx" : "boringssl tx")})"
                                : " (no tls: certificate not mounted)")
                         + $", dataset={_dataset.Count} items (ProcessorCount={Environment.ProcessorCount})");
 
@@ -119,7 +104,7 @@ internal static class Program
 
                 if (tls)
                 {
-                    // Built here too, so the OpenSSL context belongs to the thread that uses it.
+                    // Built here too, so the BoringSSL context belongs to the thread that uses it.
                     TlsService.Start(r, tlsOptions);
                 }
             };
@@ -160,8 +145,9 @@ internal static class Program
     /// One connection, start to finish, on the reactor thread that accepted it. Every await
     /// resumes right back on it, so nothing here is shared and nothing is locked.
     /// </summary>
-    private static async Task ServeAsync(Reactor reactor, TcpConnection conn)
+    private static async Task ServeAsync(TcpConnection conn)
     {
+        Reactor reactor = conn.Reactor;
         TlsSession? tls = null;
         TlsConnectionDualPipe? tlsPipe = null;
 
@@ -226,13 +212,10 @@ internal static class Program
                     await pipe.Output.FlushAsync();   // one send per read, however many requests it held
                 }
 
-                if (close)
-                {
-                    Shutdown(conn.ClientFd, ShutWr);
-                    return;
-                }
-
-                if (read.IsCompleted)
+                // Connection: close is an HTTP decision, so honouring it is this entry's job - and
+                // returning is all it takes: ioxide sends the FIN when the handler ends, and
+                // disposing the TLS pipe puts the close_notify ahead of it.
+                if (close || read.IsCompleted)
                 {
                     return;
                 }
@@ -246,7 +229,6 @@ internal static class Program
             }
 
             tls?.Dispose();
-            conn.DecRef();
         }
     }
 }
