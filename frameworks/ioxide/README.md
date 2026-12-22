@@ -13,7 +13,7 @@ pipelining, fragmented reads) is hand-written on the raw recv/send API - no HTTP
 
 | profile | how |
 |---|---|
-| baseline / pipelined / limited-conn / latency-1m | hand-rolled parser with a per-connection carry buffer |
+| baseline / pipelined / limited-conn / latency-1m / connections-1m | hand-rolled parser with a per-connection carry buffer |
 | async | `ioxide.timer`: the deadline is an `IORING_OP_TIMEOUT` submitted with the request, so the wait is held by the kernel and completes on the reactor that owns the connection - no timer thread, no syscall per wait. One timer per connection, re-armed per request |
 | json / json-comp | dataset parsed to a model at startup, serialized field-by-field per request; json-comp brotli-encodes per request when the client sends `Accept-Encoding: br` |
 | json-tls / static-tls | h1 over TLS on `:8081`, kTLS TX offload (the kernel frames what the handler writes as plaintext) |
@@ -64,7 +64,7 @@ The four values the entry deliberately differs on are marked ¹.
 | `IOXIDE_POOL_MAX` | `1024` | pooled connection objects per reactor |
 | `IOXIDE_WRITE_OVERFLOW` | `grow` | `grow` reallocs one slab; `segmented` chains pooled slabs and flushes with one vectored `SENDMSG` |
 | `IOXIDE_ZERO_COPY` | `0` | `IORING_OP_SEND_ZC`: trades the in-kernel copy for page-pinning plus a second completion, so it only pays off on large responses |
-| `IOXIDE_RECV_QUEUE` | `64` | per-connection SPSC recv queue depth |
+| `IOXIDE_RECV_QUEUE` | `128` | per-connection SPSC recv queue depth |
 
 ### UDP (`UdpOptions`, under QUIC)
 
@@ -89,18 +89,16 @@ The four values the entry deliberately differs on are marked ¹.
 
 | var | default | |
 |---|---|---|
-| `IOXIDE_KTLS_RX` | `1` ¹ | kernel receive offload (library: off). Experimental - roughly one first connection in twelve fails the handoff |
+| `IOXIDE_KTLS_RX` | `1` ¹ | kernel receive offload (library: off). Experimental |
 | `IOXIDE_TLS_HANDSHAKE_MS` | `10000` | give up on a handshake that stalls; also applies to QUIC |
 | `IOXIDE_TLS_MIN_VERSION` | `default` | `default` \| `tls12` \| `tls13` |
-| `IOXIDE_TLS_CIPHER_SUITES` | OpenSSL's | TLS 1.3 suites, OpenSSL naming |
-| `IOXIDE_TLS_CIPHER_LIST` | OpenSSL's | TLS 1.2-and-below ciphers |
+| `IOXIDE_TLS_CIPHER_SUITES` | BoringSSL's | TLS 1.3 suites, BoringSSL naming; ioxide refuses it together with kTLS TX, which fixes the suite |
+| `IOXIDE_TLS_CIPHER_LIST` | BoringSSL's | TLS 1.2-and-below ciphers |
 
-**kTLS TX is pinned on and deliberately not a knob.** The h1 handler writes *plaintext* into the
-write slab and lets the kernel frame it - that is what lets a static file be read off the ring
-straight into the slab behind its header. With TX offload off nothing encrypts: the handshake and
-ALPN still succeed and every response then goes out in the clear (`curl` reports *wrong version
-number*). The h2 path would survive it, since that runs through `TlsConnectionDualPipe` and
-encrypts in userspace, but one `TlsOptions` backs both listeners.
+**kTLS TX is pinned on and deliberately not a knob.** With it the write slab holds *plaintext* and
+the kernel frames it - that is what lets a static file be read off the ring straight into the slab
+behind its header. ioxide grants it per connection: a client that half-closed with its handshake is
+encrypted in userspace, and there the file is read in place and written through the session.
 
 Note that kTLS needs the `tls` kernel module (`modprobe tls`); without it the TLS ports fail at
 `TCP_ULP` with `errno 2` and only the plaintext port serves.
@@ -114,7 +112,6 @@ Note that kTLS needs the `tls` kernel module (`modprobe tls`); without it the TL
 | `IOXIDE_H2_MAX_FRAME` | `16384` | RFC 9113 floor |
 | `IOXIDE_H2_MAX_REQUEST_BYTES` | `8388608` | ceiling on one request's headers plus body |
 | `IOXIDE_H2_MAX_HEADER_LIST` | `65536` | bounds a header block across CONTINUATION frames |
-| `IOXIDE_H2_STREAM_BODIES` | `0` | dispatch on HEADERS with the body arriving through a reader |
 | `IOXIDE_QPACK_CAPACITY` | `0` | `0` keeps every header literal, which costs bytes but never blocks a stream on a table update |
 | `IOXIDE_QPACK_BLOCKED_STREAMS` | `0` | raise together with the capacity above |
 

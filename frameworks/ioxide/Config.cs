@@ -69,23 +69,19 @@ internal sealed class Config : IDisposable
         bool tls = File.Exists(certPath) && File.Exists(keyPath);   // the harness mounts /certs
 
         // ── TLS ──────────────────────────────────────────────────────────────────────────────
-        // kTLS TX is load-bearing here, not a tuning knob, and is the one thing on this page that
-        // is deliberately NOT reachable from the environment.
+        // kTLS TX is part of this entry's design, not a tuning knob, and is the one thing on this
+        // page that is deliberately NOT reachable from the environment.
         //
-        // The h1 handler writes PLAINTEXT into the connection's write slab and lets the kernel
-        // frame it - that is what lets a static file be read off the ring straight into the slab
-        // behind its header and leave in one flush. Turn TX offload off and nothing encrypts: the
-        // handshake still succeeds, ALPN still resolves, and then every response goes out in the
-        // clear to a client expecting records (curl reports "wrong version number"). A knob whose
-        // off position silently serves plaintext on a TLS port is worse than no knob.
-        //
-        // h2 would survive it - that path runs through TlsConnectionDualPipe, which encrypts in
-        // userspace - but one TlsOptions backs both listeners, so this stays pinned for both.
+        // With it the connection's write slab holds PLAINTEXT and the kernel frames it - that is
+        // what lets a static file be read off the ring straight into the slab behind its header
+        // and leave in one flush. It is asked for here and granted per connection: a client that
+        // half-closed with its handshake is encrypted in userspace, so the handler goes by the
+        // session (TlsSession.KernelTx) rather than by this constant.
         const bool kernelTx = true;
 
         // RX is a genuine knob: inbound is decrypted through the session either way, so turning
         // kernel receive off just moves that work to userspace. Worth having, because RX offload
-        // is experimental (about one first connection in twelve fails the handoff).
+        // is experimental.
         bool kernelRx = Env.Bool("IOXIDE_KTLS_RX", true);
 
         // Same certificate and backends on both TLS ports; ALPN is the whole difference, and it
@@ -112,12 +108,6 @@ internal sealed class Config : IDisposable
         uint cidLength = Env.UInt("IOXIDE_QUIC_CID_LEN", (uint)quicDefault.LocalCidLength);
         QuicEngine? quic = tls
             ? new QuicEngine(certPath, keyPath, cidLength, alpn: ["h3"],
-                             // Per-connection send-retention high-water: a response larger than
-                             // this streams out paced by the peer's acks instead of buffering
-                             // whole, so memory stays ~this per connection whatever static-h3 is
-                             // serving. 16 MiB is the library's own value, restated rather than
-                             // read off an instance because it is a constructor argument.
-                             maxSendRetentionBytes: Env.Long("IOXIDE_QUIC_RETENTION_BYTES", 16L << 20),
                              handshakeTimeoutMs: Env.Int("IOXIDE_TLS_HANDSHAKE_MS", tlsDefault.HandshakeTimeoutMs))
             : null;
 
@@ -182,7 +172,11 @@ internal sealed class Config : IDisposable
                 LocalCidLength    = (int)cidLength,   // must match the engine's cidLength
                 Routing           = Env.Enum("IOXIDE_QUIC_ROUTING", quicDefault.Routing),
                 PinMigratedPeers  = Env.Bool("IOXIDE_QUIC_PIN_MIGRATED", quicDefault.PinMigratedPeers),
-                IdleTimeoutMs     = Env.Int("IOXIDE_QUIC_IDLE_MS", quicDefault.IdleTimeoutMs),
+                ReadTimeoutMs     = Env.Int("IOXIDE_QUIC_IDLE_MS", quicDefault.ReadTimeoutMs),
+                // Per-connection send-retention high-water: a response larger than this streams
+                // out paced by the peer's acks instead of buffering whole, so memory stays ~this
+                // per connection whatever static-h3 is serving.
+                SendRetentionBytes = Env.Long("IOXIDE_QUIC_RETENTION_BYTES", quicDefault.SendRetentionBytes),
                 ConnectionFactory = quic.CreateFactory(),
             },
         };
@@ -206,7 +200,6 @@ internal sealed class Config : IDisposable
                 InitialWindowSize    = Env.Int("IOXIDE_H2_WINDOW", h2Default.InitialWindowSize),
                 MaxConcurrentStreams = Env.Int("IOXIDE_H2_MAX_STREAMS", h2Default.MaxConcurrentStreams),
                 MaxHeaderListSize    = Env.Int("IOXIDE_H2_MAX_HEADER_LIST", h2Default.MaxHeaderListSize),
-                StreamRequestBodies  = Env.Bool("IOXIDE_H2_STREAM_BODIES", h2Default.StreamRequestBodies),
             },
 
             // QPACK: 0 keeps every header literal, which costs bytes but never blocks a stream on
@@ -292,7 +285,7 @@ internal sealed class Config : IDisposable
         {
             Console.WriteLine($"[cfg] udp: slots={udp.RecvSlots} sockBuf={udp.SocketBufferBytes} gro={udp.Gro}");
             Console.WriteLine($"[cfg] quic: port={q.Port} cidLen={q.LocalCidLength} routing={q.Routing} "
-                            + $"pinMigrated={q.PinMigratedPeers} idleMs={q.IdleTimeoutMs}");
+                            + $"pinMigrated={q.PinMigratedPeers} idleMs={q.ReadTimeoutMs}");
             Console.WriteLine($"[cfg] h3: qpackCapacity={Http3.QpackDynamicTableCapacity} "
                             + $"qpackBlockedStreams={Http3.QpackBlockedStreams}");
         }
@@ -300,11 +293,11 @@ internal sealed class Config : IDisposable
         if (H1TlsOptions is { } t)
         {
             Console.WriteLine($"[cfg] tls: ktlsTx={t.KernelTx} (pinned) ktlsRx={t.KernelRx} handshakeMs={t.HandshakeTimeoutMs} "
-                            + $"minVersion={t.MinProtocolVersion} suites={t.CipherSuites ?? "openssl"} "
-                            + $"ciphers={t.CipherList ?? "openssl"}");
+                            + $"minVersion={t.MinProtocolVersion} suites={t.CipherSuites ?? "boringssl"} "
+                            + $"ciphers={t.CipherList ?? "boringssl"}");
             Console.WriteLine($"[cfg] h2: maxStreams={Http2.MaxConcurrentStreams} window={Http2.InitialWindowSize} "
                             + $"maxFrame={Http2.MaxFrameSize} maxRequest={Http2.MaxRequestBytes} "
-                            + $"maxHeaderList={Http2.MaxHeaderListSize} streamBodies={Http2.StreamRequestBodies}");
+                            + $"maxHeaderList={Http2.MaxHeaderListSize}");
         }
 
         if (Pg is { } pg)

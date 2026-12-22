@@ -51,11 +51,24 @@ internal sealed unsafe partial class HttpSession
     // A static file the handler must read off the ring. ioxide.file no longer bakes HTTP
     // responses (0.4.167 made it io_uring reads only), so the header is framed here and the body
     // is read straight into the connection's write slab by the handler - no intermediate buffer
-    // and no copy. Legal on the TLS ports too, because kTLS transmit is on: the slab is supposed
+    // and no copy. Legal on the TLS port too wherever the kernel transmits: the slab is supposed
     // to hold plaintext there and the kernel makes the records on send.
     public int  PendingStaticFd;
     public long PendingStaticLen;
+    public string PendingStaticPath = "";
     public bool PendingStaticClose;
+
+    // Keeps the snapshot that descriptor belongs to open until the file has been read, so a reload
+    // in the meantime cannot close it.
+    private StaticAssets.Lease? _staticLease;
+
+    /// <summary>The pending file has been sent, or never will be.</summary>
+    public void ReleaseStatic()
+    {
+        PendingStaticFd = 0;
+        _staticLease?.Dispose();
+        _staticLease = null;
+    }
     private long _dbMin = 10, _dbMax = 50;
     private int _dbLimit = 50;
     private int _dbClOff;
@@ -252,7 +265,7 @@ internal sealed unsafe partial class HttpSession
                 if (OutLen == 0 && !HasDirect) { DirectBytes = pre; DirectLen = pre.Length; }
                 else AppendOut(pre);
             }
-            else if (_assets != null && _assets.TryGet(path[7..], out AssetCache.Asset asset))
+            else if (TryLeaseStatic(path[7..], out AssetCache.Asset asset))
             {
                 // Header now, body later: the handler reads the file into the write slab right
                 // after this header lands in it, so both leave in ONE flush with no copy of the
@@ -269,6 +282,7 @@ internal sealed unsafe partial class HttpSession
 
                 PendingStaticFd    = asset.Fd;
                 PendingStaticLen   = asset.Length;
+                PendingStaticPath  = asset.Path;
                 PendingStaticClose = close;
             }
             else
@@ -309,6 +323,24 @@ internal sealed unsafe partial class HttpSession
             Utf8Formatter.TryFormat(sum, num, out int n);
             WriteResp(num[..n], close);
         }
+    }
+
+    // Look the file up in the live snapshot and, when it is there, hold that snapshot.
+    private bool TryLeaseStatic(ReadOnlySpan<byte> path, out AssetCache.Asset asset)
+    {
+        asset = default;
+        if (_assets == null) return false;
+
+        StaticAssets.Lease lease = _assets.Acquire();
+        if (!lease.TryGet(path, out asset))
+        {
+            lease.Dispose();
+            return false;
+        }
+
+        ReleaseStatic();
+        _staticLease = lease;
+        return true;
     }
 
     // ioxide.file hands back a descriptor and a length; the content type is HTTP's business, so
