@@ -13,7 +13,8 @@ options with one number a reactor and one comparison an accept, and two limits:
   at least 2 ms less behind.
 - What a connection asks for shows in no number while it is new, nor once it is quiet, not used for three seconds. So a
   reactor is handed only few within three seconds, up to a sixteenth of its connections that are not quiet and eight
-  more, and none while it has more quiet ones than the others have on average, an eighth and eight more.
+  more, and none while it has a twelfth and eight more quiet ones than the reactors have on average, if it was handed
+  that many of them.
 
 `TcpOptions.AcceptBalance` is a bool here, which `genhttp-accept-balance.patch` passes on. `ACCEPT_BALANCE=0` in
 the Dockerfile turns it off, which leaves what genhttp-ioxide-accept-off runs.

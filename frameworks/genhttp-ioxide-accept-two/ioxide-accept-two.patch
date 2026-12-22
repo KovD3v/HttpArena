@@ -1,18 +1,19 @@
 diff --git a/src/ioxide/Connection/Tcp/TcpConnection.cs b/src/ioxide/Connection/Tcp/TcpConnection.cs
-index d583a230..3ae76db8 100644
+index d583a230..a15f7e1a 100644
 --- a/src/ioxide/Connection/Tcp/TcpConnection.cs
 +++ b/src/ioxide/Connection/Tcp/TcpConnection.cs
-@@ -55,6 +55,9 @@ public sealed unsafe partial class TcpConnection
+@@ -55,6 +55,10 @@ public sealed unsafe partial class TcpConnection
      // like FlushArmedMs - clearing it would cost the recv path a store.
      internal long ReadParkedMs;
  
-+    // When it came from the reactor that accepted it (Reactor.ForwardAccept), while it counts as new for that; else 0.
++    // When it came from the reactor that accepted it (Reactor.ForwardAccept), while it counts as new for that; -1 from then
++    // on, and 0 if it was accepted here.
 +    internal long HandedOverMs;
 +
      // Shared ring: the reactor's count of buffers handed back when it last restarted this connection's recv parked on
      // -ENOBUFS. Left from an earlier life it does no harm: by the time a recv of this life finds the ring empty, every
      // buffer counted up to any earlier count has been published and taken.
-@@ -448,10 +451,13 @@ public sealed unsafe partial class TcpConnection
+@@ -448,10 +452,13 @@ public sealed unsafe partial class TcpConnection
              return false;
          }
  
@@ -831,10 +832,10 @@ index 8cbe864b..00000000
 -    internal void CountStarted() => Volatile.Write(ref StartedTotal, StartedTotal + 1);
 -}
 diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
-index 1dc22be1..ae9ff812 100644
+index 1dc22be1..a1d67a02 100644
 --- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
 +++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
-@@ -1,164 +1,194 @@
+@@ -1,164 +1,197 @@
  using System.Runtime.CompilerServices;
 -using static ioxide.Native;
  
@@ -854,9 +855,9 @@ index 1dc22be1..ae9ff812 100644
 +/// handler.
 +///
 +/// How far behind a reactor is tells what it has to do now, and nothing of what a connection will bring that is new, or
-+/// quiet for now. So a reactor is handed few within a few seconds, and none while it has more quiet ones than the others
-+/// (MayTake). Where clients connect ahead of use, one that looks idle would else end up with far more than its share, and
-+/// be swamped once they all start.
++/// quiet for now. So a reactor has only so many new ones from others at a time, and is handed none while those it was
++/// handed give it more quiet ones than the rest have (MayTake). Where clients connect ahead of use, one that looks idle
++/// would else end up with far more than its share, and be swamped once they all start.
  /// </summary>
  public sealed unsafe partial class Reactor
  {
@@ -901,9 +902,9 @@ index 1dc22be1..ae9ff812 100644
 +    // Its new ones, and the sockets on their way to it.
 +    private int _handedLately;
 +
-+    // How many of its connections were quiet at its last tick, and of the fleet's reactors on average.
++    // How many of its connections were quiet at its last tick, and whether it has its fill of them (PublishQuiet).
 +    private int _quiet;
-+    private int _quietAverage;
++    private bool _quietFull;
 +
 +    // The other it looked at last, by ShardIndex.
 +    private int _lookedAt;
@@ -1007,12 +1008,12 @@ index 1dc22be1..ae9ff812 100644
 -    // takes a syscall (Linux 6.8+). Not where the kernel can't tell, nor in incremental mode, which has no shared ring.
 -    private LoadSample MeasureLoad()
 +    // Whether it may be handed one. Not while recvs wait for buffers of the shared ring: the new connection's would too. Not
-+    // when as many as a sixteenth of its connections that are not quiet, and eight more, came that way lately: those opened
-+    // together are often busy together. Nor with an eighth more quiet ones than the average, and eight more.
++    // while those that came that way lately are a sixteenth of its connections that are not quiet, and eight more: what is
++    // opened together is often busy together. Nor with its fill of quiet ones.
 +    private bool MayTake
 +        => (_incremental || _recvStarved.Count == 0)
 +           && Volatile.Read(ref _handedLately) < (TcpLive - _quiet) / 16 + 8
-+           && _quiet < _quietAverage + _quietAverage / 8 + 8;
++           && !_quietFull;
 +
 +    // How far behind it is: the further the longer its pass has run.
 +    private long BehindUsAt(long nowMs)
@@ -1049,7 +1050,7 @@ index 1dc22be1..ae9ff812 100644
 -    private bool ForwardAccept(int fd, ushort port)
 -    {
 -        if (_balancer!.Draw(NowMs) is not { } taker)
-+        // Without room here it goes there whatever the limit, and however far behind that one is.
++        // Without room here it goes there whatever the limits, and however far behind that one is.
 +        if (HasRoom && (!other.MayTake || other.BehindUsAt(Native.MonotonicMs) + MinGainUs > _behindUs))
          {
              return false;
@@ -1109,16 +1110,18 @@ index 1dc22be1..ae9ff812 100644
 +
 +    private void NoLongerNew(TcpConnection conn)
 +    {
-+        if (conn.HandedOverMs != 0)
++        if (conn.HandedOverMs > 0)
 +        {
-+            conn.HandedOverMs = 0;
++            conn.HandedOverMs = -1;
 +            Interlocked.Decrement(ref _handedLately);
          }
 -        finally
 +    }
 +
-+    // On every tick, for the others to read.
-+    private void PublishQuiet(int quiet)
++    // On every tick, for the others to read: how many of its connections are quiet, and whether that is its fill of them, a
++    // twelfth more than the reactors have on average and eight more. Only if it was handed as many: where one has few of its
++    // own, as after a restart, the average is low, and the others have done nothing for theirs to be too many.
++    private void PublishQuiet(int quiet, int handedOver)
 +    {
 +        _quiet = quiet;
 +        long all = 0;
@@ -1132,11 +1135,12 @@ index 1dc22be1..ae9ff812 100644
 +                running++;
 +            }
          }
-+        _quietAverage = (int)(all / Math.Max(1, running));
++        int average = (int)(all / Math.Max(1, running));
++        _quietFull = Math.Min(handedOver, quiet - average) >= average / 12 + 8;
      }
  }
 diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs
-index 3cdee4f9..9d3f2e84 100644
+index 3cdee4f9..22274cb9 100644
 --- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs
 +++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs
 @@ -56,9 +56,10 @@ public sealed unsafe partial class Reactor
@@ -1165,29 +1169,30 @@ index 3cdee4f9..9d3f2e84 100644
          }
  
          long now = Native.MonotonicMs;
-+        int quiet = 0;
++        int quiet = 0, quietHandedOver = 0;
  
          foreach (TcpConnection? conn in _slots.AsSpan(0, _slotsUsed))
          {
-@@ -113,6 +115,11 @@ public sealed unsafe partial class Reactor
+@@ -113,6 +115,12 @@ public sealed unsafe partial class Reactor
                  continue;
              }
  
 +            if (_acceptFleet is not null && IsQuiet(conn, now))
 +            {
 +                quiet++;
++                quietHandedOver += conn.HandedOverMs != 0 ? 1 : 0;
 +            }
 +
              // Sending, so not waiting on the peer: only the send clock applies, and the read clock
              // restarts once the flush is done. A flush call off the reactor can be caught here before it
              // has armed, with the last flush's time still on the clock: it is not judged by that.
-@@ -132,6 +139,10 @@ public sealed unsafe partial class Reactor
+@@ -132,6 +140,10 @@ public sealed unsafe partial class Reactor
              }
          }
  
 +        if (_acceptFleet is not null)
 +        {
-+            PublishQuiet(quiet);
++            PublishQuiet(quiet, quietHandedOver);
 +        }
          CloseCondemnedStarved();
      }
@@ -1294,10 +1299,10 @@ index a3dbee52..9a69c858 100644
          _ = RunHandlerAsync(conn);
      }
 diff --git a/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs b/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
-index e4b3582c..8c72f1d2 100644
+index e4b3582c..7164ca2d 100644
 --- a/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
 +++ b/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
-@@ -160,19 +160,27 @@ public sealed record TcpOptions
+@@ -160,19 +160,29 @@ public sealed record TcpOptions
      public int SendTimeoutMs { get; init; } = 60_000;
  
      /// <summary>
@@ -1323,10 +1328,12 @@ index e4b3582c..8c72f1d2 100644
 -    /// does one it accepts at the cap. On the shared ring, from Linux 6.8, it goes only to one that had more than
 -    /// <see cref="AcceptBalanceOptions.MinFreeBuffersPercent"/> of its buffers free.
 +    /// It places new connections only: one placed stays where it is, however busy it turns. What one asks for shows only while
-+    /// it is in use, so not while it is new, nor once it is quiet, not used for three seconds. So a reactor is handed only few
-+    /// within three seconds, up to a sixteenth of its connections that are not quiet and eight more, and none while it has more
-+    /// quiet ones than the others have on average, an eighth and eight more. Without those limits, where clients connect ahead
-+    /// of use, one that looks idle would end up with far more than its share, and be swamped once they all start.
++    /// it is in use, so not while it is new, nor once it is quiet, not used for three seconds. So two limits hold. Of the
++    /// connections it was handed within three seconds, a reactor has at most a sixteenth of those it has that are not quiet,
++    /// and eight more. And it is handed none while it has a twelfth more quiet ones than the reactors have on average, and
++    /// eight more, as long as it was handed that many. Without them, where clients connect ahead of use, a reactor that looks
++    /// idle would end up with far more than its share, and be swamped once they all start. Connections in light use for long
++    /// that then all turn busy at once can still do that to it.
 +    ///
 +    /// It works among the reactors that <see cref="ServerConfig.ReactorCount"/> covers, so not at its default of 1. In
 +    /// incremental mode one with <see cref="IncrementalOptions.MaxConnections"/> open is handed nothing, and hands all it
