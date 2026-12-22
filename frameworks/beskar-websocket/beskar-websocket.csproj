@@ -15,7 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Beskar.Networking.Transports.Ws" Version="11.0.0-rc.3.3" />
+    <PackageReference Include="Beskar.Networking.Transports.Ws" Version="11.2.2" />
   </ItemGroup>
 
 </Project>
