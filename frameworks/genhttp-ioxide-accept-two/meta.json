@@ -10,7 +10,7 @@
     "response": true
   },
   "engine": "ioxide",
-  "description": "Bench only, not for the board: genhttp-ioxide-accept-on with another rule in ioxide: the reactor that accepts a socket looks at one other, each in turn, and hands it over if that one is at least 2 ms less behind (how long its passes run, and 0.1 ms for each completion waiting). It is handed one only while few of those it was handed are new or quiet: fewer than a sixteenth of its connections, and four more.",
+  "description": "Bench only, not for the board: genhttp-ioxide-accept-on with another rule in ioxide: the reactor that accepts a socket looks at one other, each in turn, and hands it over if that one is at least 2 ms less behind (how long its passes run, and 0.1 ms for each completion waiting). It is handed only few within three seconds, and none while it has more quiet connections than the others on average.",
   "repo": "https://github.com/Kaliumhexacyanoferrat/GenHTTP",
   "website": "https://genhttp.org/documentation/server/engines/ioxide/",
   "enabled": false,

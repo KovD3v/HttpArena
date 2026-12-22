@@ -6,8 +6,8 @@ ENV WarningsNotAsErrors=NU1903
 
 # ioxide from MDA2AV/ioxide#797 (accept balancing) with another rule in place of its own, neither in a
 # release yet: ioxide-accept-two.patch takes that commit's src to it. The reactor that accepts a socket
-# looks at one other, each in turn, and hands it over if that one is at least 2 ms less behind, and few of
-# those it was handed are new or quiet. The packages are packed under a version of their own so that
+# looks at one other, each in turn, and hands it over if that one is at least 2 ms less behind, was handed
+# few of late and has no more quiet connections than the average. The packages are packed under a version of their own so that
 # nothing resolves to nuget.org's 0.37.764.
 # Only the ones this entry and GenHTTP use; GenHTTP targets net10.0 too. The native libraries
 # (BoringSSL, ngtcp2, nghttp3) are checked into ioxide's repo, so they pack too.
