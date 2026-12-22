@@ -219,7 +219,7 @@ public sealed class ReviewTools(Rulebook rulebook)
 
         if (book.Hackathon is { } hackathon && root["tests"] is { IsArray: true } tests && tests.Items.Any(t => t.AsString() == hackathon.Test))
         {
-            return $"A December Hackathon entry: it follows the hackathon's rules, {hackathon.Url}, and of the rules here only those for every entry, rule(\"all-entries\").\n";
+            return $"A December Hackathon entry follows the hackathon's rules, {hackathon.Url}, and the rules for every entry, rule(\"all-entries\"): where the two differ, as on code sent compiled, the hackathon's hold. No other rule here binds it.\n";
         }
 
         var entry = Declared.Read(root, Declared.NamesIn(meta), book, out var problems, out var checks);
@@ -397,7 +397,8 @@ public sealed class ReviewTools(Rulebook rulebook)
     {
         var book = await rulebook.GetAsync();
 
-        var words = query.ToLowerInvariant().Split((char[])null, StringSplitOptions.RemoveEmptyEntries).DistinctBy(Stem).ToArray();
+        var words = query.ToLowerInvariant().Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
+                         .Where(w => w.Any(char.IsLetterOrDigit)).DistinctBy(Stem).ToArray();
 
         if (words.Length == 0)
         {
@@ -487,6 +488,10 @@ public sealed class ReviewTools(Rulebook rulebook)
         var title = document.Title + " " + document.Id;
         var body = LinkTarget.Replace(document.Body, "]");
 
+        // "precomputed" finds "pre-computed", and the other way round
+        var joinedTitle = Joined(title);
+        var joinedBody = Joined(body);
+
         var score = 0;
         var missing = new List<string>();
 
@@ -497,8 +502,7 @@ public sealed class ReviewTools(Rulebook rulebook)
 
             if (points == 0)
             {
-                // "precomputed" is "pre-computed" too
-                points = Points(Joined(title), Joined(body), Joined(stem));
+                points = Points(joinedTitle, joinedBody, Joined(stem));
             }
 
             if (points == 0)
@@ -528,6 +532,12 @@ public sealed class ReviewTools(Rulebook rulebook)
     private static int Count(string text, string word)
     {
         const int MaxEnding = 3;
+
+        // what is left of "-" without its hyphens: the search below would find it everywhere, for ever
+        if (word.Length == 0)
+        {
+            return 0;
+        }
 
         var count = 0;
 
@@ -629,7 +639,7 @@ public sealed class ReviewTools(Rulebook rulebook)
 
         text.Append(key switch
         {
-            "tuned" => "A tuned entry's code is bound by each box's Standard line, its configuration by the Tuned line. ",
+            "tuned" => "A tuned entry's code is bound by each box's Standard line, its configuration by the Tuned line; one line alone is both. ",
             "infrastructure" => "Where a box has no infrastructure line, its engine line binds. ",
             _ => ""
         });
@@ -682,7 +692,7 @@ public sealed class ReviewTools(Rulebook rulebook)
         {
             text.Append(": no line for ").Append(entry.Type ?? "this type").Append(" entries; the rules above apply.\n");
         }
-        else if (bound == "tuned" && profile.Rules.TryGetValue("standard", out var code))
+        else if (bound == "tuned" && profile.Rules.TryGetValue("standard", out var code) && code != rule)
         {
             // a tuned entry's implementation is Standard's; its tuned rule adds only configuration (tuned.md)
             text.Append(":\n  - Standard: ").Append(code).Append("\n  - Tuned: ").Append(rule).Append('\n');
