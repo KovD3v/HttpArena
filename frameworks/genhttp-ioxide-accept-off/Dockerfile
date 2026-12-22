@@ -1,5 +1,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 
+# YamlDotNet 18.1.0, which GenHTTP uses at the commit below, has an advisory (GHSA-r5w3-c3gf-w53h, fixed
+# in 18.1.2), which fails its build: NU1903, with warnings as errors. For this bench it stays a warning.
+ENV WarningsNotAsErrors=NU1903
+
 # ioxide from MDA2AV/ioxide#797 (accept balancing), which no release has yet: its packages are
 # packed here from the PR's head, under a version of their own so that nothing resolves to
 # nuget.org's 0.37.764. Only the ones this entry and GenHTTP use; GenHTTP targets net10.0 too. The

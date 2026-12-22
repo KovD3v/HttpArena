@@ -1,10 +1,14 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 
+# YamlDotNet 18.1.0, which GenHTTP uses at the commit below, has an advisory (GHSA-r5w3-c3gf-w53h, fixed
+# in 18.1.2), which fails its build: NU1903, with warnings as errors. For this bench it stays a warning.
+ENV WarningsNotAsErrors=NU1903
+
 # ioxide from MDA2AV/ioxide#797 (accept balancing) with another rule in place of its own, neither in a
 # release yet: ioxide-accept-two.patch takes that commit's src to it. The reactor that accepts a socket
-# looks at one other, each in turn, and hands it over if that one is at least 2 ms less behind; of a
-# reactor's connections about an eighth at most are ones it was handed. The packages are packed under a
-# version of their own so that nothing resolves to nuget.org's 0.37.764.
+# looks at one other, each in turn, and hands it over if that one is at least 2 ms less behind, and few of
+# those it was handed are new or quiet. The packages are packed under a version of their own so that
+# nothing resolves to nuget.org's 0.37.764.
 # Only the ones this entry and GenHTTP use; GenHTTP targets net10.0 too. The native libraries
 # (BoringSSL, ngtcp2, nghttp3) are checked into ioxide's repo, so they pack too.
 COPY ioxide-accept-two.patch /tmp/

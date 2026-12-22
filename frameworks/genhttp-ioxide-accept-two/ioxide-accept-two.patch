@@ -1,13 +1,17 @@
 diff --git a/src/ioxide/Connection/Tcp/TcpConnection.cs b/src/ioxide/Connection/Tcp/TcpConnection.cs
-index d583a230..c62697ba 100644
+index d583a230..0afe80a5 100644
 --- a/src/ioxide/Connection/Tcp/TcpConnection.cs
 +++ b/src/ioxide/Connection/Tcp/TcpConnection.cs
-@@ -55,6 +55,9 @@ public sealed unsafe partial class TcpConnection
+@@ -55,6 +55,13 @@ public sealed unsafe partial class TcpConnection
      // like FlushArmedMs - clearing it would cost the recv path a store.
      internal long ReadParkedMs;
  
-+    // Another reactor accepted it (Reactor.ForwardAccept): set at each life's start.
-+    internal bool HandedOver;
++    // When it came from another reactor, which accepted it (Reactor.ForwardAccept); 0 for one accepted here. Set at each
++    // life's start.
++    internal long HandedOverMs;
++
++    // Whether its reactor counts it as unseen (Reactor.CountUnseen): set with it.
++    internal bool Unseen;
 +
      // Shared ring: the reactor's count of buffers handed back when it last restarted this connection's recv parked on
      // -ENOBUFS. Left from an earlier life it does no harm: by the time a recv of this life finds the ring empty, every
@@ -171,16 +175,16 @@ index 101b5483..7ac6f5e8 100644
      }
  }
 diff --git a/src/ioxide/Reactor/Loop/Reactor.Drainers.cs b/src/ioxide/Reactor/Loop/Reactor.Drainers.cs
-index 74914160..34f5bb88 100644
+index 74914160..f2ae1cfe 100644
 --- a/src/ioxide/Reactor/Loop/Reactor.Drainers.cs
 +++ b/src/ioxide/Reactor/Loop/Reactor.Drainers.cs
 @@ -146,6 +146,10 @@ public sealed unsafe partial class Reactor
          conn.Tls?.Dispose();   // a TLS session its application never disposed: freed with its life, and nothing is sent
          close(conn.ClientFd);
          _freeSlots.Push(conn.Slot);   // past the cancel that names it: the next accept takes it
-+        if (conn.HandedOver)
++        if (conn.Unseen)
 +        {
-+            Interlocked.Decrement(ref _handedOver);
++            Interlocked.Decrement(ref _unseen);
 +        }
          conn.Clear();
  
@@ -270,9 +274,20 @@ index e31cc9f5..0e420d97 100644
      /// <remarks>
      /// It is given the connection alone: what belongs to a reactor is taken where it is used, from the connection
 diff --git a/src/ioxide/Reactor/Reactor.Runner.cs b/src/ioxide/Reactor/Reactor.Runner.cs
-index e8aed637..8d5e0d36 100644
+index e8aed637..9998e1c5 100644
 --- a/src/ioxide/Reactor/Reactor.Runner.cs
 +++ b/src/ioxide/Reactor/Reactor.Runner.cs
+@@ -76,8 +76,8 @@ public sealed unsafe partial class Reactor
+ 
+         // After OnStart, so a reactor that serves no TCP registers nothing. Whenever TCP is on, clocks
+         // or not: the sweep re-arms accepts paused on a lack of descriptors and makes the write shutdowns
+-        // deferred behind a flush, and walks the table only when a clock is set or a recv is starved of the
+-        // shared ring's buffers.
++        // deferred behind a flush, and walks the table only when a clock is set, accepts are balanced, or a recv
++        // is starved of the shared ring's buffers.
+         if (_tcpEnabled)
+         {
+             AddTicker(TcpSweep);
 @@ -198,7 +198,7 @@ public sealed unsafe partial class Reactor
          // A faulted loop never set it: UdpSendTo sends directly from here, as the ring may never be submitted again.
          _stopRequested = true;
@@ -807,10 +822,10 @@ index 8cbe864b..00000000
 -    internal void CountStarted() => Volatile.Write(ref StartedTotal, StartedTotal + 1);
 -}
 diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
-index 1dc22be1..85549b6b 100644
+index 1dc22be1..06893f57 100644
 --- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
 +++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
-@@ -1,164 +1,148 @@
+@@ -1,164 +1,160 @@
  using System.Runtime.CompilerServices;
 -using static ioxide.Native;
  
@@ -829,9 +844,9 @@ index 1dc22be1..85549b6b 100644
 +/// would find the same best one. The socket goes before anything ties the connection to a reactor: no buffer, no recv, no
 +/// handler.
 +///
-+/// How far behind a reactor is tells what it has to do now, and nothing of what its connections will bring later. So it is
-+/// handed one only while few of them are ones it was handed (MayTake): where all stay quiet for a while first, one that
-+/// looks idle would else end up with far more than its share, and be swamped once they all start.
++/// How far behind a reactor is tells what it has to do now, and nothing of what a connection will bring that is new, or
++/// quiet for now. So a reactor is handed one only while few of those it was handed are (MayTake). Where clients connect
++/// ahead of use, one that looks idle would else end up with far more than its share, and be swamped once they all start.
  /// </summary>
  public sealed unsafe partial class Reactor
  {
@@ -856,9 +871,6 @@ index 1dc22be1..85549b6b 100644
 +    // A hand-over wakes another thread, and the numbers compared are rough: it has to gain this much.
 +    private const int MinGainUs = 2000;
 +
-+    // How far behind a reactor is that can take no connection: far more than any other.
-+    private const long NoRoom = long.MaxValue / 2;
-+
 +    // Null with the option off, and for a reactor alone or numbered out of its fleet.
 +    private Reactor?[]? _acceptFleet;
 +
@@ -872,8 +884,12 @@ index 1dc22be1..85549b6b 100644
 +    // How long its last pass ran, by the loop's clock (WaitForCompletions).
 +    private long _passMs;
 +
-+    // Its connections that others handed it, and the sockets on their way to it.
-+    private int _handedOver;
++    // What a connection brings is in the numbers above only while it is in use. So one that was handed over counts as unseen
++    // in its first so many milliseconds here, and whenever it has been quiet for as long (CountUnseen).
++    private const int UnseenMs = 3000;
++
++    // Its connections unseen, and the sockets on their way to it.
++    private int _unseen;
 +
 +    // The other it looked at last, by ShardIndex.
 +    private int _lookedAt;
@@ -890,7 +906,10 @@ index 1dc22be1..85549b6b 100644
  
 -    // An accepted socket on its way to the reactor that is to serve it, and the port it came in on.
 -    private sealed record Accepted(Reactor Target, int Fd, ushort Port);
--
++    // An accepted socket on its way to the reactor that is to serve it, with the port it came in on and who handed it on: null
++    // for one on its way back.
++    private sealed record Accepted(Reactor Target, Reactor? From, int Fd, ushort Port);
+ 
 -    // From the constructor, so the card is there for a Stop that comes before the loop to mark.
 -    private void InitAcceptBalance()
 -    {
@@ -904,10 +923,7 @@ index 1dc22be1..85549b6b 100644
 -        _balancer = new AcceptBalancer(options, fleet, _loadCard, TickMs, (ulong)Random.Shared.NextInt64());
 -        _timesWait = options.Reading == LoadReading.BusyTime;
 -    }
-+    // An accepted socket on its way to the reactor that is to serve it, with the port it came in on and who handed it on: null
-+    // for one on its way back.
-+    private sealed record Accepted(Reactor Target, Reactor? From, int Fd, ushort Port);
- 
+-
 -    // Before the loop. A target from the start, not from its first tick: InitIncremental or InitSharedRingBuffer ran.
 +    // Before the loop: the others may hand it sockets from then on.
      private void JoinAcceptFleet()
@@ -960,30 +976,31 @@ index 1dc22be1..85549b6b 100644
 -            close(_schedStatFd);
 -            _schedStatFd = -1;
 -        }
-+        Volatile.Write(ref _behindUs, HasRoom ? _passMs * 1000 + ready * CompletionUs : NoRoom);
++        Volatile.Write(ref _behindUs, _passMs * 1000 + ready * CompletionUs);
 +        Volatile.Write(ref _passStartMs, NowMs);
      }
  
 -    // Each tick.
 -    private void ReadLoad() => _balancer!.Tick(MeasureLoad(), NowMs);
-+    // In incremental mode, not with every group id taken: it closes what it accepts then.
-+    private bool HasRoom => !_incremental || _freeGids!.Count > 0;
-+
-+    // Whether it may be handed one. Not while recvs wait for buffers of the shared ring: the new connection's would too. And
-+    // only while fewer than an eighth of its connections, and four more, are ones it was handed. The others ask while it goes
-+    // on, so they may see it a few off.
-+    private bool MayTake
-+        => (_incremental || _recvStarved.Count == 0) && Volatile.Read(ref _handedOver) < TcpLive / 8 + 4;
-+
-+    // How far behind it is to another reactor: the further the longer its pass has run, and once it stops, out of reach.
-+    private long BehindUsAt(long nowMs)
-+        => _stopRequested ? NoRoom : Volatile.Read(ref _behindUs) + 1000 * Math.Max(0, nowMs - Volatile.Read(ref _passStartMs));
++    // The others ask these three of it while it goes on, so what they see may be a moment old.
  
 -    // When, on both clocks; its thread's time on a CPU (a syscall, exact where schedstat's lags by up to a scheduler tick);
 -    // reading how busy it was, its time waiting for a CPU (its schedstat file, another; none without one, nor once a read
 -    // of it failed) and its loop's time in the wait; its connections, its group ids, and the shared ring's head, which
 -    // takes a syscall (Linux 6.8+). Not where the kernel can't tell, nor in incremental mode, which has no shared ring.
 -    private LoadSample MeasureLoad()
++    // In incremental mode, not with every group id taken: it closes what it accepts then.
++    private bool HasRoom => !_incremental || _freeGids!.Count > 0;
++
++    // Whether it may be handed one. Not while recvs wait for buffers of the shared ring: the new connection's would too. And
++    // only while fewer than a sixteenth of its connections, and four more, are unseen.
++    private bool MayTake
++        => (_incremental || _recvStarved.Count == 0) && Volatile.Read(ref _unseen) < TcpLive / 16 + 4;
++
++    // How far behind it is: the further the longer its pass has run.
++    private long BehindUsAt(long nowMs)
++        => Volatile.Read(ref _behindUs) + 1000 * Math.Max(0, nowMs - Volatile.Read(ref _passStartMs));
++
 +    // False, and the socket stays. A stop there closes it, from the queue if need be (DrainStoppedPosts).
 +    private bool ForwardAccept(int fd, ushort port)
      {
@@ -999,9 +1016,9 @@ index 1dc22be1..85549b6b 100644
 +            _lookedAt = _lookedAt + 1 < _acceptFleet!.Length ? _lookedAt + 1 : 0;
 +        }
 +        while (_lookedAt == _id);
-+        if (Volatile.Read(ref _acceptFleet[_lookedAt]) is not { } other)
++        if (Volatile.Read(ref _acceptFleet[_lookedAt]) is not { _stopRequested: false, HasRoom: true } other)
 +        {
-+            return false;   // not running
++            return false;   // not running, or it would close it
          }
 -        int live = TcpLive;
 -        ushort head = 0;
@@ -1015,14 +1032,13 @@ index 1dc22be1..85549b6b 100644
 -    private bool ForwardAccept(int fd, ushort port)
 -    {
 -        if (_balancer!.Draw(NowMs) is not { } taker)
-+        // Without room here it goes to the other if that has some, whatever the limit.
-+        long otherBehindUs = other.BehindUsAt(Native.MonotonicMs);
-+        if (HasRoom ? otherBehindUs + MinGainUs > _behindUs || !other.MayTake : otherBehindUs >= NoRoom)
++        // Without room here it goes there whatever the limit, and however far behind that one is.
++        if (HasRoom && (!other.MayTake || other.BehindUsAt(Native.MonotonicMs) + MinGainUs > _behindUs))
          {
              return false;
          }
  
-+        Interlocked.Increment(ref other._handedOver);
++        Interlocked.Increment(ref other._unseen);
          Volatile.Write(ref _acceptsForwarded, _acceptsForwarded + 1);
 -        Interlocked.Increment(ref taker.PendingHandoffs);
 -        Reactor target = taker.Owner!;
@@ -1031,46 +1047,94 @@ index 1dc22be1..85549b6b 100644
          return true;
      }
  
--    private static readonly Action<object?> StartAccepted = static state =>
--    {
++    // One that comes once the stop has begun is closed, as an accept is from the stop on. One that fails to start faults
++    // the reactor, as one it accepted itself does (DrainPostQ lets it through).
+     private static readonly Action<object?> StartAccepted = static state =>
+     {
 -        var accepted = (Accepted)state!;
 -        accepted.Target.StartForwarded(accepted);
--    };
--
-     // One that comes once the stop has begun is closed, as an accept is from the stop on. One that fails to start faults
--    // the reactor, as one it accepted itself does (DrainPostQ lets it through; StartConnection closed it).
--    private void StartForwarded(Accepted accepted)
-+    // the reactor, as one it accepted itself does (DrainPostQ lets it through).
-+    private static readonly Action<object?> StartAccepted = static state =>
-     {
--        try
 +        (Reactor target, Reactor? from, int fd, ushort port) = (Accepted)state!;
 +        if (target._stopRequested)
-         {
++        {
++            Native.close(fd);
++        }
++        else if (from is not null && !target.HasRoom)
++        {
++            Interlocked.Decrement(ref target._unseen);
++            from.ScheduleOnReactor(StartAccepted!, new Accepted(from, null, fd, port));   // full since: it goes back, and stays
++        }
++        else
++        {
++            target.StartConnection(fd, port, handedOver: from is not null);
++        }
+     };
+ 
+-    // One that comes once the stop has begun is closed, as an accept is from the stop on. One that fails to start faults
+-    // the reactor, as one it accepted itself does (DrainPostQ lets it through; StartConnection closed it).
+-    private void StartForwarded(Accepted accepted)
++    // On every tick, for each of its connections that was handed over (TcpSweep).
++    private void CountUnseen(TcpConnection conn, long now)
+     {
+-        try
+-        {
 -            if (_stopRequested)
 -            {
 -                close(accepted.Fd);
 -                return;
 -            }
 -            StartConnection(accepted.Fd, accepted.Port);
-+            Native.close(fd);
-         }
+-        }
 -        finally
-+        else if (from is not null && !target.HasRoom)
++        bool unseen = now - conn.HandedOverMs < UnseenMs || (conn.WaitingOnPeer(out long sinceMs) && now - sinceMs >= UnseenMs);
++        if (unseen != conn.Unseen)
          {
 -            Interlocked.Decrement(ref _loadCard!.PendingHandoffs);
-+            Interlocked.Decrement(ref target._handedOver);
-+            from.ScheduleOnReactor(StartAccepted!, new Accepted(from, null, fd, port));   // full since: it goes back, and stays
++            conn.Unseen = unseen;
++            Interlocked.Add(ref _unseen, unseen ? 1 : -1);
          }
--    }
-+        else
-+        {
-+            target.StartConnection(fd, port, handedOver: from is not null);
-+        }
-+    };
+     }
  }
+diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs
+index 3cdee4f9..4a9bde41 100644
+--- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs
++++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.Sweep.cs
+@@ -56,9 +56,10 @@ public sealed unsafe partial class Reactor
+     /// </summary>
+     /// <remarks>
+     /// The pass is over this reactor's own connections, as many slots as it has held at once, and made
+-    /// only when something on one needs it: one of the two clocks, or a parked recv waiting for the
+-    /// buffers of the shared ring that connections their handler let go still hold. With a ring
+-    /// per connection only those parked are looked at, as no other connection's buffers can serve them.
++    /// only when something on one needs it: one of the two clocks, the count of those handed over that
++    /// are unseen (CountUnseen), or a parked recv waiting for the buffers of the shared ring that
++    /// connections their handler let go still hold. With a ring per connection only those parked are
++    /// looked at, as no other connection's buffers can serve them.
+     /// A write shutdown deferred behind a flush is not a reason either: those are in a queue of their
+     /// own, looked at on every tick.
+     /// </remarks>
+@@ -87,7 +88,7 @@ public sealed unsafe partial class Reactor
+             starved = false;   // nothing another connection holds can serve them
+         }
+ 
+-        if (!starved && _readTimeoutMs <= 0 && _sendTimeoutMs <= 0)
++        if (!starved && _readTimeoutMs <= 0 && _sendTimeoutMs <= 0 && _acceptFleet is null)
+         {
+             CloseCondemnedStarved();
+             return;
+@@ -113,6 +114,11 @@ public sealed unsafe partial class Reactor
+                 continue;
+             }
+ 
++            if (conn.HandedOverMs != 0)
++            {
++                CountUnseen(conn, now);
++            }
++
+             // Sending, so not waiting on the peer: only the send clock applies, and the read clock
+             // restarts once the flush is done. A flush call off the reactor can be caught here before it
+             // has armed, with the last flush's time still on the clock: it is not judged by that.
 diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs
-index a3dbee52..43a8ce03 100644
+index a3dbee52..50d030d5 100644
 --- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs
 +++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs
 @@ -377,7 +377,7 @@ public sealed unsafe partial class Reactor
@@ -1091,7 +1155,7 @@ index a3dbee52..43a8ce03 100644
              {
                  StartConnection(res, port);
              }
-@@ -424,56 +424,46 @@ public sealed unsafe partial class Reactor
+@@ -424,56 +424,47 @@ public sealed unsafe partial class Reactor
          }
      }
  
@@ -1135,7 +1199,7 @@ index a3dbee52..43a8ce03 100644
 -                    _pool.Push(conn);   // never tracked nor handed out
 -                    close(clientFd);
 -                    return;
-+                    Interlocked.Decrement(ref _handedOver);
++                    Interlocked.Decrement(ref _unseen);
                  }
 -                bgid = conn.Bgid;
 -            }
@@ -1163,7 +1227,8 @@ index a3dbee52..43a8ce03 100644
          Track(conn);
          conn.InitRefs();
          conn.ListenerPort = port;
-+        conn.HandedOver = handedOver;
++        conn.HandedOverMs = handedOver ? NowMs : 0;
++        conn.Unseen = handedOver;
          conn.BindSendOpFlags(_sendOpFlags);   // TcpOptions.SendWaitAll; the kTLS handoff clears it
          SubmitRecvMultishot(conn, (ushort)conn.Generation, bgid);
 -        _loadCard?.CountStarted();
@@ -1171,7 +1236,7 @@ index a3dbee52..43a8ce03 100644
          _ = RunHandlerAsync(conn);
      }
 diff --git a/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs b/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
-index e4b3582c..680272aa 100644
+index e4b3582c..b341bb60 100644
 --- a/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
 +++ b/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
 @@ -160,19 +160,26 @@ public sealed record TcpOptions
@@ -1190,19 +1255,19 @@ index e4b3582c..680272aa 100644
 -    /// The kernel spreads new connections over the reactors by a hash of their addresses, whatever each one's load.
 -    /// <see cref="AcceptBalanceOptions"/> says when a reactor hands a socket on, and to which one.
 +    /// The kernel spreads new connections over the reactors by a hash of their addresses, whatever each one's load. With this
-+    /// on, the reactor that accepts one looks at one other, each in turn, and compares how far behind the two are: how long
-+    /// its last pass over its completions took, and a tenth of a millisecond for each that the present one found waiting; for
-+    /// the other, how long it has been in that one too. A server with little to do hands few on.
++    /// on, the reactor that accepts one looks at one other, each in turn, and compares how far behind the two are: how long a
++    /// reactor's last pass over its completions took, and a tenth of a millisecond for each that the present one found
++    /// waiting; for the other, how long it has been in that one too. A server with little to do hands few on.
      /// </summary>
      /// <remarks>
 -    /// In incremental mode a socket goes only to a reactor that had a group id left at its last tick
 -    /// (<see cref="IncrementalOptions.MaxConnections"/>). One whose last id went in the meantime closes the socket, as it
 -    /// does one it accepts at the cap. On the shared ring, from Linux 6.8, it goes only to one that had more than
 -    /// <see cref="AcceptBalanceOptions.MinFreeBuffersPercent"/> of its buffers free.
-+    /// It places new connections only: one placed stays where it is, however busy it turns. What a connection will ask for
-+    /// nobody knows as it opens. So a reactor is handed one only while fewer than an eighth of those it has open, and four
-+    /// more, are ones it was handed, which count for as long as they stay open. Without that limit, where clients connect ahead
-+    /// of use, one that looks idle would end up with far more than its share, and be swamped once they all start.
++    /// It places new connections only: one placed stays where it is, however busy it turns. What one asks for shows only while
++    /// it is in use. So a reactor is handed another only while few of those it was handed came in the last three seconds, or
++    /// have been quiet for as long: fewer than a sixteenth of all it has open, and four more. Without that limit, where clients
++    /// connect ahead of use, one that looks idle would end up with far more than its share, and be swamped once they all start.
 +    ///
 +    /// It works among the reactors that <see cref="ServerConfig.ReactorCount"/> covers, so not at its default of 1. In
 +    /// incremental mode one with <see cref="IncrementalOptions.MaxConnections"/> open is handed nothing, and hands all it
