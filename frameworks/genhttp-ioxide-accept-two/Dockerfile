@@ -2,8 +2,9 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 
 # ioxide from MDA2AV/ioxide#797 (accept balancing) with another rule in place of its own, neither in a
 # release yet: ioxide-accept-two.patch takes that commit's src to it. The reactor that accepts a socket
-# looks at one other, each in turn, and hands it over if that one is at most half as far behind. The
-# packages are packed under a version of their own so that nothing resolves to nuget.org's 0.37.764.
+# looks at one other, each in turn, and hands it over if that one is at most half as far behind; a
+# reactor is handed no more than it accepts itself. The packages are packed under a version of their
+# own so that nothing resolves to nuget.org's 0.37.764.
 # Only the ones this entry and GenHTTP use; GenHTTP targets net10.0 too. The native libraries
 # (BoringSSL, ngtcp2, nghttp3) are checked into ioxide's repo, so they pack too.
 COPY ioxide-accept-two.patch /tmp/

@@ -8,9 +8,10 @@ It is the same build as [genhttp-ioxide-accept-on](../genhttp-ioxide-accept-on) 
 options with one number a reactor and one comparison an accept:
 
 - Once a pass of its loop, each reactor writes down how far behind it is: the completions it just found ready,
-  plus one for each millisecond the pass before ran, plus the sockets handed to it since.
+  plus ten for each millisecond its passes lately ran, or that it has been in its present one.
 - The reactor that accepts a socket looks at one other, each in turn, and hands the socket over if that one,
   with it, is at most half as far behind.
+- A reactor is handed no more sockets than it accepts itself, with two at most saved up.
 
 `TcpOptions.AcceptBalance` is a bool here, which `genhttp-accept-balance.patch` passes on. `ACCEPT_BALANCE=0` in
 the Dockerfile turns it off, which leaves what genhttp-ioxide-accept-off runs.
