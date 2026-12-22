@@ -28,7 +28,6 @@ namespace Minima;
 internal static unsafe class Program
 {
     internal const uint RING_ENTRIES = 4096;
-    internal const int MAX_FD = 1 << 16;
     internal const int RECV_BUF = 8 * 1024;
     internal const int WRITE_BUF = 16 * 1024;
     internal const int POOL_MAX = 4096;
@@ -138,7 +137,7 @@ internal sealed unsafe class Reactor
     private readonly int _cpu;
     private Ring _ring = null!;
     private int _listenFd;
-    private readonly Conn?[] _slots = new Conn?[Program.MAX_FD];
+    private Conn?[] _slots = new Conn?[1 << 16]; // by fd, grown as fds climb past it
     private readonly Stack<Conn> _pool = new();
 
     public Reactor(int id, ushort port, int cpu) { _id = id; _port = port; _cpu = cpu; }
@@ -191,16 +190,13 @@ internal sealed unsafe class Reactor
         if (res >= 0)
         {
             int cfd = res;
-            if (cfd < Program.MAX_FD)
-            {
-                int one = 1;
-                setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(int));
-                Conn c = _pool.Count > 0 ? _pool.Pop() : new Conn();
-                c.Reset(cfd);
-                _slots[cfd] = c;
-                ArmRecv(c);
-            }
-            else { close(cfd); }
+            if (cfd >= _slots.Length) Array.Resize(ref _slots, Math.Max(cfd + 1, _slots.Length * 2));
+            int one = 1;
+            setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(int));
+            Conn c = _pool.Count > 0 ? _pool.Pop() : new Conn();
+            c.Reset(cfd);
+            _slots[cfd] = c;
+            ArmRecv(c);
         }
         if ((flags & IORING_CQE_F_MORE) == 0) ArmAccept(); // re-arm if multishot ended
     }
