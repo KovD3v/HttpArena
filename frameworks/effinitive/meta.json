@@ -17,6 +17,7 @@
   "spec": ["h2", "h3", "ws"],
   "tests": [
     "baseline", "latency-1m", "latency-10k",
+    "connections-1m",
     "limited-conn",
     "async",
     "json-comp",

@@ -12,7 +12,7 @@
 
   <ItemGroup>
     <PackageReference Include="EffinitiveFramework.Core" Version="2.8.0" />
-    <PackageReference Include="Npgsql" Version="10.0.2" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
 
 </Project>

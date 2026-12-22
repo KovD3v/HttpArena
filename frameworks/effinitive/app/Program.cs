@@ -26,7 +26,7 @@ var builder = EffinitiveApp.Create()
     .Configure(options =>
     {
         options.EnableDebugLogging = false;
-        options.MaxConcurrentConnections = 65536;
+        options.MaxConcurrentConnections = 1_048_576; // connections-1m holds a million
         options.HeaderTimeout = TimeSpan.FromSeconds(30);
         options.RequestTimeout = TimeSpan.FromSeconds(60);
         options.IdleTimeout = TimeSpan.FromSeconds(120);
