@@ -19,9 +19,11 @@
   "tests": [
     "baseline",
     "limited-conn",
+    "uneven-con",
     "async",
     "latency-10k",
     "latency-1m",
+    "json",
     "json-comp",
     "json-tls",
     "8gbit",

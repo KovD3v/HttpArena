@@ -1,4 +1,4 @@
-FROM ruby:4.1.0-preview1-slim
+FROM ruby:4.1.0-preview2-slim
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends build-essential git libssl-dev libjemalloc2 && \
@@ -10,9 +10,7 @@ ENV LD_PRELOAD=libjemalloc.so.2
 ENV RUBY_YJIT_ENABLE=1
 ENV RACK_ENV=production
 ENV HANAMI_ENV=production
-ENV WEB_CONCURRENCY=auto
-ENV MAX_THREADS=4
-ENV MAX_IO_THREADS=10
+ENV THREADS=1
 
 WORKDIR /app
 
@@ -24,4 +22,4 @@ COPY . .
 
 EXPOSE 8080 8081
 
-CMD ["bundle", "exec", "puma", "-C", "puma.rb"]
+CMD ["bundle", "exec", "falcon", "host"]

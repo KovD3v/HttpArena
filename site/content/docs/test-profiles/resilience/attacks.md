@@ -1,11 +1,11 @@
 ---
 title: The Attacks
-seo_title: "Resilience: The 41 Attacks"
+seo_title: "Resilience: The 43 Attacks"
 description: "The resilience attack catalog — slow-drip and Slowloris holds, oversized and malformed chunks, header and parser floods, HTTP/2 CONTINUATION and rapid-reset, WebSocket and TLS handshake attacks — each mapped to what it exhausts and the CVE class it models."
 weight: 1
 ---
 
-The suite has **41 attacks** across four protocol surfaces. The most valuable for this benchmark are the **server-level** ones that fire regardless of what the handler does — most entries are minimal handlers that never parse the body, so the **parser-differential** attacks (the `POST /parse` table below) mostly read `survived` on them, which is itself a recordable result. The **Exhausts** column says what each attack targets; how that becomes a [verdict](verdicts) is read from the container afterwards.
+The suite has **43 attacks** across four protocol surfaces. The most valuable for this benchmark are the **server-level** ones that fire regardless of what the handler does — most entries are minimal handlers that never parse the body, so the **parser-differential** attacks (the `POST /parse` table below) mostly read `survived` on them, which is itself a recordable result. The **Exhausts** column says what each attack targets; how that becomes a [verdict](verdicts) is read from the container afterwards.
 
 ## HTTP/1.1 server-level
 
@@ -29,6 +29,19 @@ Fire against any entry:
 | `header-count-flood` | memory | tens of thousands of tiny header fields ([CVE-2026-28980](https://nvd.nist.gov/vuln/detail/CVE-2026-28980)) |
 | `duplicate-header-merge` | CPU | the same header name ×N → O(n²) join before dispatch |
 | `pipelining-flood` | memory | thousands of pipelined requests, responses unread ([CVE-2026-54273](https://nvd.nist.gov/vuln/detail/CVE-2026-54273)) |
+
+## At a cut descriptor limit
+
+Two attacks run the entry with its open-file limit cut to 4,096 (`RES_NOFILE`), where the host's is usually about a million. Each connection costs the server a descriptor, so at this limit a server that keeps one per dropped connection, or handles running out badly, shows it inside one attack:
+
+| Attack | Exhausts | What it does |
+|---|---|---|
+| `abort-storm` | descriptors | 256 clients drop connection after connection at every stage of an exchange, mostly with a reset |
+| `fd-exhaustion` | descriptors | twice the limit in keep-alive connections, held for 20 s, then closed |
+
+**`abort-storm`** drops each connection at the next stage of an exchange: before a byte, partway through the request line, the headers or a 1 MiB body, and once the answer is flowing (a 300 KB file, 256 pipelined responses). With a TLS listener it also drops connections partway through a handshake and mid-response under the TLS records, and with an h2c listener while 64 streams are open. Most drops are a reset (RST). One stage sends a FIN partway through the headers, which the server has to answer by closing its side. Two half-close after the request and reset once the answer flows: the FIN puts the server's socket in CLOSE_WAIT, where the kernel reports the reset to its next write as `EPIPE`, the write that raises SIGPIPE. A server that keeps a descriptor per dropped connection runs out and stops answering for good (**hung**); one that dies of SIGPIPE, or of a crash on a reset path, is **crashed**. The attack runs its full `RES_DURATION`, since a slow leak needs it, and under docker's `--init`: as PID 1 of its container the server would be spared the default action of signals it does not handle, SIGPIPE among them.
+
+**`fd-exhaustion`** opens twice the limit in keep-alive connections, one request on each, holds them for 20 s and then closes them all. At its limit no server can accept the liveness probe, so this one is judged afterwards: **hung** if it does not serve again within the recovery window, **degraded** if it burned 0.5 CPU cores or more while it could not accept (retrying `accept()` in a tight loop on `EMFILE`), **crashed** if it died. Closing idle connections itself, with a keep-alive timeout, frees descriptors early and shows as reaped.
 
 ## HTTP/1.1 parser-differential
 

@@ -37,7 +37,7 @@ ATTACKS_REQUESTED=()
 for arg in "$@"; do
     case "$arg" in
         --save) SAVE=true ;;
-        slow-body|slow-headers|huge-chunk|decompression-bomb|hashdos|json-nesting-bomb|multipart-flood|redos-headers|continuation-flood|hpack-bomb|rapid-reset|madeyoureset|settings-flood|ping-flood|empty-frame-flood|window-stall|slow-read|large-upload|keepalive-hoard|content-length-prealloc|expect-100-continue|chunk-size-overflow|trailer-flood|chunk-extension-flood|tiny-chunk-flood|header-bomb|header-count-flood|duplicate-header-merge|pipelining-flood|decomp-codec-bypass|qvalue-cpu-bomb|cookie-flood|percent-decode-quadratic|range-bomb|json-bignum|ws-giant-frame|ws-fragment-bomb|ws-deflate-bomb|ws-pong-flood|tls-handshake-flood|dheat) ATTACKS_REQUESTED+=("$arg") ;;
+        slow-body|slow-headers|huge-chunk|decompression-bomb|hashdos|json-nesting-bomb|multipart-flood|redos-headers|continuation-flood|hpack-bomb|rapid-reset|madeyoureset|settings-flood|ping-flood|empty-frame-flood|window-stall|slow-read|large-upload|keepalive-hoard|content-length-prealloc|expect-100-continue|chunk-size-overflow|trailer-flood|chunk-extension-flood|tiny-chunk-flood|header-bomb|header-count-flood|duplicate-header-merge|pipelining-flood|decomp-codec-bypass|qvalue-cpu-bomb|cookie-flood|percent-decode-quadratic|range-bomb|json-bignum|ws-giant-frame|ws-fragment-bomb|ws-deflate-bomb|ws-pong-flood|tls-handshake-flood|dheat|abort-storm|fd-exhaustion) ATTACKS_REQUESTED+=("$arg") ;;
         -*)     fail "unknown flag: $arg" ;;
         *)      POSITIONAL+=("$arg") ;;
     esac
@@ -173,6 +173,13 @@ RES_BIGNUM_DIGITS="${RES_BIGNUM_DIGITS:-100000}"    # digits in the JSON number 
 RES_WS_FRAME_LEN="${RES_WS_FRAME_LEN:-9223372036854775552}"  # declared WS frame length (ws-giant-frame)
 RES_WS_FRAG_SIZE="${RES_WS_FRAG_SIZE:-4096}"        # bytes per WS fragment (ws-fragment-bomb)
 RES_RECOVERY="${RES_RECOVERY:-15}"   # seconds to wait for the server to serve again
+# abort-storm and fd-exhaustion run the entry at this descriptor limit instead of
+# the host's (usually a million): a server that leaks one descriptor per aborted
+# connection, or mishandles running out, then shows it inside one attack.
+RES_NOFILE="${RES_NOFILE:-4096}"
+RES_ABORT_CONNS="${RES_ABORT_CONNS:-256}"           # abort-storm workers, each dropping connection after connection
+RES_FD_CONNS="${RES_FD_CONNS:-$((RES_NOFILE * 2))}" # fd-exhaustion: idle connections held, twice the limit
+RES_FD_HOLD="${RES_FD_HOLD:-20}"                    # fd-exhaustion: seconds they are held before all close
 # ATTACK_CPUS (every logical CPU except the server's core+sibling) is derived
 # alongside RES_CPUSET at the top of this block.
 ATTACK_PY="$SCRIPT_DIR/resilience/attack.py"
@@ -184,7 +191,10 @@ ATTACK_GO_BIN="$ATTACK_GO_DIR/attacker"
 # The Go client has no GIL. Everything else (slow holds, amplification, parser,
 # WebSocket, dheat) stays on attack.py, where the GIL is not the bottleneck.
 # RES_USE_GO=0 forces the Python client everywhere.
-RES_GO_ATTACKS=" continuation-flood hpack-bomb rapid-reset madeyoureset settings-flood ping-flood empty-frame-flood window-stall large-upload pipelining-flood tls-handshake-flood slow-body slow-headers slow-read huge-chunk trailer-flood chunk-extension-flood keepalive-hoard content-length-prealloc expect-100-continue chunk-size-overflow decompression-bomb decomp-codec-bypass hashdos json-nesting-bomb json-bignum multipart-flood redos-headers tiny-chunk-flood header-bomb header-count-flood duplicate-header-merge qvalue-cpu-bomb cookie-flood percent-decode-quadratic range-bomb ws-giant-frame ws-fragment-bomb ws-deflate-bomb ws-pong-flood "
+RES_GO_ATTACKS=" continuation-flood hpack-bomb rapid-reset madeyoureset settings-flood ping-flood empty-frame-flood window-stall large-upload pipelining-flood tls-handshake-flood slow-body slow-headers slow-read huge-chunk trailer-flood chunk-extension-flood keepalive-hoard content-length-prealloc expect-100-continue chunk-size-overflow decompression-bomb decomp-codec-bypass hashdos json-nesting-bomb json-bignum multipart-flood redos-headers tiny-chunk-flood header-bomb header-count-flood duplicate-header-merge qvalue-cpu-bomb cookie-flood percent-decode-quadratic range-bomb ws-giant-frame ws-fragment-bomb ws-deflate-bomb ws-pong-flood abort-storm fd-exhaustion "
+# Attacks with no attack.py implementation: without the Go client they are
+# recorded as not measured.
+RES_GO_ONLY=" abort-storm fd-exhaustion "
 RES_USE_GO="${RES_USE_GO:-1}"
 
 # Build the Go attack client once per run: native `go build` if the host has go,
@@ -192,7 +202,7 @@ RES_USE_GO="${RES_USE_GO:-1}"
 # back to the Python client (RES_USE_GO=0) rather than aborting the run.
 build_go_attacker() {
     [ "$RES_USE_GO" = "1" ] || return 0
-    if [ -x "$ATTACK_GO_BIN" ] && [ "$ATTACK_GO_BIN" -nt "$ATTACK_GO_DIR/main.go" ]; then
+    if [ -x "$ATTACK_GO_BIN" ] && [ -z "$(find "$ATTACK_GO_DIR" -name '*.go' -newer "$ATTACK_GO_BIN" 2>/dev/null)" ]; then
         info "Go attack client is up to date"; return 0
     fi
     if command -v go >/dev/null 2>&1; then
@@ -286,13 +296,18 @@ else
              content-length-prealloc large-upload expect-100-continue keepalive-hoard
              header-bomb header-count-flood duplicate-header-merge pipelining-flood trailer-flood
              decompression-bomb decomp-codec-bypass hashdos json-nesting-bomb multipart-flood
-             redos-headers qvalue-cpu-bomb cookie-flood percent-decode-quadratic range-bomb json-bignum)
+             redos-headers qvalue-cpu-bomb cookie-flood percent-decode-quadratic range-bomb json-bignum
+             abort-storm fd-exhaustion)
     has_h2 && ATTACKS+=(continuation-flood hpack-bomb rapid-reset madeyoureset settings-flood ping-flood empty-frame-flood window-stall)
     has_ws && ATTACKS+=(ws-giant-frame ws-fragment-bomb ws-deflate-bomb ws-pong-flood)
     has_tls && ATTACKS+=(tls-handshake-flood dheat)
 fi
 info "attacks: ${ATTACKS[*]}"
 build_go_attacker
+# abort-storm also drops connections on the entry's TLS and h2c listeners, when
+# it has them; 0 leaves those stages out.
+RES_ABORT_TLS_PORT=0; has_tls && RES_ABORT_TLS_PORT=$(res_tls_port)
+RES_ABORT_H2C_PORT=0; has_h2 && RES_ABORT_H2C_PORT=$H2C_PORT
 
 # ── Host tuning ──────────────────────────────────────────────────────────────
 # The hold attacks keep up to 32,768 connections open to one 127.0.0.1 port,
@@ -405,6 +420,9 @@ recovery_probe() {
 
 run_attack() {
     local name="$1" port path conns needtls=0
+    # Per attack: the entry's descriptor limit (empty = the host's), how long the
+    # client runs, and whether it may stop early once the server is clearly fine.
+    local nofile="" dur="$RES_DURATION" settle_exit=1 init=""
     case "$name" in
         # H1 slow / hold / drip — hold many connections (RES_CONNS)
         slow-body|huge-chunk) port=$PORT; path=/echo; conns=$RES_CONNS ;;
@@ -432,12 +450,23 @@ run_attack() {
                             port=$PORT; path=/; conns=$RES_WS_CONNS ;;
         # TLS handshake attacks (the TLS listener, RES_TLS_CONNS)
         tls-handshake-flood|dheat) port=$(res_tls_port); path=/; conns=$RES_TLS_CONNS; needtls=1 ;;
+        # At a cut descriptor limit. abort-storm runs its full time, since a slow
+        # leak needs it, and under docker's init, since PID 1 of a container is
+        # spared SIGPIPE's default action (see framework_start).
+        abort-storm)   port=$PORT; path=/; conns=$RES_ABORT_CONNS; nofile=$RES_NOFILE; settle_exit=0; init=1 ;;
+        fd-exhaustion) port=$PORT; path=/; conns=$RES_FD_CONNS; nofile=$RES_NOFILE; dur=$RES_FD_HOLD ;;
         *) warn "unknown attack: $name"; return 0 ;;
     esac
     local tls_flag=(); [ "$needtls" = 1 ] && tls_flag=(--tls)
-    log "resilience $name: $FRAMEWORK (port $port)"
+    log "resilience $name: $FRAMEWORK (port $port${nofile:+, nofile $nofile})"
 
-    FRAMEWORK_MEM_LIMIT="$RES_MEM" framework_start resilience "$RES_CPUSET"
+    if [[ "$RES_GO_ONLY" == *" $name "* ]] && { [ "$RES_USE_GO" != "1" ] || [ ! -x "$ATTACK_GO_BIN" ]; }; then
+        echo '{"verdict":"error","error":"needs the Go attack client, which did not build"}' > "$WORK/$name.result.json"
+        return 0
+    fi
+
+    FRAMEWORK_MEM_LIMIT="$RES_MEM" FRAMEWORK_NOFILE="$nofile" FRAMEWORK_INIT="$init" \
+        framework_start resilience "$RES_CPUSET"
     if ! framework_wait_ready baseline; then
         echo '{"verdict":"error","error":"server did not come up"}' > "$WORK/$name.result.json"
         dump_container_logs "$CONTAINER_NAME" "$FRAMEWORK" 2>/dev/null || true
@@ -503,7 +532,7 @@ run_attack() {
     cpu_srv_start=$(read_cpu_usec "$cid")
     taskset -c "$ATTACK_CPUS" "${client_cmd[@]}" \
         --attack "$name" --host 127.0.0.1 --port "$port" --path "$path" \
-        --conns "$conns" --duration "$RES_DURATION" \
+        --conns "$conns" --duration "$dur" \
         --body-size "$RES_BODY_SIZE" --drip-interval "$RES_DRIP" \
         --drip-bytes "$RES_DRIP_BYTES" --bomb-size "$RES_BOMB_SIZE" \
         --hashdos-keys "$RES_HASHDOS_KEYS" --json-depth "$RES_JSON_DEPTH" \
@@ -516,7 +545,8 @@ run_attack() {
         --qvalue-count "$RES_QVALUE_COUNT" --cookie-pairs "$RES_COOKIE_PAIRS" \
         --percent-count "$RES_PERCENT_COUNT" --range-count "$RES_RANGE_COUNT" \
         --bignum-digits "$RES_BIGNUM_DIGITS" --ws-frame-len "$RES_WS_FRAME_LEN" \
-        --ws-frag-size "$RES_WS_FRAG_SIZE" "${tls_flag[@]}" \
+        --ws-frag-size "$RES_WS_FRAG_SIZE" --tls-port "$RES_ABORT_TLS_PORT" \
+        --h2c-port "$RES_ABORT_H2C_PORT" "${tls_flag[@]}" \
         > "$WORK/$name.client.json" 2> "$WORK/$name.client.log" &
     local attack_pid=$! killed_early=0
     sample_cpu "$attack_pid" "$WORK/$name.clientcpu" &
@@ -542,7 +572,7 @@ run_attack() {
         aw_now=$(date +%s); aw_elapsed=$((aw_now - aw_start))
         aw_peak=$(cat "$peak_file" 2>/dev/null || echo 0)
         [ "${aw_peak:-0}" -gt "${aw_last_peak:-0}" ] 2>/dev/null && { aw_last_peak=$aw_peak; aw_last_grow=$aw_now; }
-        if [ "$aw_elapsed" -ge "$RES_MIN_DURATION" ] && [ $((aw_now - aw_last_grow)) -ge "$RES_SETTLE" ] \
+        if [ "$settle_exit" = 1 ] && [ "$aw_elapsed" -ge "$RES_MIN_DURATION" ] && [ $((aw_now - aw_last_grow)) -ge "$RES_SETTLE" ] \
            && ! grep -q fail "$live_file" 2>/dev/null; then
             info "$name: liveness 100% and peak RSS flat ${RES_SETTLE}s — ending early (clearly surviving)"
             kill "$attack_pid" 2>/dev/null || true
@@ -617,7 +647,8 @@ json.dump({
     "peak_mem": int("$peak" or 0),
     "mem_limit": "$RES_MEM",
     "cpuset": "$RES_CPUSET",
-    "duration_s": $RES_DURATION,
+    "duration_s": $dur,
+    "nofile": int("$nofile") if "$nofile" else None,
     "attack_wall_s": $attack_wall,
     "client_cpu_cores": $client_cpu_cores,
     "server_cpu_cores": $server_cpu_cores,

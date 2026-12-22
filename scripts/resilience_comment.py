@@ -86,8 +86,13 @@ def entry_section(fw):
         lc, sc = a.get("client_cpu_cores"), a.get("server_cpu_cores")
         cpu_s = (f"{lc:g}→{sc:g}" if isinstance(lc, (int, float)) and isinstance(sc, (int, float)) else "—")
         load_cell = f"{rps_s} · {cpu_s}"
+        live_cell = pct(a.get('liveness_fail_pct'))
+        if name == "fd-exhaustion":
+            # Judged on recovery and CPU: at its descriptor limit no server can
+            # accept the probe, so this number is expected and not scored.
+            live_cell += " (not judged)"
         lines.append(f"| `{name}` | {cell(a.get('resource'))} | {emoji} {label} | {peak_cell} | "
-                     f"{pct(a.get('liveness_fail_pct'))} | {rec_cell} | {clients} | {load_cell} |")
+                     f"{live_cell} | {rec_cell} | {clients} | {load_cell} |")
 
     det = ["<details><summary>What each attack does</summary>", ""]
     for name, a in attacks.items():

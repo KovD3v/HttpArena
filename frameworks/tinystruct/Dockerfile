@@ -8,12 +8,12 @@ COPY src ./src
 # package compiles to target/classes and copies tinystruct, the Netty module and their jars into lib/
 RUN mvn -B -q package -DskipTests
 
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:27-jre
 WORKDIR /app
 COPY --from=build /app/target/classes ./target/classes
 COPY --from=build /app/lib ./lib
 COPY entrypoint.sh ./entrypoint.sh
 RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh \
     && java -cp "target/classes:lib/*" org.tinystruct.system.Dispatcher --version >/dev/null
-EXPOSE 8080 8081
+EXPOSE 8080 8081 8082 8443
 ENTRYPOINT ["./entrypoint.sh"]

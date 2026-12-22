@@ -94,6 +94,11 @@ framework_start() {
         [ "$nofile" -gt "$nr_open" ] 2>/dev/null && nofile="$nr_open"
         [ -n "$mem_limit" ] || mem_limit="$held_mem"
     fi
+    # A caller can set the descriptor limit itself: the resilience suite's
+    # abort-storm and fd-exhaustion attacks run the entry at 4096, where a
+    # server that leaks descriptors, or mishandles running out, shows it.
+    # Empty, the default, leaves every other caller as it was.
+    [ -n "${FRAMEWORK_NOFILE:-}" ] && nofile="$FRAMEWORK_NOFILE"
 
     local args=(
         -d --name "$CONTAINER_NAME" --network host
@@ -114,6 +119,13 @@ framework_start() {
     # of its own (held_conn_limits) when the caller did not.
     if [ -n "$mem_limit" ]; then
         args+=(--memory="$mem_limit" --memory-swap="$mem_limit")
+    fi
+    # Also for the resilience suite: abort-storm runs the entry under docker's
+    # init. As PID 1 of its container the server would be spared the default
+    # action of a signal it does not handle, SIGPIPE included, which hides a
+    # server that dies of one.
+    if [ "${FRAMEWORK_INIT:-}" = "1" ]; then
+        args+=(--init)
     fi
 
     # Profiles that exercise the database get DATABASE_URL + per-profile conn cap.

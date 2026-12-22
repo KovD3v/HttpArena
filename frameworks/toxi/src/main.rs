@@ -1,4 +1,5 @@
-//! Toxi entry for HTTP Arena: baseline, pipelined, limited-conn, json-comp.
+//! Toxi entry for HTTP Arena: baseline, pipelined, limited-conn, json-comp,
+//! the h2 profiles and echo-ws.
 //!
 //! Profiles served on port 8080. The JSON dataset loads once at startup
 //! from `DATASET_PATH` (`/data/dataset.json` on the arena runners).
@@ -8,6 +9,7 @@ use flate2::Compression;
 use http_body_util::{BodyExt, Full};
 use std::io::Write;
 use std::sync::Arc;
+use futures_util::{SinkExt, StreamExt};
 use toxi::prelude::*;
 
 #[global_allocator]
@@ -83,9 +85,7 @@ async fn echo_bytes(Body(body): Body<Vec<u8>>) -> Result<Response> {
     let res = http::Response::builder()
         .header(http::header::CONTENT_TYPE, "application/octet-stream")
         .body(
-            Full::new(bytes::Bytes::from(body))
-                .map_err(|e| match e {})
-                .boxed(),
+            toxi::types::Body::from(bytes::Bytes::from(body)),
         )
         .map_err(|e| Error::InternalServerError(e.to_string()))?;
     Ok(Response::new(res))
@@ -157,9 +157,7 @@ fn bytes_response(body: Vec<u8>, encoding: Option<&str>) -> Result<Response> {
     let mut res = http::Response::builder()
         .header(http::header::CONTENT_TYPE, "application/json")
         .body(
-            Full::new(bytes::Bytes::from(body))
-                .map_err(|e| match e {})
-                .boxed(),
+            toxi::types::Body::from(bytes::Bytes::from(body)),
         )
         .map_err(|e| Error::InternalServerError(e.to_string()))?;
     if let Some(enc) = encoding {
@@ -169,6 +167,69 @@ fn bytes_response(body: Vec<u8>, encoding: Option<&str>) -> Result<Response> {
                 .map_err(|e| Error::InternalServerError(format!("{e}")))?,
         );
     }
+    Ok(Response::new(res))
+}
+
+/// `/ws`: echo every frame back, which is what the echo-ws profile measures.
+async fn ws_echo(ws: WebSocketUpgrade) -> Result<Response> {
+    Ok(ws.on_upgrade(|upgraded, _extensions| async move {
+        let io = hyper_util::rt::TokioIo::new(upgraded);
+        let mut socket = tokio_tungstenite::WebSocketStream::from_raw_socket(
+            io,
+            tokio_tungstenite::tungstenite::protocol::Role::Server,
+            None,
+        )
+        .await;
+
+        while let Some(Ok(message)) = socket.next().await {
+            if message.is_close() {
+                break;
+            }
+            if (message.is_text() || message.is_binary()) && socket.send(message).await.is_err() {
+                break;
+            }
+        }
+    }))
+}
+
+/// `/static/*`: the files the harness mounts at /data/static.
+///
+/// Read per request on purpose. The profile rewrites a file partway through
+/// and checks the next response carries the new bytes, so a copy taken at
+/// startup fails it.
+async fn static_file(req: Request) -> Result<Response> {
+    let path = req.uri().path();
+    let name = path.strip_prefix("/static/").unwrap_or("");
+
+    // One flat directory. Anything with a separator or a dot-dot in it is not
+    // a file we serve, and refusing here keeps the join below honest.
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
+        return Err(toxi_core::Error::NotFound("no such file".into()));
+    }
+
+    let root = std::env::var("STATIC_DIR").unwrap_or_else(|_| "/data/static".to_string());
+    let bytes = match tokio::fs::read(std::path::Path::new(&root).join(name)).await {
+        Ok(bytes) => bytes,
+        Err(_) => return Err(toxi_core::Error::NotFound("no such file".into())),
+    };
+
+    let content_type = match name.rsplit('.').next().unwrap_or("") {
+        "css" => "text/css",
+        "js" => "application/javascript",
+        "json" => "application/json",
+        "html" => "text/html",
+        "svg" => "image/svg+xml",
+        "webp" => "image/webp",
+        "woff2" => "font/woff2",
+        "txt" => "text/plain",
+        _ => "application/octet-stream",
+    };
+
+    let res = http::Response::builder()
+        .status(200)
+        .header(http::header::CONTENT_TYPE, content_type)
+        .body(toxi::types::Body::from(bytes::Bytes::from(bytes)))
+        .unwrap();
     Ok(Response::new(res))
 }
 
@@ -189,6 +250,10 @@ async fn main() -> Result<()> {
     router.get("/delay/:ms", delay);
     router.post("/echo", echo_bytes);
     router.get("/json/:count", json_dataset);
+    router.get("/ws", ws_echo);
+    // Same arithmetic as /baseline11; the h2 profiles ask for it by this name.
+    router.get("/baseline2", baseline_get);
+    router.get("/static/*file", static_file);
 
     // TLS profiles (json-tls, 8gbit) serve the same router on 8081 with
     // HTTP/1.1 only. Paths default to the harness mounts and accept
@@ -197,23 +262,53 @@ async fn main() -> Result<()> {
         std::env::var("TLS_CERT").unwrap_or_else(|_| "/certs/server.crt".to_string());
     let key_path =
         std::env::var("TLS_KEY").unwrap_or_else(|_| "/certs/server.key".to_string());
-    let cert = std::path::Path::new(&cert_path);
-    let key = std::path::Path::new(&key_path);
-    if cert.exists() && key.exists() {
+    let has_tls = std::path::Path::new(&cert_path).exists()
+        && std::path::Path::new(&key_path).exists();
+
+    if has_tls {
+        // json-tls and 8gbit: HTTP/1.1 over TLS on 8081. ALPN stays off here,
+        // because static-tls checks that this port negotiates 1.1 and not h2.
         let tls_router = router.clone();
+        let (cert, key) = (cert_path.clone(), key_path.clone());
         tokio::spawn(async move {
-            let tls = toxi_core::tls::TlsConfig::new(cert_path, key_path);
             let addr: std::net::SocketAddr = "0.0.0.0:8081".parse().unwrap();
             println!("toxi-arena https listening on {addr}");
             toxi_core::tls::SecureServer::new(tls_router)
-                .with_tls(tls)
+                .with_tls(toxi_core::tls::TlsConfig::new(cert, key))
                 .with_http_version(toxi_core::HttpVersion::Http1)
+                .listen(addr)
+                .await
+        });
+
+        // baseline-h2: HTTP/2 over TLS on 8443. Auto is what makes SecureServer
+        // advertise h2 through ALPN and pick the protocol the client asked for.
+        let h2_router = router.clone();
+        let (cert, key) = (cert_path.clone(), key_path.clone());
+        tokio::spawn(async move {
+            let addr: std::net::SocketAddr = "0.0.0.0:8443".parse().unwrap();
+            println!("toxi-arena h2 listening on {addr}");
+            toxi_core::tls::SecureServer::new(h2_router)
+                .with_tls(toxi_core::tls::TlsConfig::new(cert, key))
+                .with_http_version(toxi_core::HttpVersion::Auto)
                 .listen(addr)
                 .await
         });
     }
 
+    let h2c_router = router.clone();
+    tokio::spawn(async move {
+        let addr: std::net::SocketAddr = "0.0.0.0:8082".parse().unwrap();
+        println!("toxi-arena h2c listening on {addr}");
+        Server::new(h2c_router)
+            .with_http_version(toxi::HttpVersion::Auto)
+            .listen(addr)
+            .await
+    });
+
     let addr: std::net::SocketAddr = "0.0.0.0:8080".parse().unwrap();
     println!("toxi-arena listening on {addr}");
-    Server::new(router).listen(addr).await
+    Server::new(router)
+        .with_http_version(toxi::HttpVersion::Auto)
+        .listen(addr)
+        .await
 }

@@ -7,7 +7,7 @@ the same as there; see its README.
 ## Stack
 
 - **Language:** Go 1.27.3 (fib's own `go.mod` requires it)
-- **Framework:** fib v1.8.0: `http`, `http3`, `grpc`, `tls` and `middleware` packages
+- **Framework:** fib v1.13.0: `http`, `http3`, `grpc`, `tls` and `middleware` packages
 - **Compression:** `molecule-man/go-brrr` (brotli, as fasthttp uses), `klauspost/compress` (zstd, gzip, deflate)
 - **JSON:** `bytedance/sonic`, as fiber-tuned uses, for the `/json` and `/async-db` responses,
   which answer through `Context.JSON` as in `fib`, with sonic set as fib's `JSONEncoder`:
@@ -35,10 +35,26 @@ keeps anything live, so a higher target trades memory for the collector's share 
 200 keeps most of 400's throughput where the collector is what limits it, at about half the
 memory.
 
-fib's configuration is `fib`'s, its defaults with fit's request-body streaming, and the entry is served through fib's `prefork` package, as
-in `fib`: a child process for every two CPUs, each with its own heap, and so its own `GOGC=200`
-target. fib's defaults recycle each request's `*http.Request`, `Header`, `URL` and `*Context`
-once its response is finished; no handler here keeps any of them past its response.
+fib's configuration is `fib`'s, including its resilience read buffers, header cap and
+request-body streaming, and the entry is served through fib's `prefork` package, as in `fib`:
+a child process for every two CPUs, each with its own heap, and so its own `GOGC=200` target.
+fib's defaults recycle each request's `*http.Request`, `Header`, `URL` and `*Context` once its
+response is finished; no handler here keeps any of them past its response.
+
+The entry opts into HttpArena's `/resilience` suite (`"resilience": true` in `meta.json`); its
+`POST /parse` parses JSON, form and multipart bodies with Go's standard facilities and
+decompresses a gzip or deflate `Content-Encoding` body, for the suite's parser-differential
+attacks. The buffered and the decoded body are each capped at 4 MiB; a larger one answers 413.
+The resilience limits are `fib`'s (1 KiB headers, 4 KiB read buffers, 8 KiB streamed threshold
+and buffer, an 8 KiB plaintext HTTP/1 echo send cap and 4 KiB socket send buffer, a 2 s write
+ timeout on the HTTP/1.1-only TLS listeners (8081, 9000; the h2-capable configs have none,
+ since fib's h2 server arms a per-stream timer for WriteTimeout), the HTTP/2
+reset/control-frame budgets and 8 continuation frames), with the plaintext 8080 sockets also
+limited to an 8 KiB kernel receive buffer, each prefork child's pending send
+budget at 64 MiB and its h2c engine capped at 2048 connections (1 MiB per-connection send
+queue like the main engine; 64 KiB closed healthy 32-stream JSON bursts); at most 32 `/parse` requests
+parse at once per child. A plaintext HTTP/1 GET of a static file larger than 32 KiB without
+encoding, range or condition goes by sendfile and is reset after 100 ms, as in `fib`.
 
 ## The middleware
 

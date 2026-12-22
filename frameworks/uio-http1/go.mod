@@ -1,12 +1,12 @@
 module httparena/uio-http1
 
-go 1.26.0
+go 1.27.0
 
 require (
 	github.com/a-h/templ v0.3.1118
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/redis/go-redis/v9 v9.23.0
-	github.com/urpc/uio v1.11.0
+	github.com/urpc/uio v1.11.1
 )
 
 require (

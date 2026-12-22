@@ -107,7 +107,22 @@ RESOURCE = {
                                    "each time (THC-SSL-DOS class)."),
     "dheat": ("cpu", "Offer only DHE and flood handshakes; forces a modular exponentiation per "
                     "handshake, or reports immune if no DHE is offered (CVE-2002-20001)."),
+    "abort-storm": ("descriptors", "Connections dropped at every stage of an exchange (before a byte, mid-"
+                                   "request, mid-body, mid-response, mid-TLS-handshake, mid-h2-stream), mostly "
+                                   "with a reset, at a cut descriptor limit; tests EPIPE/SIGPIPE handling and "
+                                   "that every dropped connection gives its descriptor back."),
+    "fd-exhaustion": ("descriptors", "Twice the server's descriptor limit in idle keep-alive connections, "
+                                     "held, then released; tests that running out of descriptors neither "
+                                     "crashes the server nor spins it, and that it serves again afterwards."),
 }
+
+# fd-exhaustion is judged after the fact. At its descriptor limit even a correct
+# server cannot accept the liveness probe, so liveness during the hold says
+# nothing; what counts is whether it serves again once the connections close
+# (hung if not) and whether it burned CPU while it could not accept: a server
+# that retries accept() in a tight loop on EMFILE spins at its cap, a correct
+# one idles. SPIN_CORES is the CPU, in cores, past which it was spinning.
+SPIN_CORES = 0.5
 
 LIVENESS_FAIL_THRESHOLD = 0.5   # over half the probes failing = "stopped answering"
 
@@ -138,6 +153,12 @@ def classify(r):
         return "oom-killed", False
     if not r.get("running"):
         return "crashed", False
+    if r.get("attack") == "fd-exhaustion":
+        if r.get("recovery") == "dead":
+            return "hung", False
+        if (r.get("server_cpu_cores") or 0) >= SPIN_CORES:
+            return "degraded", True
+        return "survived", True
     total = r.get("liveness_total") or 0
     ok = r.get("liveness_ok") or 0
     fail_frac = (total - ok) / total if total else 0.0
@@ -191,12 +212,14 @@ def score_attack(r):
         "client_cpu_cores": r.get("client_cpu_cores"),
         "server_cpu_cores": r.get("server_cpu_cores"),
     }
+    if r.get("nofile"):
+        out["nofile"] = r["nofile"]
     client = r.get("client") or {}
     # A server that reaped most of our connections defended itself; surface it.
     if client:
         out["client"] = {k: client[k] for k in
                          ("established", "reaped", "open_at_end", "frames_sent",
-                          "drip_sent_bytes", "connect_errors")
+                          "drip_sent_bytes", "connect_errors", "unanswered")
                          if k in client}
     return out
 

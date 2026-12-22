@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# A December Hackathon entry (meta.json lists htcpcp) has scripts of its own: scripts/hackathon/.
+grep -qs '"htcpcp"' "$(dirname "$0")/../frameworks/${1:-.}/meta.json" && exec "$(dirname "$0")/hackathon/validate.sh" "$@"
+
 FRAMEWORK="$1"
 IMAGE_NAME="httparena-${FRAMEWORK}"
 CONTAINER_NAME="httparena-validate-${FRAMEWORK}"
@@ -552,6 +555,30 @@ restore_static_probe() {
 #   * for the compressed pass, the .br and .gz twins are replaced alongside the
 #     original, so an entry that caches variants cannot hide behind them.
 #
+# Path traversal on a static listener. scripts/validate-traversal.py sends
+# "../" in the encodings file handlers have been fooled by, byte for byte, and
+# fails if anything from outside /data/static comes back: the dataset, the
+# TLS private key under /certs, /proc/version or /etc/passwd.
+#
+# $1 label  $2 port  $3 h1|h2  $4 docs url
+traversal_check() {
+    local label="$1" port="$2" proto="$3" docs="$4" out passed failed
+    out=$(DATA_DIR="$DATA_DIR" python3 "$SCRIPT_DIR/validate-traversal.py" localhost "$port" "$proto" "$label" 2>&1) || true
+    grep -v '^traversal: ' <<< "$out" || true
+    passed=$(grep -oP '^traversal: \K\d+(?= passed)' <<< "$out" | tail -1 || true)
+    failed=$(grep -oP '^traversal: \d+ passed, \K\d+(?= failed)' <<< "$out" | tail -1 || true)
+    if [ -z "$passed" ] || [ -z "$failed" ]; then
+        # No summary line: the script itself broke, which must not read as a pass.
+        fail_with_link "[$label refuses path traversal]: validate-traversal.py stopped before its summary" "$docs"
+        return
+    fi
+    PASS=$((PASS + passed))
+    FAIL=$((FAIL + failed))
+    if [ "$failed" -gt 0 ]; then
+        echo "        → $docs"
+    fi
+}
+
 # $1 label  $2 url prefix  $3 docs url  $4 target file  $5 accept-encoding
 # $6.. extra curl args
 static_staleness_probe() {
@@ -780,23 +807,31 @@ tls_sni_probe() {
 
 # Resumption decides what a reconnecting client pays. Noted rather than failed:
 # TLS 1.3 tickets are off by default in several stacks.
+#
+# A TLS 1.3 server sends its ticket after the handshake, and s_client stops at
+# the end of its input unless told otherwise, often before the ticket lands.
+# So each connection sends a request that asks the server to close, and
+# -ign_eof keeps s_client reading until it does. s_client writes -sess_out as
+# soon as a ticket arrives, so a server that ignores the close still has its
+# ticket kept when the timeout ends the connection.
 tls_resumption_probe() {
     local docs="$1" sess out
+    local req=$'GET /json/1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'
     sess=$(mktemp)
-    timeout 8 openssl s_client -connect "localhost:$TLS_CHECK_PORT" -servername localhost \
-        -sess_out "$sess" </dev/null >/dev/null 2>&1 || true
+    printf '%s' "$req" | timeout 8 openssl s_client -connect "localhost:$TLS_CHECK_PORT" -servername localhost \
+        -ign_eof -sess_out "$sess" >/dev/null 2>&1 || true
     if [ ! -s "$sess" ]; then
-        echo "  NOTE [tls_check session resumption]: no session ticket issued, so every connection pays a full handshake"
+        echo "  NOTE [tls_check session resumption]: no session ticket received, so every connection pays a full handshake"
         rm -f "$sess"; return 0
     fi
-    out=$(timeout 8 openssl s_client -connect "localhost:$TLS_CHECK_PORT" -servername localhost \
-          -sess_in "$sess" </dev/null 2>/dev/null || true)
+    out=$(printf '%s' "$req" | timeout 8 openssl s_client -connect "localhost:$TLS_CHECK_PORT" -servername localhost \
+          -ign_eof -sess_in "$sess" 2>/dev/null || true)
     rm -f "$sess"
     if grep -q "Reused" <<< "$out"; then
         echo "  PASS [tls_check session resumption] (ticket issued and accepted)"
         PASS=$((PASS + 1))
     else
-        echo "  NOTE [tls_check session resumption]: a ticket was issued but not accepted on reconnect"
+        echo "  NOTE [tls_check session resumption]: a session ticket was received, but a second connection presenting it was not resumed"
     fi
 }
 
@@ -953,7 +988,7 @@ tls_posture_probe() {
     TLS_CHECKED=true
 
     local expected_fp
-    expected_fp=$(openssl x509 -in "$CERTS_DIR/server.crt" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//')
+    expected_fp=$(openssl x509 -in "$CERTS_DIR/server.crt" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//' || true)
     if [ -z "$expected_fp" ]; then
         echo "  SKIP [$label TLS posture] (cannot read $CERTS_DIR/server.crt)"
         return 0
@@ -961,7 +996,7 @@ tls_posture_probe() {
 
     local out
     out=$(timeout 10 openssl s_client -connect "localhost:$port" -servername localhost \
-              ${want_alpn:+-alpn "$want_alpn"} </dev/null 2>/dev/null)
+              ${want_alpn:+-alpn "$want_alpn"} </dev/null 2>/dev/null || true)
     if [ -z "$out" ]; then
         fail_with_link "[$label TLS posture]: no TLS handshake completed on port $port" "$docs"
         return 0
@@ -2145,6 +2180,8 @@ if has_test "static-tls"; then
         "hero.webp" "identity" -k
     static_staleness_probe "static-tls variant follows the disk" "https://localhost:$H1TLS_PORT" "$STATICTLS_DOCS" \
         "app.js" "br;q=1, gzip;q=0.8" -k
+
+    traversal_check "static-tls" "$H1TLS_PORT" h1 "$STATICTLS_DOCS"
 fi
 
 
@@ -2177,6 +2214,8 @@ if has_test "static-h2"; then
         # 404 for missing files
         check_status "GET /static/nonexistent.txt" "404" "$STATIC_H2_DOCS" \
             -sk --http2 "https://localhost:$H2PORT/static/nonexistent.txt"
+
+        traversal_check "static-h2" "$H2PORT" h2 "$STATIC_H2_DOCS"
     fi
 fi
 

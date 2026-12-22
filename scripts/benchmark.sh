@@ -14,6 +14,9 @@
 
 set -euo pipefail
 
+# A December Hackathon entry (meta.json lists htcpcp) has scripts of its own: scripts/hackathon/.
+grep -qs '"htcpcp"' "$(dirname "$0")/../frameworks/${1:-.}/meta.json" && exec "$(dirname "$0")/hackathon/benchmark.sh" "$@"
+
 # Source every library module in dependency order.
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/lib" && pwd)"
 source "$SOURCE_DIR/common.sh"
@@ -431,6 +434,16 @@ run_one() {
         while IFS= read -r line; do
             [[ "$line" == *=* ]] && m["${line%%=*}"]="${line#*=}"
         done <<< "$metrics"
+
+        # Answers that are not 2xx: one rule for every generator, judged here
+        # from the counts the adapter reports (MIN_2XX_SHARE, common.sh).
+        local why
+        if ! why=$(meets_2xx_share "${m[status_2xx]:-0}" "${m[status_3xx]:-0}" \
+                                   "${m[status_4xx]:-0}" "${m[status_5xx]:-0}"); then
+            warn "run $run failed: $why"
+            dump_benchmark_logs
+            continue
+        fi
 
         # The held-connection profile reports the server's CPU over gcannon's
         # measured window only (scripts/conn_hold.py: that of the last step

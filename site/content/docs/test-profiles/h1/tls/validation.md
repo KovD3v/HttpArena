@@ -15,7 +15,7 @@ Subscribe with the `tls_check` field in `meta.json`. It is a capability the entr
 
 ## A listener of its own, on :9000
 
-The section needs **a second TLS listener on port 9000**, reading its certificate and key from **`/certs-tls`**. That directory is mounted for this entry alone and seeded from the usual pair.
+The section needs **a second TLS listener on port 9000**, reading its certificate and key from **`/certs-tls`**. That directory is mounted for this entry alone and seeded from the usual pair. The listener is the same server and TLS stack as port 8081; only the certificate directory differs, and the reload the rotation check needs.
 
 This is not incidental. The section replaces certificates underneath a running server, and doing that to the shared `/certs` would move the ground under `json-tls`, `static-tls` and every h2 profile in the same validation run. A dedicated port and a private directory keep it from touching anything else, and `/certs` is never written to.
 
@@ -47,7 +47,14 @@ The server must complete a handshake both **with** a server name and **without**
 
 ### Session resumption
 
-Reported, not required. If the server issues a session ticket, a second connection presenting it should resume. An entry that issues no ticket makes every connection pay a full handshake, which is worth knowing but is not a failure.
+Reported, not required. The check sends `GET /json/1` with `Connection: close` and keeps reading until the server closes the connection, because a TLS 1.3 server sends its session ticket after the handshake. It then connects again, presenting that ticket, and passes when the session is resumed. A server that ignores `Connection: close` still has its ticket counted, after each connection waits out its 8-second timeout.
+
+Otherwise it leaves one of two notes:
+
+- **No session ticket received**: every connection pays a full handshake.
+- **A session ticket was received, but a second connection presenting it was not resumed**: the ticket is issued but not accepted, for example when worker processes each encrypt tickets with a key of their own and the second connection reaches a different one.
+
+Both are worth knowing; neither is a failure.
 
 ### close_notify
 

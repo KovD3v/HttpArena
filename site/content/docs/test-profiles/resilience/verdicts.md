@@ -19,7 +19,9 @@ For each attack the runner records a verdict from the server-side signal, plus p
 | `crashed` | the process died without being OOM-killed (panic/segfault) | ✗ |
 | `oom-killed` | the container ran out of its memory box | ✗ |
 
-A liveness probe — a cheap `GET` on port 8080 — runs every second during the attack; recovery is measured by the same probe after the attack client stops. OOM is read straight from the container (`State.OOMKilled` / exit 137), and peak RSS from the cgroup's `memory.peak`.
+A liveness probe — a cheap `GET` on port 8080 — runs every second during the attack; recovery is measured by the same probe after the attack client stops.
+
+`fd-exhaustion` is judged without the liveness probe: it holds the server at its descriptor limit, where no server can accept the probe. It is `hung` if the server does not serve again within the recovery window once the connections close, `degraded` if the server burned 0.5 CPU cores or more while it could not accept, and `survived` otherwise. See [the attacks at a cut descriptor limit](attacks#at-a-cut-descriptor-limit). OOM is read straight from the container (`State.OOMKilled` / exit 137), and peak RSS from the cgroup's `memory.peak`.
 
 ## The results file
 
@@ -48,4 +50,4 @@ A run writes `results/resilience/<entry>.json` (and, with `--save`, `site/data/r
 }
 ```
 
-`passed` is the number of attacks the entry survived or only degraded under. The verdicts are not yet shown on the board or folded into the composite score — the suite records them for now, the way the TLS hardening checks did before they earned a badge.
+`passed` is the entry's score: one point per attack it survived and half a point per attack it degraded under. The board's Resilience column shows the score per surface (HTTP/1.1, HTTP/2, WebSocket); it is never folded into the composite.

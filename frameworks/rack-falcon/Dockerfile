@@ -1,4 +1,4 @@
-FROM ruby:4.1.0-preview1-slim
+FROM ruby:4.1.0-preview2-slim
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends build-essential libpq-dev libjemalloc2 && \
@@ -22,6 +22,6 @@ RUN bundle install --jobs=$(nproc)
 
 COPY . .
 
-EXPOSE 8080
+EXPOSE 8080 8081
 
 CMD ["bundle", "exec", "falcon", "host"]

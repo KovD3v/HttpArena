@@ -13,10 +13,10 @@ A drop-in replacement for Express 5 running on uWebSockets.js, with its own `clu
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/pipeline` | GET | Returns `ok` (plain text) |
 | `/baseline11` | GET/POST | Sums query parameter values, plus the body for POST |
 | `/baseline2` | GET | Sums query parameter values |
-| `/json/:count` | GET | Serializes a slice of the dataset, gzip when the client accepts it |
+| `/json/:count` | GET | Serializes a slice of the dataset, brotli when the client accepts it |
+| `/json?k=` | POST | Parses any JSON document, reorders its arrays by `k` and sends it back |
 | `/delay/:ms` | GET | Waits the milliseconds named in the path, then echoes them back |
 | `/async-db` | GET | Reads from PostgreSQL with a prepared statement |
 | `/fortunes` | GET | PostgreSQL rows rendered with EJS |
@@ -35,7 +35,7 @@ and why they are there are in the framework's
   the same port with `SO_REUSEPORT`, and `app.cluster.share()` splits the Postgres connections
   between them: [cluster](https://fulmine.sndesign.it/examples/cluster),
   [a pool per worker](https://fulmine.sndesign.it/examples/cluster-pool).
-- Routes are matched by the uWS router, and `/pipeline` is compiled to a uWS declarative response:
+- Routes are matched by the uWS router:
   [fast routes](https://fulmine.sndesign.it/examples/fast-routes).
 - `express.compression()` and `express.static({ preCompressed: true })` are the framework's own:
   [compression](https://fulmine.sndesign.it/examples/compression),

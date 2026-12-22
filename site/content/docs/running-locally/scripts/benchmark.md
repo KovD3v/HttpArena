@@ -28,11 +28,11 @@ The driver itself is mostly orchestration - the real work lives in the composabl
 ## What a run does, step by step
 
 1. **Cleanup** - stops and removes any leftover `httparena-*` containers.
-2. **Load-generator images** - in docker mode, builds any missing `gcannon`, `h2load`, `h2load-h3`, `wrk` or `zrk` image from `docker/*.Dockerfile`. In native mode only `zrk` is built, and only when a fixed-rate profile is subscribed and no `zrk` binary is on the `PATH`. Runs *before* host tuning on purpose: tuning restarts the Docker daemon, and buildkit's DNS takes a few seconds to recover afterwards, long enough to break a `git clone` inside a build container.
+2. **Load-generator images** - in docker mode, builds any missing `gcannon`, `h2load`, `h2load-h3`, `wrk` or `zrk` image from `docker/*.Dockerfile`. In native mode only two are built, and only when needed: `h2load`, when an HTTP/2 or gRPC profile is subscribed and neither `h2load` nor `h2load-h3` on the `PATH` is 1.69.0 or newer, and `zrk`, when a fixed-rate profile is subscribed and no `zrk` binary is on the `PATH`. Runs *before* host tuning on purpose: tuning restarts the Docker daemon, and buildkit's DNS takes a few seconds to recover afterwards, long enough to break a `git clone` inside a build container.
 3. **Framework build** - `frameworks/<fw>/build.sh` if present, otherwise `docker build frameworks/<fw>`.
 4. **Host tuning** (`scripts/lib/system.sh`):
    - CPU governor → `performance` via `cpupower` (falls back to writing `/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor`).
-   - `net.core.somaxconn=65535`, `tcp_max_syn_backlog=65535`, `netdev_max_backlog=65535`, `rmem_max=wmem_max=7500000` (QUIC).
+   - `net.core.somaxconn=65535`, `tcp_max_syn_backlog=65535`, `netdev_max_backlog=65535`, `rmem_max=wmem_max=16777216` (QUIC).
    - `ip_local_port_range=1024 65535`, and `ip_local_reserved_ports=5432,6379,8080,8081,8082,8443,9090` so the widened range cannot hand a service's own port to an outbound socket. See [Kernel tuning](../../../hardware/#kernel-tuning-applied-per-run).
    - `ip link set lo mtu 1500` - realistic Ethernet MTU, not the kernel's default 65536.
    - `systemctl restart docker` - guarantees every subsequent container starts from a fresh daemon state.
@@ -43,7 +43,7 @@ The driver itself is mostly orchestration - the real work lives in the composabl
    - Waits up to `READY_TIMEOUT` seconds (default 30) for the right endpoint to respond. With `FAIL_FAST=true`, a framework that does not come up skips its remaining profiles.
    - Builds the tool-specific argument vector.
    - Runs `$RUNS` measurement iterations (default 3) with a `COOLDOWN_RUN` (15 s) CPU cool-down between them, keeps the best by rps (by score on the fixed-rate profiles).
-   - Each iteration: starts `docker stats` polling, runs the load generator under a timeout, stops polling, parses output.
+   - Each iteration: starts `docker stats` polling, runs the load generator under a timeout, stops polling, parses output, and drops the run if its answers break the [rule for answers that are not 2xx](/docs/load-generators/#answers-that-are-not-2xx).
    - Raw load-generator output from every run is written to `site/static/logs/<profile>/<conns>/<framework>.<tool>.run<N>.txt` - useful when a parser misbehaves.
 7. **Save** (`--save` only) - writes `results/<profile>/<conns>/<framework>.json` + framework `docker logs` to `site/static/logs/<profile>/<conns>/<framework>.log`. With a host profile: `results-hosts/<name>/<profile>/<conns>/<framework>.json` and `results-hosts/<name>/_logs/`.
 8. **Restore** - trap runs `framework_stop`, `gateway_down`, `postgres_stop`, then restores the loopback MTU. The CPU governor is deliberately left on `performance`.
@@ -69,6 +69,7 @@ Set via `VAR=value ./scripts/benchmark.sh ...` or `export VAR=value`.
 | `RUNS` | `3` | Measurement iterations per (profile, conns). Best result wins. |
 | `COOLDOWN_TEST` | `30` | Seconds of CPU cool-down before each (profile, conns). `0` skips it. |
 | `COOLDOWN_RUN` | `15` | Seconds of CPU cool-down between the runs of a (profile, conns). `0` skips it. |
+| `MIN_2XX_SHARE` | `0.999` | Share of a run's answers that must be 2xx for the run to count ([answers that are not 2xx](/docs/load-generators/#answers-that-are-not-2xx)). `1` rejects a run with any other answer. |
 | `THREADS` | `64` | Load-generator threads for gcannon, wrk, zrk, and the default path. |
 | `ASYNC_THREADS` | `64` | gcannon threads for the `async` profile only. |
 | `H2THREADS` | `64` | h2load worker threads (h2, h2c gRPC). |
@@ -111,8 +112,8 @@ LOADGEN_DOCKER=true ./scripts/benchmark.sh aspnet-minimal
 |---|---|---|
 | `GCANNON` | `gcannon` | Native binary - baseline, limited-conn, uneven-con, json, json-comp, async-db, async, fortunes, connections-1m, and the three WebSocket profiles. |
 | `GCANNON_IMAGE` | `gcannon:latest` | Docker image when `LOADGEN_DOCKER=true`. |
-| `H2LOAD` | `h2load` | Native binary - baseline-h2, static-h2, baseline-h2c, json-h2c, unary-grpc, unary-grpc-tls, gateway-64, production-stack. |
-| `H2LOAD_IMAGE` | `h2load:latest` | Docker image (Ubuntu 24.04 + glibc build; do **not** use the alpine/musl image - it's 20–40% slower). |
+| `H2LOAD` | `h2load` | Native binary, 1.69.0 or newer - baseline-h2, static-h2, baseline-h2c, json-h2c, unary-grpc, unary-grpc-tls, gateway-64, production-stack. |
+| `H2LOAD_IMAGE` | `h2load:1.69.0` | Docker image (Ubuntu 24.04 + glibc build; do **not** use the alpine/musl image - it's 20–40% slower), built automatically when no native client is new enough. |
 | `H2LOAD_H3` | `h2load-h3` | Native binary - baseline-h3, static-h3, gateway-h3. |
 | `H2LOAD_H3_IMAGE` | `h2load-h3:local` | Docker image with `quictls` + `nghttp3` + `ngtcp2` + `nghttp2 --enable-http3` built from source. |
 | `WRK` | `wrk` | Native binary - static-tls, json-tls. |

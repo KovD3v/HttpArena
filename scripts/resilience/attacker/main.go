@@ -52,6 +52,7 @@ type stats struct {
 	BytesSent       int64   `json:"bytes_sent,omitempty"`
 	DripSentBytes   int64   `json:"drip_sent_bytes,omitempty"`  // slow/drip engines (scorer reads this, not bytes_sent)
 	EndpointMissing int32   `json:"endpoint_missing,omitempty"` // atomic 0/1: parser attack, entry has no /parse → no-endpoint verdict
+	Unanswered      int64   `json:"unanswered,omitempty"`       // fd-exhaustion: connected, never served (the server's descriptors ran out)
 	ElapsedS        float64 `json:"elapsed_s"`
 	Client          string  `json:"client"`
 }
@@ -89,6 +90,8 @@ type config struct {
 	bignumDigits    int
 	wsFrameLen      uint64
 	wsFragSize      int
+	tlsPort         int // abort-storm: the TLS listener, 0 if the entry has none
+	h2cPort         int // abort-storm: the h2c listener, 0 if the entry has none
 }
 
 func (c *config) addr() string { return fmt.Sprintf("%s:%d", c.host, c.port) }
@@ -821,6 +824,9 @@ var goAttacks = map[string]func(*config, *stats){
 	"ws-fragment-bomb": wsFragmentBomb,
 	"ws-deflate-bomb":  wsDeflateBomb,
 	"ws-pong-flood":    wsPongFlood,
+	// Run at a cut descriptor limit (abort.go)
+	"abort-storm":   abortStorm,
+	"fd-exhaustion": fdExhaustion,
 }
 
 func main() {
@@ -861,6 +867,8 @@ func main() {
 	flag.IntVar(&c.bignumDigits, "bignum-digits", 100000, "json-bignum digits")
 	flag.Uint64Var(&c.wsFrameLen, "ws-frame-len", (1<<63)-256, "ws-giant-frame declared length")
 	flag.IntVar(&c.wsFragSize, "ws-frag-size", 4096, "ws-fragment payload size")
+	flag.IntVar(&c.tlsPort, "tls-port", 0, "abort-storm: TLS listener port (0 = none)")
+	flag.IntVar(&c.h2cPort, "h2c-port", 0, "abort-storm: h2c listener port (0 = none)")
 	flag.Parse()
 	c.duration = time.Duration(durSec * float64(time.Second))
 	c.dripInterval = time.Duration(dripSec * float64(time.Second))
@@ -890,11 +898,15 @@ func main() {
 				BytesSent:       atomic.LoadInt64(&st.BytesSent),
 				DripSentBytes:   atomic.LoadInt64(&st.DripSentBytes),
 				EndpointMissing: atomic.LoadInt32(&st.EndpointMissing),
+				Unanswered:      atomic.LoadInt64(&st.Unanswered),
 				ElapsedS:        time.Since(start).Seconds(),
 			}
 			// Connections still held when the attack ended (not reaped) — the
 			// scorer surfaces this next to reaped/established in the PR comment.
 			snap.OpenAtEnd = snap.Established - snap.Reaped
+			if snap.Attack == "abort-storm" {
+				snap.OpenAtEnd = 0 // every connection it made, it dropped itself
+			}
 			json.NewEncoder(os.Stdout).Encode(&snap)
 		})
 	}

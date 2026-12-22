@@ -1,0 +1,67 @@
+{
+  "asyncapi": "3.1.0",
+  "info": {
+    "title": "HTTP Arena WebSocket API",
+    "version": "2.0.0",
+    "description": "WebSocket contract for HTTP Arena benchmark implementations. The HTTP endpoints are described in the [OpenAPI spec](/openapi.json).",
+    "externalDocs": {
+      "description": "Test Profile",
+      "url": "https://http-arena.com/docs/test-profiles/ws/echo/"
+    }
+  },
+  "servers": {
+    "plaintext": {
+      "host": "localhost:8080",
+      "protocol": "ws",
+      "description": "HTTP/1.1 plaintext, upgraded to WebSocket"
+    }
+  },
+  "channels": {
+    "echo": {
+      "address": "/ws",
+      "title": "WebSocket Echo",
+      "description": "Each connection upgrades from HTTP/1.1 to the WebSocket protocol (RFC 6455) with `GET /ws`. After the `101 Switching Protocols` response, the server echoes every received message back unchanged, with the same opcode - text frames as text, binary frames as binary. The load generator sends text frames containing `\"hello\"` (5 bytes):\n\n- **echo-ws** - one message in flight per connection (512, 4,096 and 16,384 connections)\n- **echo-ws-pipeline** - 16 messages sent back-to-back, then 16 echoes read\n- **echo-ws-limited** - 10 messages per connection, then the connection is closed and a new one upgraded (512 and 4,096 connections)\n\n`Sec-WebSocket-Accept` must be computed per connection from the client's `Sec-WebSocket-Key`. Validation also checks binary echo, several messages in a row, a clean close handshake, and that a plain `GET /ws` without upgrade headers gets a 4xx (or a closed connection) without taking the server down.",
+      "messages": {
+        "text": {
+          "name": "text",
+          "summary": "A text frame",
+          "contentType": "text/plain",
+          "payload": {
+            "type": "string",
+            "examples": [
+              "hello"
+            ]
+          }
+        },
+        "binary": {
+          "name": "binary",
+          "summary": "A binary frame",
+          "contentType": "application/octet-stream",
+          "payload": {
+            "type": "string",
+            "format": "binary"
+          }
+        }
+      }
+    }
+  },
+  "operations": {
+    "echo": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/echo"
+      },
+      "summary": "Echo every message back unchanged, with the same opcode",
+      "description": "**Standard:** Must use the framework standard WebSocket API with default buffer sizes. No custom batching or read-ahead optimizations. The upgrade handshake must be handled by the framework's own WebSocket support - pre-computing or caching the 101 response across connections is not allowed.\n\n**Tuned:** May optimize WebSocket frame handling, the upgrade path, and buffer sizes, and use custom frame parsers or batched read paths, as long as every connection performs a real handshake.",
+      "externalDocs": {
+        "description": "Implementation Guidelines",
+        "url": "https://http-arena.com/docs/test-profiles/ws/echo/implementation/"
+      },
+      "reply": {
+        "channel": {
+          "$ref": "#/channels/echo"
+        }
+      }
+    }
+  }
+}

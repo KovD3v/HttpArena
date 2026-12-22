@@ -23,6 +23,9 @@
 # site/content/docs/test-profiles/compliance/.
 set -euo pipefail
 
+# A December Hackathon entry (meta.json lists htcpcp) has no compliance suites: scripts/hackathon/.
+grep -qs '"htcpcp"' "$(dirname "$0")/../frameworks/${1:-.}/meta.json" && { echo "[info] $1: a December Hackathon entry, no compliance suites"; exit 0; }
+
 SOURCE_DIR="$(cd "$(dirname "$0")/lib" && pwd)"
 source "$SOURCE_DIR/common.sh"
 source "$SOURCE_DIR/framework.sh"
