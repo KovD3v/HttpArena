@@ -88,7 +88,7 @@ internal sealed class EchoHandlerPipelined : Handler
                     
                     case FrameType.Binary:
                         
-                        connection.Write(frame.Payload.FirstSpan);
+                        connection.Write(frame.Payload.FirstSpan, FrameType.Binary);
                         break;
                     
                     case FrameType.Ping:
