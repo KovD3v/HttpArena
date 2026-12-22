@@ -6,7 +6,7 @@
 ## Stack
 
 - **Language:** C# / .NET 11
-- **Framework:** FastEndpoints 8.x
+- **Framework:** FastEndpoints 9.x
 - **Engine:** Kestrel
 - **Build:** Framework-dependent publish, `mcr.microsoft.com/dotnet/aspnet:11.0` runtime (Ubuntu 26.04) with `libmsquic` installed for HTTP/3
 

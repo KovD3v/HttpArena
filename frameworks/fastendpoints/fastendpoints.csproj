@@ -13,8 +13,8 @@
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="FastEndpoints" Version="8.2.0" />
-    <PackageReference Include="Npgsql" Version="10.0.3" />
-    <PackageReference Include="StackExchange.Redis" Version="3.0.17" />
+    <PackageReference Include="FastEndpoints" Version="9.0.0" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
+    <PackageReference Include="StackExchange.Redis" Version="3.6.0" />
   </ItemGroup>
 </Project>
