@@ -7,11 +7,12 @@ It is the same build as [genhttp-ioxide-accept-on](../genhttp-ioxide-accept-on) 
 367a8c29 (MDA2AV/ioxide#797), but for `ioxide-accept-two.patch`, which replaces #797's readings, averages and
 options with one number a reactor and one comparison an accept:
 
-- Once a pass of its loop, each reactor writes down how far behind it is: the completions it just found ready,
-  plus ten for each millisecond its passes lately ran, or that it has been in its present one.
-- The reactor that accepts a socket looks at one other, each in turn, and hands the socket over if that one,
-  with it, is at most half as far behind.
-- A reactor is handed no more sockets than it accepts itself, with two at most saved up.
+- As each pass of its loop begins, a reactor writes down how far behind it is: how long its last pass took, and
+  0.1 ms for each completion it just found ready. The others add how long it has been in its present pass.
+- The reactor that accepts a socket looks at one other, each in turn, and hands the socket over if that one is
+  at least 2 ms less behind.
+- A reactor is handed one only while fewer than an eighth of its open connections, and four more, are ones it was
+  handed.
 
 `TcpOptions.AcceptBalance` is a bool here, which `genhttp-accept-balance.patch` passes on. `ACCEPT_BALANCE=0` in
 the Dockerfile turns it off, which leaves what genhttp-ioxide-accept-off runs.
