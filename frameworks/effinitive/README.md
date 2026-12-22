@@ -37,15 +37,13 @@ Ultra-high-performance custom HTTP server for .NET 11 — built from scratch for
   | 8443 | h2 and http/1.1 over TLS, plus HTTP/3 over QUIC (TCP **and** UDP) |
   | 9000 | HTTP/1.1 over TLS, `tls_check` only |
 
-- `MaxConcurrentConnections` is raised to 1,048,576 (the framework defaults to 100 per processor), so that
-  `connections-1m` can hold its million
 - HTTP/3 via MsQuic (`libmsquic` installed in the runtime image); ALPN negotiation handles h2/h3 upgrade
 - TLS certs loaded from `$TLS_CERT` / `$TLS_KEY` (default `/certs/server.crt` + `/certs/server.key`); the
   `tls_check` listener from `$TLS_CHECK_CERT` / `$TLS_CHECK_KEY` (default `/certs-tls/...`), resolved per
   handshake so a replaced pair is served without a restart
 - Static files served from the `/data/static` volume mount at runtime; no files baked into the image
 - JSON responses use source-generated `JsonSerializerContext` (`AppJsonContext`) so the hot path avoids reflection
-- Postgres pooled via `Npgsql.NpgsqlDataSource`, built once at startup from `DATABASE_URL`
+- Postgres pooled via `Npgsql.NpgsqlDataSource` with multiplexing, built once at startup from `DATABASE_URL`
 - WebSocket endpoint at `/ws` handles text, binary, and ping/pong frames; a non-upgrade GET to `/ws` returns 404
 - TLS connections send a `close_notify` before closing
 - Source split: `Program.cs` (startup + routing), `Models.cs` (DTOs + JSON context), `Tests/` (one file per test profile)

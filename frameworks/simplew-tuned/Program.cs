@@ -408,7 +408,7 @@ static NpgsqlDataSource? OpenPgPool()
         var minConn = Math.Min(64, maxConn);
         var connStr =
             $"Host={uri.Host};Port={uri.Port};Username={userInfo[0]};Password={userInfo[1]};Database={uri.AbsolutePath.TrimStart('/')};" +
-            $"Maximum Pool Size={maxConn};Minimum Pool Size={minConn};No Reset On Close=true;Max Auto Prepare=20;Auto Prepare Min Usages=1";
+            $"Maximum Pool Size={maxConn};Minimum Pool Size={minConn};Multiplexing=true;No Reset On Close=true;Max Auto Prepare=20;Auto Prepare Min Usages=1";
 
         return new NpgsqlDataSourceBuilder(connStr).Build();
     }

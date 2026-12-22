@@ -109,8 +109,8 @@ internal static class Program
             reactor.TcpHandle = Handler.HandleAsync;
             if (config.Server.Quic != null)
             {
-                reactor.QuicHandle = qc =>
-                    new Nghttp3Connection(qc, config.Http3).RunAsync(Multiplexed.RouteH3);
+                reactor.QuicHandle = (_, qc) =>
+                    new Nghttp3Connection(qc, config.Http3).RunBufferedAsync(Multiplexed.RouteH3);
             }
 
             threads[i] = new Thread(reactor.Run) { Name = $"reactor-{i}", IsBackground = false };

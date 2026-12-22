@@ -11,14 +11,14 @@
 
   <ItemGroup>
 
-    <PackageReference Include="GenHTTP.Core.Kestrel" Version="11.4.0" />
-    <PackageReference Include="GenHTTP.Modules.Files" Version="11.4.0" />
-    <PackageReference Include="GenHTTP.Modules.Webservices" Version="11.4.0" />
-    <PackageReference Include="GenHTTP.Modules.Websockets" Version="11.4.0" />
+    <PackageReference Include="GenHTTP.Core.Kestrel" Version="11.3.0" />
+    <PackageReference Include="GenHTTP.Modules.Files" Version="11.3.0" />
+    <PackageReference Include="GenHTTP.Modules.Webservices" Version="11.3.0" />
+    <PackageReference Include="GenHTTP.Modules.Websockets" Version="11.3.0" />
 
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="11.0.0" />
 
-    <PackageReference Include="Npgsql" Version="11.0.0" />
+    <PackageReference Include="Npgsql" Version="10.0.3" />
 
   </ItemGroup>
 

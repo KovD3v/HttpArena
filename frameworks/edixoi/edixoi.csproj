@@ -25,8 +25,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="ioxide" Version="0.37.764" />
-        <PackageReference Include="ioxide.timer" Version="0.37.764" />
+        <PackageReference Include="ioxide" Version="0.18.374" />
+        <PackageReference Include="ioxide.timer" Version="0.18.374" />
     </ItemGroup>
 
 </Project>

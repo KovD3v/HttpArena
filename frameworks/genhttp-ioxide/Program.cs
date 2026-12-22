@@ -67,7 +67,7 @@ var options = new EngineOptions
 
         // Kernel TLS on the way out, which is what this entry measured before the engine made it
         // opt-in: ioxide.tls used to default it on, so json-tls has always been kTLS TX with
-        // BoringSSL still decrypting inbound. It needs the Linux tls module - without it every
+        // OpenSSL still decrypting inbound. It needs the Linux tls module - without it every
         // handshake on a secure port fails - so IOXIDE_KTLS=0 turns it off.
         //
         //     cat /proc/sys/net/ipv4/tcp_available_ulp   # wanted: tls
@@ -97,7 +97,7 @@ host.Bind(IPAddress.Any, 8082, HttpProtocols.Http1AndHttp2);
 
 if (hasCert)
 {
-    // The engine terminates TLS itself now, in BoringSSL, so the certificate is named as files -
+    // The engine terminates TLS itself now, in OpenSSL, so the certificate is named as files -
     // which is also the only form HTTP/3 takes, ngtcp2 loading PEM by path.
     var certificate = new FileCertificateProvider(certPath, keyPath);
 

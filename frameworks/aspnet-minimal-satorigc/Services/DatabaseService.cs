@@ -43,6 +43,7 @@ public sealed class DatabaseService
                 Database = uri.AbsolutePath.TrimStart('/'),
                 MaxPoolSize = maxConn,
                 MinPoolSize = Math.Min(64, maxConn),
+                Multiplexing = true,
                 MaxAutoPrepare = 20
             };
 

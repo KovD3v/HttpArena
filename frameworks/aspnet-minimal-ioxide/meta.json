@@ -15,7 +15,6 @@
   "enabled": false,
   "tests": [
     "baseline", "latency-1m", "latency-10k",
-    "connections-1m",
     "limited-conn",
     "json-comp",
     "json-tls",

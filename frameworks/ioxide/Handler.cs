@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 using ioxide;
 using ioxide.timer;
 using ioxide.file;
@@ -10,6 +12,21 @@ namespace IoxideArena;
 
 internal static class Handler
 {
+    // Connection: close is an HTTP decision, so honouring it is this entry's job
+    // rather than the transport's -- ioxide moves bytes and knows nothing about
+    // HTTP. It hands out the accepted descriptor, which is all that is needed:
+    // half-close the write side and the peer sees EOF.
+    //
+    // SHUT_WR rather than close(2) on purpose. The descriptor's lifetime belongs
+    // to ioxide, which closes it when the refcount drops in DecRef below;
+    // closing it here would free a number the reactor still holds and the next
+    // accept could hand the same integer to somebody else. Shutting down the
+    // write side sends the FIN without touching ownership.
+    private const int ShutWr = 1;
+
+    [DllImport("libc", EntryPoint = "shutdown", SetLastError = true)]
+    private static extern int Shutdown(int fd, int how);
+
     private static Config _config = null!;
     private static int _slab = 16 * 1024;
     private static Dataset _dataSet = Dataset.Empty;
@@ -27,13 +44,11 @@ internal static class Handler
         _hasPg = config.Pg != null;
     }
 
-    public static async Task HandleAsync(TcpConnection conn)
+    public static async Task HandleAsync(Reactor reactor, TcpConnection conn)
     {
-        Reactor reactor = conn.Reactor;
-
         if (_config.Tls && conn.ListenerPort == _config.H2Port)
         {
-            await ServeH2Async(conn);
+            await ServeH2Async(reactor, conn);
             return;
         }
 
@@ -46,10 +61,10 @@ internal static class Handler
         {
             if (_config.Tls && conn.ListenerPort == _config.TlsPort)
             {
-                // Handshake over the ring, then kTLS TX: the session's writes below go into the
-                // slab as plaintext and the kernel produces the records. The client's first
-                // request can ride in with its Finished flight, so feed it before the loop parks
-                // on a read.
+                // Handshake over the ring, then kTLS TX: outbound writes below are plaintext
+                // and the kernel produces the records. Inbound stays userspace: each slice
+                // decrypts through the session. The client's first request can ride in with its
+                // Finished flight, so feed it before the loop parks on a read.
                 tls = await reactor.GetService<TlsService>().AcceptAsync(conn);
                 httpSession.Feed(tls.DrainPlaintext());
             }
@@ -104,7 +119,7 @@ internal static class Handler
                     while (dsent < httpSession.DirectLen)
                     {
                         int dchunk = Math.Min(httpSession.DirectLen - dsent, _slab);
-                        WriteDirect(conn, tls, httpSession, dsent, dchunk);
+                        WriteDirect(conn, httpSession, dsent, dchunk);
                         await conn.FlushAsync();
                         dsent += dchunk;
                     }
@@ -115,7 +130,7 @@ internal static class Handler
                 while (sent < httpSession.OutLen)
                 {
                     int chunk = Math.Min(httpSession.OutLen - sent, _slab);
-                    Write(conn, tls, httpSession.Out.AsSpan(sent, chunk));
+                    conn.Write(httpSession.Out.AsSpan(sent, chunk));
 
                     // The static header is the tail of Out, so the file goes into the slab right
                     // behind it and header + body leave in ONE flush - no reader buffer and no
@@ -123,20 +138,10 @@ internal static class Handler
                     // to fit; ioxide.file only hands out a descriptor and a length.
                     if (sent + chunk == httpSession.OutLen && httpSession.PendingStaticFd != 0)
                     {
-                        if (tls is { KernelTx: false })
-                        {
-                            // A client that half-closed with its handshake: the kernel does not
-                            // encrypt here, so a file read into the slab would leave in the clear,
-                            // and ioxide ends the connection before a read off the ring is back.
-                            Write(conn, tls, File.ReadAllBytes(httpSession.PendingStaticPath));
-                        }
-                        else
-                        {
-                            int n = await conn.ReadFileAsync(httpSession.PendingStaticFd,
-                                                             (int)httpSession.PendingStaticLen, fileOffset: 0);
-                            conn.AdvanceWrite(n);
-                        }
-                        httpSession.ReleaseStatic();
+                        int n = await conn.ReadFileAsync(httpSession.PendingStaticFd,
+                                                         (int)httpSession.PendingStaticLen, fileOffset: 0);
+                        conn.AdvanceWrite(n);
+                        httpSession.PendingStaticFd = 0;
                         if (httpSession.PendingStaticClose) httpSession.WantClose = true;
                     }
 
@@ -144,22 +149,20 @@ internal static class Handler
                     sent += chunk;
                 }
                 httpSession.OutLen = 0;
-                httpSession.ReleaseStatic();
+                httpSession.PendingStaticFd = 0;
 
                 if (httpSession.WantClose || (tls?.Closed ?? false))
-                {
-                    // Connection: close is an HTTP decision, so honouring it is this entry's job -
-                    // and returning is all it takes: ioxide sends the FIN when the handler ends.
-                    // TLS wants a close_notify ahead of it, which only the session can write.
-                    tls?.ShutdownWrite();
                     return;
-                }
 
                 RecvSnapshot snap = await conn.ReadAsync();
                 FeedSlices(httpSession, conn, tls, snap);
                 if (snap.IsClosed)
                 {
                     httpSession.WantClose = true;
+                }
+                else
+                {
+                    conn.ResetRead();
                 }
             }
         }
@@ -169,42 +172,42 @@ internal static class Handler
         }
         finally
         {
-            httpSession.ReleaseStatic();
             tls?.Dispose();
+            // The loop only reaches here when this connection is finished: the
+            // peer closed, the request asked for Connection: close, or it
+            // faulted. Without the FIN the response goes out saying
+            // "Connection: close" and the socket stays open, so any client that
+            // reads to EOF -- curl, and scripts/validate-frag.py -- hangs until
+            // its own timeout.
+            int fd = conn.ClientFd;
+            if (fd >= 0) Shutdown(fd, ShutWr);
+            conn.DecRef();
         }
     }
 
     // Copy one slab-sized slice of the direct (baked static) response into the connection's write
     // slab - managed precompressed buffer or native identity response. Kept in a sync unsafe helper
     // so the native pointer never crosses an await in the async handler.
-    private static unsafe void WriteDirect(TcpConnection conn, TlsSession? tls, HttpSession s, int off, int len)
+    private static unsafe void WriteDirect(TcpConnection conn, HttpSession s, int off, int len)
     {
         if (s.DirectBytes != null)
         {
-            Write(conn, tls, s.DirectBytes.AsSpan(off, len));
+            conn.Write(s.DirectBytes.AsSpan(off, len));
         }
         else
         {
-            Write(conn, tls, new ReadOnlySpan<byte>((void*)(s.DirectPtr + off), len));
+            conn.Write(new ReadOnlySpan<byte>((void*)(s.DirectPtr + off), len));
         }
     }
 
-    // Every response byte goes through here. TlsSession.Write is right whichever way the handshake
-    // ended: plaintext into the slab when the kernel makes the records, ciphertext when it does not.
-    private static void Write(TcpConnection conn, TlsSession? tls, ReadOnlySpan<byte> bytes)
-    {
-        if (tls is null) conn.Write(bytes);
-        else             tls.Write(conn, bytes);
-    }
-
-    private static async Task ServeH2Async(TcpConnection conn)
+    private static async Task ServeH2Async(Reactor reactor, TcpConnection conn)
     {
         TlsSession? session = null;
         try
         {
-            session = await conn.Reactor.GetService<H2Tls>().Service.AcceptAsync(conn);
+            session = await reactor.GetService<H2Tls>().Service.AcceptAsync(conn);
             await using var pipe = new TlsConnectionDualPipe(conn, session, ownsSession: false);
-            await new Http2Connection(pipe, _config.Http2).RunAsync(Multiplexed.RouteH2);
+            await new Http2Connection(pipe, _config.Http2).RunBufferedAsync(Multiplexed.RouteH2);
         }
         catch
         {
@@ -213,6 +216,7 @@ internal static class Handler
         finally
         {
             session?.Dispose();
+            conn.DecRef();
         }
     }
 
