@@ -8,6 +8,7 @@ WORKDIR /app
 COPY frameworks/aspnet-minimal_caddy/aspnet-minimal_caddy.csproj .
 COPY frameworks/aspnet-minimal_caddy/Program.cs .
 COPY frameworks/aspnet-minimal/Handlers.cs .
+COPY frameworks/aspnet-minimal/JsonArrays.cs .
 COPY frameworks/aspnet-minimal/Services ./Services
 COPY frameworks/aspnet-minimal/Types ./Types
 
