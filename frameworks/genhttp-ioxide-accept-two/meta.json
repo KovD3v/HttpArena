@@ -1,0 +1,29 @@
+{
+  "display_name": "genhttp-ioxide-accept-two",
+  "language": "C#",
+  "type": "emerging",
+  "mode": "standard",
+  "completeness": {
+    "routing": true,
+    "middleware": true,
+    "request": true,
+    "response": true
+  },
+  "engine": "ioxide",
+  "description": "Bench only, not for the board: genhttp-ioxide-accept-on with another rule in ioxide: the reactor that accepts a socket looks at one other, each in turn, and hands it over if that one is at most half as far behind (completions waiting, milliseconds the last pass ran, sockets handed to it since).",
+  "repo": "https://github.com/Kaliumhexacyanoferrat/GenHTTP",
+  "website": "https://genhttp.org/documentation/server/engines/ioxide/",
+  "enabled": false,
+  "spec": [
+    "h1",
+    "h2",
+    "h3",
+    "ws"
+  ],
+  "tests": [
+    "churn"
+  ],
+  "maintainers": [
+    "MDA2AV"
+  ]
+}

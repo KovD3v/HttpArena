@@ -1,0 +1,1050 @@
+diff --git a/src/ioxide/Native/Native.Clock.cs b/src/ioxide/Native/Native.Clock.cs
+index 101b5483..7ac6f5e8 100644
+--- a/src/ioxide/Native/Native.Clock.cs
++++ b/src/ioxide/Native/Native.Clock.cs
+@@ -1,4 +1,3 @@
+-using System.Buffers.Text;
+ using System.Runtime.CompilerServices;
+ using System.Runtime.InteropServices;
+ 
+@@ -13,19 +12,13 @@ namespace ioxide;
+ /// to the code it calls as nowMs.
+ /// </summary>
+ public static unsafe partial class Native {
+-    private const int CLOCK_MONOTONIC = 1;
+     private const int CLOCK_MONOTONIC_COARSE = 6;
+-    private const int CLOCK_THREAD_CPUTIME_ID = 3;
+     private const int RTLD_LAZY   = 1;
+     private const int RTLD_NOLOAD = 4;   // the same on glibc and musl
+ 
+-    // The vDSO's clock_gettime. Null where none is found: Environment.TickCount64 serves.
+-    private static readonly delegate* unmanaged[SuppressGCTransition]<int, __kernel_timespec*, int> VdsoClock =
+-        FindVdsoClock();
+-
+-    // Whether the vDSO reads CLOCK_MONOTONIC itself, off the TSC or the like. On a clocksource it can't read (hpet,
+-    // acpi_pm, some hypervisors') every read is a syscall, and MonotonicNs reads the coarse clock instead.
+-    internal static readonly bool FineClockCheap = VdsoClock != null && FineReadNs(VdsoClock) < 75;
++    // Null where no vDSO clock is found: Environment.TickCount64 serves.
++    private static readonly delegate* unmanaged[SuppressGCTransition]<int, __kernel_timespec*, int> CoarseClock =
++        FindCoarseClock();
+ 
+     /// <summary>
+     /// Milliseconds on CLOCK_MONOTONIC_COARSE, read straight from the vDSO: the clock of every ioxide
+@@ -36,113 +29,20 @@ public static unsafe partial class Native {
+         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+         get
+         {
+-            if (VdsoClock == null)
++            if (CoarseClock == null)
+             {
+                 return Environment.TickCount64;
+             }
+ 
+             __kernel_timespec ts;
+-            VdsoClock(CLOCK_MONOTONIC_COARSE, &ts);
++            CoarseClock(CLOCK_MONOTONIC_COARSE, &ts);
+             return ts.tv_sec * 1000 + ts.tv_nsec / 1_000_000;
+         }
+     }
+ 
+-    internal static bool MonotonicMsFromVdso => VdsoClock != null;
+-
+-    /// <summary>
+-    /// Nanoseconds on CLOCK_MONOTONIC, from the vDSO (~15 ns a read): the clock <see cref="MonotonicMs"/> reads at a
+-    /// millisecond's grain, at a nanosecond's. What a reactor that balances accepts times its loop's wait with. Where the
+-    /// vDSO would make a syscall of every read, <see cref="MonotonicMs"/> in nanoseconds.
+-    /// </summary>
+-    internal static long MonotonicNs
+-    {
+-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+-        get
+-        {
+-            if (!FineClockCheap)
+-            {
+-                return MonotonicMs * 1_000_000;
+-            }
+-
+-            __kernel_timespec ts;
+-            VdsoClock(CLOCK_MONOTONIC, &ts);
+-            return ts.tv_sec * 1_000_000_000 + ts.tv_nsec;
+-        }
+-    }
+-
+-    /// <summary>What a read of the fine clock costs, in nanoseconds, where there is a vDSO clock.</summary>
+-    internal static long FineReadNs() => FineReadNs(VdsoClock);
+-
+-    // Timed by that clock: the least of 16 rounds of 8 reads, which a preemption can only make longer. The clock comes as
+-    // an argument: read from its field while Native is still being initialized, each read would pay for the runtime's
+-    // check of that (about 75 ns), and the clock would look like a syscall.
+-    private static long FineReadNs(delegate* unmanaged[SuppressGCTransition]<int, __kernel_timespec*, int> clock)
+-    {
+-        __kernel_timespec ts;
+-        long best = long.MaxValue;
+-        for (int round = 0; round < 16; round++)
+-        {
+-            clock(CLOCK_MONOTONIC, &ts);
+-            long from = ts.tv_sec * 1_000_000_000 + ts.tv_nsec;
+-            for (int i = 0; i < 8; i++)
+-            {
+-                clock(CLOCK_MONOTONIC, &ts);
+-            }
+-            best = Math.Min(best, ts.tv_sec * 1_000_000_000 + ts.tv_nsec - from);
+-        }
+-        return best / 8;
+-    }
+-
+-    /// <summary>What the calling thread has spent on a CPU so far, in nanoseconds. A system call.</summary>
+-    internal static long ThreadCpuNs
+-    {
+-        get
+-        {
+-            __kernel_timespec ts = default;
+-            clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+-            return ts.tv_sec * 1_000_000_000 + ts.tv_nsec;
+-        }
+-    }
+-
+-    /// <summary>
+-    /// The calling thread's schedstat file, for <see cref="TryReadSchedStat"/>: it stays that thread's, whichever thread
+-    /// reads it. -1 where the kernel keeps none (CONFIG_SCHED_INFO off).
+-    /// </summary>
+-    internal static int OpenThreadSchedStat() => open("/proc/thread-self/schedstat", O_RDONLY | O_CLOEXEC, 0);
+-
+-    /// <summary>
+-    /// What the thread of a schedstat file (<see cref="OpenThreadSchedStat"/>) has spent so far on a CPU and waiting on a
+-    /// run queue for one, in nanoseconds. A system call; false if the file could not be read.
+-    /// </summary>
+-    internal static bool TryReadSchedStat(int fd, out long cpuNs, out long cpuWaitNs)
+-    {
+-        byte* text = stackalloc byte[64];
+-        nint read = pread(fd, text, 64, 0);
+-        if (read > 0)
+-        {
+-            return TryParseSchedStat(new ReadOnlySpan<byte>(text, (int)read), out cpuNs, out cpuWaitNs);
+-        }
+-        cpuNs = cpuWaitNs = 0;
+-        return false;
+-    }
+-
+-    // "<on a CPU> <waiting for one> <timeslices>\n", the first two in nanoseconds.
+-    internal static bool TryParseSchedStat(ReadOnlySpan<byte> text, out long cpuNs, out long cpuWaitNs)
+-    {
+-        cpuWaitNs = 0;
+-        if (!Utf8Parser.TryParse(text, out cpuNs, out int used) || used >= text.Length || text[used] != ' ')
+-        {
+-            return false;
+-        }
+-        text = text[(used + 1)..];
+-        return Utf8Parser.TryParse(text, out cpuWaitNs, out used) && used < text.Length && text[used] == ' ';
+-    }
+-
+-    [DllImport("libc")] private static extern int clock_gettime(int clock, __kernel_timespec* ts);
+-
+-    [DllImport("libc")] private static extern nint pread(int fd, byte* buf, nuint count, long offset);
++    internal static bool MonotonicMsFromVdso => CoarseClock != null;
+ 
+-    private static delegate* unmanaged[SuppressGCTransition]<int, __kernel_timespec*, int> FindVdsoClock()
++    private static delegate* unmanaged[SuppressGCTransition]<int, __kernel_timespec*, int> FindCoarseClock()
+     {
+         // Our own dlopen, for RTLD_NOLOAD: it returns only an object already loaded, so a miss loads nothing.
+         if (!NativeLibrary.TryGetExport(NativeLibrary.GetMainProgramHandle(), "dlopen", out nint dlopenEntry))
+@@ -171,6 +71,6 @@ public static unsafe partial class Native {
+ 
+         var clock = (delegate* unmanaged[SuppressGCTransition]<int, __kernel_timespec*, int>)entry;
+         __kernel_timespec ts;
+-        return clock(CLOCK_MONOTONIC_COARSE, &ts) == 0 && clock(CLOCK_MONOTONIC, &ts) == 0 ? clock : null;
++        return clock(CLOCK_MONOTONIC_COARSE, &ts) == 0 ? clock : null;
+     }
+ }
+diff --git a/src/ioxide/Reactor/Loop/Reactor.Loop.cs b/src/ioxide/Reactor/Loop/Reactor.Loop.cs
+index f8d78b5a..6d187a36 100644
+--- a/src/ioxide/Reactor/Loop/Reactor.Loop.cs
++++ b/src/ioxide/Reactor/Loop/Reactor.Loop.cs
+@@ -44,6 +44,10 @@ public sealed unsafe partial class Reactor
+ 
+             // Picked once a batch, not per CQE, so no completion pays for the mode test.
+             uint ready = _ring.CqReady();
++            if (_loadCard is not null)
++            {
++                PublishBacklog(ready);
++            }
+             if (_incremental)
+             {
+                 for (uint i = 0; i < ready; i++)
+diff --git a/src/ioxide/Reactor/Loop/Reactor.Timer.cs b/src/ioxide/Reactor/Loop/Reactor.Timer.cs
+index a1402dd8..35893109 100644
+--- a/src/ioxide/Reactor/Loop/Reactor.Timer.cs
++++ b/src/ioxide/Reactor/Loop/Reactor.Timer.cs
+@@ -56,18 +56,9 @@ public sealed unsafe partial class Reactor
+ 
+         // Not NowMs: that was read before this pass's work, and the wait would oversleep by all of it.
+         long now = Native.MonotonicMs;
++        _lastPassMs = (int)(now - NowMs);
+ 
+         // +1: the ms clock can read just short of the deadline when the kernel's timer wakes us.
+-        long timeoutMs = Math.Max(0, wakeAt - now) + 1;
+-        if (!_timesWait)
+-        {
+-            return _ring.SubmitAndWait(1, timeoutMs);
+-        }
+-
+-        // Balancing accepts by how busy it was, it times the wait: the rest of the tick it reads as busy (MeasureLoad).
+-        long waitFromNs = Native.MonotonicNs;
+-        int rc = _ring.SubmitAndWait(1, timeoutMs);
+-        _loopWaitNs += Native.MonotonicNs - waitFromNs;
+-        return rc;
++        return _ring.SubmitAndWait(1, Math.Max(0, wakeAt - now) + 1);
+     }
+ }
+diff --git a/src/ioxide/Reactor/Reactor.Post.cs b/src/ioxide/Reactor/Reactor.Post.cs
+index ccb5f0e1..0c6fd189 100644
+--- a/src/ioxide/Reactor/Reactor.Post.cs
++++ b/src/ioxide/Reactor/Reactor.Post.cs
+@@ -73,7 +73,7 @@ public sealed unsafe partial class Reactor
+     internal void ScheduleContinuation(Action continuation) => ScheduleOnReactor(ReactorSwitch.Resume, continuation);
+ 
+     // A switch waiting on a stopped reactor resumes on the thread pool, where its GetResult throws, instead of
+-    // waiting forever, as does a continuation posted like one (ScheduleContinuation). A socket a busier reactor accepted
++    // waiting forever, as does a continuation posted like one (ScheduleContinuation). A socket another reactor accepted
+     // for it is closed. Every other post is dropped: it would never have run.
+     [MethodImpl(MethodImplOptions.NoInlining)]
+     private void DrainStoppedPosts()
+@@ -90,7 +90,6 @@ public sealed unsafe partial class Reactor
+             else if (item.Callback == StartAccepted)
+             {
+                 Native.close(((Accepted)item.State!).Fd);
+-                Interlocked.Decrement(ref _loadCard!.PendingHandoffs);
+             }
+         }
+     }
+diff --git a/src/ioxide/Reactor/Reactor.RingHost.cs b/src/ioxide/Reactor/Reactor.RingHost.cs
+index e31cc9f5..0e420d97 100644
+--- a/src/ioxide/Reactor/Reactor.RingHost.cs
++++ b/src/ioxide/Reactor/Reactor.RingHost.cs
+@@ -71,7 +71,7 @@ public sealed unsafe partial class Reactor : IRingHost
+ 
+     /// <summary>
+     /// The per-connection TCP handler, invoked once per accepted connection (CQE accept path), on the reactor that
+-    /// accepted it, or on the less busy one that reactor handed it to (<see cref="TcpOptions.AcceptBalance"/>).
++    /// accepted it, or on the one that reactor handed it to (<see cref="TcpOptions.AcceptBalance"/>).
+     /// </summary>
+     /// <remarks>
+     /// It is given the connection alone: what belongs to a reactor is taken where it is used, from the connection
+diff --git a/src/ioxide/Reactor/Reactor.Runner.cs b/src/ioxide/Reactor/Reactor.Runner.cs
+index e8aed637..d426daa0 100644
+--- a/src/ioxide/Reactor/Reactor.Runner.cs
++++ b/src/ioxide/Reactor/Reactor.Runner.cs
+@@ -319,7 +319,10 @@ public sealed unsafe partial class Reactor
+     public void Stop()
+     {
+         _stopRequested = true;
+-        _loadCard?.Stopping = true;   // the others hand it no more sockets (TcpOptions.AcceptBalance)
++        if (_loadCard is not null)
++        {
++            Volatile.Write(ref _loadCard.Backlog, LoadCard.NoRoom);   // the others hand it no more sockets
++        }
+ 
+         // Wake a loop parked in io_uring_enter so it observes the flag promptly. Writing the eventfd is
+         // the only ring-adjacent action safe off the reactor thread. WakeFdWrite skips a _wakeFd Run() has
+diff --git a/src/ioxide/Reactor/Reactor.cs b/src/ioxide/Reactor/Reactor.cs
+index d68eb564..fdb1a359 100644
+--- a/src/ioxide/Reactor/Reactor.cs
++++ b/src/ioxide/Reactor/Reactor.cs
+@@ -130,20 +130,6 @@ public sealed unsafe partial class Reactor
+         // Here rather than at first use, which for most of these is the first accept, inside CQE
+         // dispatch, where a bad value ends or hangs the reactor (#102).
+         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(_tcp.WriteSlabSize, "config.Tcp.WriteSlabSize");
+-        if (_tcp.AcceptBalance is { } balance)
+-        {
+-            ArgumentOutOfRangeException.ThrowIfNegative(balance.StartAfterMs, "config.Tcp.AcceptBalance.StartAfterMs");
+-            ArgumentOutOfRangeException.ThrowIfNegative(balance.MinLifetimeMs, "config.Tcp.AcceptBalance.MinLifetimeMs");
+-            ThrowUnlessPercent(balance.BusyFromPercent, "config.Tcp.AcceptBalance.BusyFromPercent");
+-            ThrowUnlessPercent(balance.UnderMeanPercent, "config.Tcp.AcceptBalance.UnderMeanPercent");
+-            ThrowUnlessPercent(balance.LighterByPercent, "config.Tcp.AcceptBalance.LighterByPercent");
+-            ThrowUnlessPercent(balance.FillPercent, "config.Tcp.AcceptBalance.FillPercent");
+-            ThrowUnlessPercent(balance.MinFreeBuffersPercent, "config.Tcp.AcceptBalance.MinFreeBuffersPercent");
+-            if (!Enum.IsDefined(balance.Reading))
+-            {
+-                throw new ArgumentOutOfRangeException("config.Tcp.AcceptBalance.Reading", balance.Reading, "not a LoadReading");
+-            }
+-        }
+         if (config.Incremental is { } incremental)
+         {
+             ThrowUnlessPow2(incremental.RecvSlots, "config.Incremental.RecvSlots");
+@@ -203,12 +189,6 @@ public sealed unsafe partial class Reactor
+         }
+     }
+ 
+-    private static void ThrowUnlessPercent(int value, string paramName)
+-    {
+-        ArgumentOutOfRangeException.ThrowIfNegative(value, paramName);
+-        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 100, paramName);
+-    }
+-
+     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+     private TcpConnection? ConnAt(int slot, ushort gen)
+     {
+diff --git a/src/ioxide/Reactor/Transport/Tcp/AcceptBalanceOptions.cs b/src/ioxide/Reactor/Transport/Tcp/AcceptBalanceOptions.cs
+deleted file mode 100644
+index 1d449ab3..00000000
+--- a/src/ioxide/Reactor/Transport/Tcp/AcceptBalanceOptions.cs
++++ /dev/null
+@@ -1,92 +0,0 @@
+-namespace ioxide;
+-
+-/// <summary>
+-/// How a busy reactor hands the sockets it accepts to less busy reactors of the same <see cref="ServerConfig"/>
+-/// (<see cref="TcpOptions.AcceptBalance"/>).
+-/// </summary>
+-/// <remarks>
+-/// Once a tick (~250 ms) every reactor reads how busy it was over the tick (<see cref="Reading"/>), and from the readings
+-/// of all of them works out their mean, the reactors that may take a socket from it, and whether it hands sockets on at
+-/// all until its next tick. It does when it has run <see cref="StartAfterMs"/>, reads <see cref="BusyFromPercent"/> or more and at
+-/// least the mean, the server's connections live <see cref="MinLifetimeMs"/> or longer, and some reactor reads
+-/// <see cref="UnderMeanPercent"/> or more under the mean. Then, for each socket it accepts, it draws one of those, each in
+-/// proportion to how far under the mean it read, and hands the socket over if that one reads
+-/// <see cref="LighterByPercent"/> or more less than it and has room left (<see cref="FillPercent"/>, and on the shared
+-/// ring <see cref="MinFreeBuffersPercent"/>). Up to four draws; failing those it keeps the socket.
+-///
+-/// It places new connections only: one placed stays where it is, however busy it turns. By its CPU time, the default
+-/// reading, a reactor whose handlers block, or that waits for a CPU other work takes, reads less busy than it is
+-/// (<see cref="LoadReading.BusyTime"/> counts both). A reactor whose handlers hold its shared ring's buffers while they
+-/// wait asynchronously reads idle either way, as its loop waits too: <see cref="MinFreeBuffersPercent"/> keeps sockets
+-/// from that one.
+-/// </remarks>
+-public sealed record AcceptBalanceOptions
+-{
+-    /// <summary>
+-    /// How long a reactor runs before it hands anything on: a load generator's first burst of connections stays where the
+-    /// kernel's hash puts it, as do any that come while the readings are too few to go by.
+-    /// </summary>
+-    public int StartAfterMs { get; init; } = 10_000;
+-
+-    /// <summary>How busy a reactor reads itself, in percent, under which it keeps every socket it accepts.</summary>
+-    public int BusyFromPercent { get; init; } = 50;
+-
+-    /// <summary>
+-    /// The average lifetime under which the server's connections are too short to place by load: every reactor keeps every
+-    /// socket it accepts. Such connections come and go faster than the readings follow them, so a reactor that read light
+-    /// is already busier again by the time the sockets handed to it arrive, and the kernel's hash spreads them better. The
+-    /// lifetime is worked out from the connections that ended on all the reactors over the last second or so. 0 turns
+-    /// this test off.
+-    /// </summary>
+-    public int MinLifetimeMs { get; init; } = 4_000;
+-
+-    /// <summary>How far under the mean, in points, a reactor has to read to take sockets from busier ones.</summary>
+-    public int UnderMeanPercent { get; init; } = 5;
+-
+-    /// <summary>How much less, in points, the reactor drawn has to read than the one handing it a socket.</summary>
+-    public int LighterByPercent { get; init; } = 10;
+-
+-    /// <summary>
+-    /// How much of its room to the mean a reactor fills before its next reading, in percent. What it took since its last
+-    /// reading, sockets still on their way to it included, is counted at the cost the server's connections have on
+-    /// average; past this share it is passed over. Every busy reactor reads the same loads, and without it they would all
+-    /// fill the same one until its next reading.
+-    /// </summary>
+-    public int FillPercent { get; init; } = 50;
+-
+-    /// <summary>
+-    /// On the shared ring, the share of its buffers, in percent, a reactor keeps free: it takes sockets only while more
+-    /// than this share of the ring is free, and before its next reading no more sockets than it has free buffers above
+-    /// that share. Handlers that hold the ring's buffers, awaiting something before they read what came, make a reactor
+-    /// read idle, while the sockets handed to it would wait for a buffer. In incremental mode its group ids limit it
+-    /// instead (<see cref="IncrementalOptions.MaxConnections"/>). Before Linux 6.8 the kernel doesn't tell how full the
+-    /// ring is, and this isn't checked.
+-    /// </summary>
+-    public int MinFreeBuffersPercent { get; init; } = 25;
+-
+-    /// <summary>
+-    /// How a reactor reads how busy it is: its thread's CPU time, the default, or <see cref="LoadReading.BusyTime"/>,
+-    /// which also counts a handler that blocks and a reactor waiting for a CPU, for two clock reads around each wait of its
+-    /// loop.
+-    /// </summary>
+-    public LoadReading Reading { get; init; } = LoadReading.CpuTime;
+-}
+-
+-/// <summary>How a reactor balancing accepts reads how busy it is (<see cref="AcceptBalanceOptions.Reading"/>).</summary>
+-public enum LoadReading
+-{
+-    /// <summary>
+-    /// The share of the tick its thread was on a CPU: one syscall a tick, nothing in its loop. A reactor whose handlers
+-    /// block, or that waits for a CPU other work takes, reads less busy than it is, and is handed more.
+-    /// </summary>
+-    CpuTime,
+-
+-    /// <summary>
+-    /// The share of the tick it was on a CPU or waiting for one, or out of its loop's wait for completions, whichever is
+-    /// more: a handler that blocks and a CPU taken by other work count as busy. Two clock reads around each wait of its
+-    /// loop (~30 ns), and two syscalls a tick (its CPU time, and its wait for a CPU from /proc/thread-self/schedstat).
+-    /// Neither part alone would do: with DEFER_TASKRUN the kernel does much of a reactor's I/O inside the wait, which time
+-    /// out of the wait misses.
+-    /// </summary>
+-    BusyTime,
+-}
+diff --git a/src/ioxide/Reactor/Transport/Tcp/AcceptBalancer.cs b/src/ioxide/Reactor/Transport/Tcp/AcceptBalancer.cs
+deleted file mode 100644
+index f5e85fe0..00000000
+--- a/src/ioxide/Reactor/Transport/Tcp/AcceptBalancer.cs
++++ /dev/null
+@@ -1,300 +0,0 @@
+-using System.Runtime.CompilerServices;
+-
+-namespace ioxide;
+-
+-/// <summary>
+-/// Which reactor a busy one hands a socket it accepts to (<see cref="TcpOptions.AcceptBalance"/>): the rules, and nothing
+-/// else. At each tick it turns what its reactor measured into the reading that reactor publishes on its card, and plans
+-/// from the cards of all; at each accept it draws a reactor, or none. It reads no clock and makes no syscall: its reactor
+-/// measures, posts, and hands it the time. One per reactor, on that reactor's thread but for the cards, which the others
+-/// read.
+-/// </summary>
+-internal sealed class AcceptBalancer
+-{
+-    /// <summary>How many reactors a socket is offered to before the one that accepted it keeps it.</summary>
+-    private const int TakerDraws = 4;
+-
+-    private readonly AcceptBalanceOptions _options;
+-
+-    // The cards of the reactors sharing one ServerConfig, by ShardIndex, and this reactor's.
+-    private readonly LoadCard?[] _fleet;
+-    private readonly LoadCard _card;
+-
+-    // The reactor's tick, which its readings come at; a reading older than two is a reactor stuck in something, which is
+-    // handed nothing.
+-    private readonly int _tickMs;
+-    private readonly long _staleAfterMs;
+-
+-    // Its own: when its last tick's window ended, on the fine clock, and what its thread and its loop had spent by then
+-    // (LoadSample); and when it starts handing sockets on (StartAfterMs).
+-    private long _lastTickNs;
+-    private long _cpuNsAtLastTick;
+-    private long _cpuWaitNsAtLastTick;
+-    private long _loopWaitNsAtLastTick;
+-    private long _balanceFromMs;
+-
+-    // Its plan until the next tick: whether it hands sockets on, the mean of the readings, what a connection costs on
+-    // average (percentage points), the busiest a reactor may read to take one (LighterByPercent under this one), and the
+-    // reactors that may, with their running weights.
+-    private bool _giving;
+-    private int _fleetMean;
+-    private double _costPerConnection;
+-    private int _takerBusyAtMost;
+-    private readonly int[] _takers;
+-    private readonly int[] _takerWeights;
+-    private int _takerCount;
+-
+-    // The draws' xorshift64 state: they run on the reactor's thread alone.
+-    private ulong _random;
+-
+-    internal AcceptBalancer(AcceptBalanceOptions options, LoadCard?[] fleet, LoadCard card, int tickMs, ulong seed)
+-    {
+-        _options = options;
+-        _fleet = fleet;
+-        _card = card;
+-        _tickMs = tickMs;
+-        _staleAfterMs = 2L * tickMs;
+-        _takers = new int[fleet.Length];
+-        _takerWeights = new int[fleet.Length];
+-        // splitmix64's finalizer: seeds next to each other start unrelated, and only 0 gives 0, which xorshift never
+-        // leaves, so it takes another.
+-        ulong mixed = (seed ^ (seed >> 30)) * 0xBF58476D1CE4E5B9UL;
+-        mixed = (mixed ^ (mixed >> 27)) * 0x94D049BB133111EBUL;
+-        mixed ^= mixed >> 31;
+-        _random = mixed != 0 ? mixed : 0x9E3779B97F4A7C15UL;
+-    }
+-
+-    internal LoadCard?[] Fleet => _fleet;
+-
+-    internal LoadCard Card => _card;
+-
+-    /// <summary>Whether it hands sockets on until the next tick.</summary>
+-    internal bool Giving => _giving;
+-
+-    /// <summary>The reading it starts from, before its reactor's loop: it is a target from the start, not from its first tick.</summary>
+-    internal void Join(in LoadSample sample)
+-    {
+-        StartWindow(sample);
+-        _card.LastTickMs = sample.AtMs;
+-        _card.FreeGroupIdsAtLastTick = sample.FreeGroupIds;
+-        _card.SpareBuffersAtLastTick = SpareBuffers(sample);
+-        _balanceFromMs = sample.AtMs + _options.StartAfterMs;
+-    }
+-
+-    /// <summary>
+-    /// Each tick: its reading, then its plan until the next one. <paramref name="nowMs"/> is its reactor's loop clock,
+-    /// which the others' readings are judged by. A tick runs between passes, so one that comes long after the last, past
+-    /// a long pass, reads how busy its reactor was over all that time.
+-    /// </summary>
+-    internal void Tick(in LoadSample sample, long nowMs)
+-    {
+-        LoadCard card = _card;
+-        int started = card.StartedTotal;
+-        int ended = Math.Max(0, started - card.StartedTotalAtLastTick - (sample.Connections - card.ConnectionsAtLastTick));   // started, less the growth in connections
+-        Volatile.Write(ref card.AvgEndedPerTickX256, (3 * card.AvgEndedPerTickX256 + ended * 256) / 4);
+-        if (card.Incremental)
+-        {
+-            Volatile.Write(ref card.FreeGroupIdsAtLastTick, sample.FreeGroupIds);
+-        }
+-        Volatile.Write(ref card.SpareBuffersAtLastTick, SpareBuffers(sample));
+-        // After the room above: a draw reads this before it, so one that sees this reading's count sees its room too.
+-        Volatile.Write(ref card.StartedTotalAtLastTick, started);
+-        long windowNs = sample.AtNs - _lastTickNs;
+-        Volatile.Write(ref card.BusyPercent, _options.Reading == LoadReading.BusyTime
+-            ? BusyPercent(windowNs, sample.CpuNs - _cpuNsAtLastTick, sample.CpuWaitNs - _cpuWaitNsAtLastTick,
+-                sample.LoopWaitNs - _loopWaitNsAtLastTick)
+-            : CpuPercent(windowNs, sample.CpuNs - _cpuNsAtLastTick));
+-        Volatile.Write(ref card.ConnectionsAtLastTick, sample.Connections);
+-        Volatile.Write(ref card.LastTickMs, sample.AtMs);
+-        StartWindow(sample);
+-        Plan(sample.AtMs, nowMs);
+-    }
+-
+-    /// <summary>
+-    /// The share of a window its reactor was busy, in percent (<see cref="LoadReading.BusyTime"/>): on a CPU or waiting
+-    /// for one, or out of its loop's wait, whichever is more. Neither alone: the kernel does much of a reactor's I/O inside
+-    /// the wait (DEFER_TASKRUN), which time out of the wait misses, and a handler held up off a CPU is time that CPU time
+-    /// misses. The time waiting for a CPU counts from 0, for the window its source is lost in (MeasureLoad).
+-    /// </summary>
+-    internal static int BusyPercent(long windowNs, long cpuNs, long cpuWaitNs, long loopWaitNs)
+-        => windowNs <= 0
+-            ? 0
+-            : (int)Math.Clamp(Math.Max(cpuNs + Math.Max(0, cpuWaitNs), windowNs - loopWaitNs) * 100 / windowNs, 0, 100);
+-
+-    /// <summary>The share of a window its reactor's thread was on a CPU, in percent (<see cref="LoadReading.CpuTime"/>).</summary>
+-    internal static int CpuPercent(long windowNs, long cpuNs)
+-        => windowNs <= 0 ? 0 : (int)Math.Clamp(cpuNs * 100 / windowNs, 0, 100);
+-
+-    // The next window starts where this sample was taken.
+-    private void StartWindow(in LoadSample sample)
+-    {
+-        _lastTickNs = sample.AtNs;
+-        _cpuNsAtLastTick = sample.CpuNs;
+-        _cpuWaitNsAtLastTick = sample.CpuWaitNs;
+-        _loopWaitNsAtLastTick = sample.LoopWaitNs;
+-    }
+-
+-    // The shared ring's free buffers past MinFreeBuffersPercent of them, where the kernel told its head. No limit without a
+-    // shared ring, as in incremental mode, which its group ids limit, nor where the kernel can't tell.
+-    private int SpareBuffers(in LoadSample sample)
+-        => sample.RingHeadKnown ? SpareBuffers(sample.RingTail, sample.RingHead, sample.RingEntries, _options.MinFreeBuffersPercent) : int.MaxValue;
+-
+-    /// <summary>What a ring holds from the kernel's head to its tail, both ushorts that wrap, past minFreePercent of its entries.</summary>
+-    internal static int SpareBuffers(ushort tail, ushort head, uint entries, int minFreePercent)
+-        => (ushort)(tail - head) - (int)(entries * minFreePercent / 100);
+-
+-    /// <summary>
+-    /// From the readings of all: their mean, what a connection costs on average, how long one lives, who may take a socket
+-    /// (those far enough under the mean, weighted by how far), and whether this one hands sockets on at all
+-    /// (<see cref="AcceptBalanceOptions"/>). A reactor that can't take a socket now (stopping, stuck in something, out of
+-    /// group ids in incremental mode, or short of free buffers on the shared ring) counts for none of it. Each card is
+-    /// read once. <paramref name="atMs"/> is the time of its own reading, which StartAfterMs runs from;
+-    /// <paramref name="nowMs"/> its reactor's loop clock.
+-    /// </summary>
+-    internal void Plan(long atMs, long nowMs)
+-    {
+-        AcceptBalanceOptions options = _options;
+-        LoadCard?[] fleet = _fleet;
+-        LoadCard own = _card;
+-        int[] takers = _takers, weights = _takerWeights;
+-        int ownBusy = own.BusyPercent, sum = 0, members = 0, candidates = 0;
+-        long live = 0, ended = 0;
+-        for (int i = 0; i < fleet.Length; i++)
+-        {
+-            LoadCard? card = fleet[i];
+-            int busy;
+-            if (card == own)
+-            {
+-                busy = ownBusy;
+-            }
+-            else if (card is null || (busy = BusyAsTarget(card, nowMs)) == int.MaxValue)
+-            {
+-                continue;
+-            }
+-            else
+-            {
+-                takers[candidates] = i;   // weighed below, once the mean is known
+-                weights[candidates++] = busy;
+-            }
+-            sum += busy;
+-            live += Volatile.Read(ref card.ConnectionsAtLastTick);
+-            ended += Volatile.Read(ref card.AvgEndedPerTickX256);
+-            members++;
+-        }
+-
+-        int mean = sum / Math.Max(1, members), count = 0, weight = 0;
+-        for (int j = 0; j < candidates; j++)
+-        {
+-            int under = mean - weights[j];
+-            if (under > 0 && under >= options.UnderMeanPercent)
+-            {
+-                weight += under;
+-                takers[count] = takers[j];
+-                weights[count++] = weight;
+-            }
+-        }
+-
+-        _fleetMean = mean;
+-        _costPerConnection = live > 0 ? (double)sum / live : 0;
+-        _takerBusyAtMost = ownBusy - options.LighterByPercent;
+-        _takerCount = count;
+-        _giving = count > 0 && atMs >= _balanceFromMs && ownBusy >= options.BusyFromPercent && ownBusy >= mean
+-            // the server's connections' average lifetime, live / ended per ms over all its reactors (a socket handed on ends
+-            // on the one it went to), at least MinLifetimeMs
+-            && ended * options.MinLifetimeMs <= live * 256 * _tickMs;
+-    }
+-
+-    /// <summary>
+-    /// A reactor drawn in proportion to how far under the mean it read, if it reads enough less than this one and has room:
+-    /// what it took since its last reading (started there, or on its way), at the average cost of a connection, short of
+-    /// FillPercent of its way to the mean, in incremental mode fewer than the group ids it had left, and on the shared ring
+-    /// fewer than its free buffers past MinFreeBuffersPercent. What it took, not what it gained: connections that ended
+-    /// since make no room before its next reading, or a wave of them reconnecting together would pile onto whoever read
+-    /// lightest. One that took nothing yet has room. Null after <see cref="TakerDraws"/> draws, and the socket stays.
+-    /// <paramref name="nowMs"/> is the reactor's loop clock.
+-    /// </summary>
+-    internal LoadCard? Draw(long nowMs)
+-    {
+-        int count = _takerCount;
+-        if (count == 0)
+-        {
+-            return null;
+-        }
+-
+-        LoadCard?[] fleet = _fleet;
+-        int[] takers = _takers, weights = _takerWeights;
+-        int total = weights[count - 1], fill = _options.FillPercent;
+-        for (int draw = 0; draw < TakerDraws; draw++)
+-        {
+-            int x = NextBelow(total), k = 0;
+-            while (weights[k] <= x)
+-            {
+-                k++;
+-            }
+-
+-            // Each field of its card read once. One that has left, stops, is stuck, or reads too busy is passed over.
+-            LoadCard? taker = fleet[takers[k]];
+-            if (taker is null || taker.Stopping || nowMs - Volatile.Read(ref taker.LastTickMs) > _staleAfterMs)
+-            {
+-                continue;
+-            }
+-            int busy = Volatile.Read(ref taker.BusyPercent);
+-            if (busy > _takerBusyAtMost)
+-            {
+-                continue;
+-            }
+-
+-            double room = (_fleetMean - busy) * fill / 100.0;
+-            // In this order took never reads negative nor misses a socket starting meanwhile, and the room is that
+-            // reading's. Never negative, it passes over one that had no group id or buffer to spare.
+-            int startedAtLastTick = Volatile.Read(ref taker.StartedTotalAtLastTick);
+-            int pending = Volatile.Read(ref taker.PendingHandoffs);
+-            int started = Volatile.Read(ref taker.StartedTotal);
+-            int freeGroupIds = Volatile.Read(ref taker.FreeGroupIdsAtLastTick);
+-            int spareBuffers = Volatile.Read(ref taker.SpareBuffersAtLastTick);
+-            int took = started - startedAtLastTick + pending;
+-            if ((taker.Incremental && took >= freeGroupIds) || took >= spareBuffers)
+-            {
+-                continue;
+-            }
+-            if (room > 0 && (took <= 0 || took * _costPerConnection < room))
+-            {
+-                return taker;
+-            }
+-        }
+-        return null;
+-    }
+-
+-    // Its last reading; none for a reactor that is stopping, stuck in something (its tick overdue), or then out of group ids
+-    // or short of free buffers.
+-    private int BusyAsTarget(LoadCard card, long nowMs)
+-        => card.Stopping || nowMs - Volatile.Read(ref card.LastTickMs) > _staleAfterMs
+-            || (card.Incremental && Volatile.Read(ref card.FreeGroupIdsAtLastTick) <= 0)
+-            || Volatile.Read(ref card.SpareBuffersAtLastTick) <= 0
+-            ? int.MaxValue
+-            : Volatile.Read(ref card.BusyPercent);
+-
+-    // Below total, which is positive, from the high half of an xorshift64 step scaled down. Inlined into the draw even
+-    // without a profile, which the JIT does not do by itself.
+-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+-    private int NextBelow(int total)
+-    {
+-        ulong x = _random;
+-        x ^= x << 13;
+-        x ^= x >> 7;
+-        x ^= x << 17;
+-        _random = x;
+-        return (int)(((x >> 32) * (ulong)total) >> 32);
+-    }
+-}
+-
+-/// <summary>
+-/// What a reactor measured of itself, raw, for its <see cref="AcceptBalancer"/>: when, on the coarse clock the fleet
+-/// judges a card's age by and on the fine one its windows are measured by; what its thread has spent on a CPU and waiting
+-/// for one, and its loop in the wait for completions, all so far, of which only the differences count; its connections,
+-/// in incremental mode the group ids it has left, and on the shared ring its tail, the kernel's head, if the kernel told
+-/// it (Linux 6.8+), and its size.
+-/// </summary>
+-internal readonly record struct LoadSample(
+-    long AtMs, long AtNs, long CpuNs, long CpuWaitNs, long LoopWaitNs,
+-    int Connections, int FreeGroupIds, bool RingHeadKnown, ushort RingTail, ushort RingHead, uint RingEntries);
+diff --git a/src/ioxide/Reactor/Transport/Tcp/LoadCard.cs b/src/ioxide/Reactor/Transport/Tcp/LoadCard.cs
+index 8cbe864b..51fe4220 100644
+--- a/src/ioxide/Reactor/Transport/Tcp/LoadCard.cs
++++ b/src/ioxide/Reactor/Transport/Tcp/LoadCard.cs
+@@ -3,9 +3,8 @@ using System.Runtime.InteropServices;
+ namespace ioxide;
+ 
+ /// <summary>
+-/// What one reactor publishes for the others of its fleet (<see cref="TcpOptions.AcceptBalance"/>), and the counts they
+-/// read of it between its readings. Its reactor writes it, at each tick and at each connection it starts; the others read
+-/// it, and count on it the sockets they hand that reactor.
++/// How far behind one reactor is, where the others made from its <see cref="ServerConfig"/> can read it
++/// (<see cref="TcpOptions.AcceptBalance"/>). Its reactor writes it once a pass; one that hands it a socket counts that on it.
+ /// </summary>
+ /// <remarks>
+ /// Laid out by hand: what is read and written lies in 64 bytes with 128 bytes on either side that nothing writes (the
+@@ -15,46 +14,40 @@ namespace ioxide;
+ [StructLayout(LayoutKind.Explicit)]
+ internal sealed class LoadCard
+ {
++    /// <summary>The backlog of a reactor that can take no connection: far more than any other's, so it is handed none.</summary>
++    internal const int NoRoom = int.MaxValue / 2;
++
+     // Where the fields start: past the header (8 bytes) and the method table pointer (8), 128 bytes into the object.
+     private const int Fields = 112;
+ 
+-    /// <summary>The reactor this is the card of, which a socket is handed to. AcceptBalancer never looks at it.</summary>
++    /// <summary>The reactor this is the card of, which a socket is handed to.</summary>
+     [FieldOffset(Fields)] internal readonly Reactor? Owner;
+ 
+-    // Written at each tick: when, the share of the tick it was busy (percent: on a CPU or waiting for one, or out of
+-    // its loop's wait, in a handler that blocks), the connections it had then, those that ended per tick (smoothed over
+-    // about a second, x256), in incremental mode the group ids it had left, and on the shared ring its free buffers past
+-    // MinFreeBuffersPercent (int.MaxValue, no limit, in incremental mode or where the kernel can't tell).
+-    [FieldOffset(Fields + 8)] internal long LastTickMs;
+-    [FieldOffset(Fields + 16)] internal int BusyPercent;
+-    [FieldOffset(Fields + 20)] internal int ConnectionsAtLastTick;
+-    [FieldOffset(Fields + 24)] internal int AvgEndedPerTickX256;
+-    [FieldOffset(Fields + 28)] internal int FreeGroupIdsAtLastTick;
+-    [FieldOffset(Fields + 32)] internal int SpareBuffersAtLastTick;
+-
+-    // What it took since: the connections it ever started (its own and handed ones), the count at its last tick, and
+-    // the sockets handed to it that it has not started yet.
+-    [FieldOffset(Fields + 36)] internal int StartedTotalAtLastTick;
+-    [FieldOffset(Fields + 40)] internal int StartedTotal;
+-    [FieldOffset(Fields + 44)] internal int PendingHandoffs;
+-
+-    /// <summary>Its reactor stops, or has faulted: it is handed nothing.</summary>
+-    [FieldOffset(Fields + 48)] internal volatile bool Stopping;
+-
+-    /// <summary>Its connections have rings of their own, which its group ids limit (ServerConfig.Incremental).</summary>
+-    [FieldOffset(Fields + 49)] internal readonly bool Incremental;
++    /// <summary>
++    /// The completions its last pass found ready, plus one for each millisecond the pass before that ran, plus the
++    /// sockets handed to it since, less those it handed on.
++    /// </summary>
++    [FieldOffset(Fields + 8)] internal int Backlog;
+ 
+     // The last 8 of the 128 bytes past the 64 above, so the object reaches that far.
+ #pragma warning disable CS0169
+     [FieldOffset(Fields + 64 + 120)] private readonly long _end;
+ #pragma warning restore CS0169
+ 
+-    internal LoadCard(Reactor? owner, bool incremental)
++    internal LoadCard(Reactor? owner) => Owner = owner;
++
++    /// <summary>
++    /// Whether the reactor of this card, which accepted a socket, hands it to the other's: if that one, with the socket, is
++    /// at most half as far behind. The socket then counts there, and here no more.
++    /// </summary>
++    internal bool HandsTo(LoadCard other)
+     {
+-        Owner = owner;
+-        Incremental = incremental;
++        if ((Volatile.Read(ref other.Backlog) + 1L) * 2 > Volatile.Read(ref Backlog))
++        {
++            return false;
++        }
++        Interlocked.Decrement(ref Backlog);
++        Interlocked.Increment(ref other.Backlog);
++        return true;
+     }
+-
+-    // A connection started on its reactor, its own or one handed to it. Its reactor's thread alone writes the count.
+-    internal void CountStarted() => Volatile.Write(ref StartedTotal, StartedTotal + 1);
+ }
+diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
+index 1dc22be1..80489201 100644
+--- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
++++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.AcceptBalance.cs
+@@ -4,35 +4,32 @@ using static ioxide.Native;
+ namespace ioxide;
+ 
+ /// <summary>
+-/// Which reactor serves a new connection (<see cref="TcpOptions.AcceptBalance"/>). The kernel hands each one to a
+-/// reactor's listener by a hash of its addresses, however busy that reactor is. A busy one hands the socket on before the
+-/// connection has anything that ties it to a reactor: no buffer, no recv, no handler. Here is what the reactor does for
+-/// it: it measures itself at each tick, asks its <see cref="AcceptBalancer"/> at each accept, and posts the socket to the
+-/// reactor drawn. Which one, and when, is the balancer's; what each reactor publishes for the others is its
+-/// <see cref="LoadCard"/>.
++/// Which reactor serves a new connection (<see cref="TcpOptions.AcceptBalance"/>). The kernel gives each one to a reactor's
++/// listener by a hash of its addresses, however busy that reactor is. That one looks at one other, each in turn, and hands
++/// the socket over if the other, with it, is at most half as far behind (<see cref="LoadCard"/>). The better of two reactors
++/// picked blindly is most of what the best of all would bring, and it never sends everyone to the same one. The socket goes
++/// before anything ties the connection to a reactor: no buffer, no recv, no handler.
+ /// </summary>
+ public sealed unsafe partial class Reactor
+ {
+     // The cards of the reactors sharing one ServerConfig, by ShardIndex.
+     private static readonly ConditionalWeakTable<ServerConfig, LoadCard?[]> AcceptFleets = new();
+ 
+-    // Null with the option off, and for a reactor alone or numbered out of its fleet, which is all an accept and a
+-    // connection's start look at then.
+-    private AcceptBalancer? _balancer;
++    // Null with the option off, and for a reactor alone or numbered out of its fleet.
+     private LoadCard? _loadCard;
++    private LoadCard?[] _acceptFleet = [];
+ 
+-    // What it measures itself by, reading how busy it was (LoadReading.BusyTime): whether its loop times its wait, the time
+-    // spent there (WaitForCompletions), and its thread's schedstat file, -1 where the kernel keeps none, before it joins,
+-    // and reading its CPU time.
+-    private bool _timesWait;
+-    private long _loopWaitNs;
+-    private int _schedStatFd = -1;
++    // The other it looked at last, by ShardIndex.
++    private int _lookedAt;
++
++    // How long its last pass ran, by the loop's clock (WaitForCompletions).
++    private int _lastPassMs;
+ 
+     private long _acceptsForwarded;
+ 
+     /// <summary>
+-    /// Sockets this reactor accepted and handed to a less busy one (<see cref="TcpOptions.AcceptBalance"/>). One that finds the
+-    /// other stopping, or in incremental mode out of group ids, is closed there, and counts here all the same.
++    /// Sockets this reactor accepted and handed to one less far behind (<see cref="TcpOptions.AcceptBalance"/>). One that
++    /// finds the other stopping, or in incremental mode out of group ids, is closed there, and counts here all the same.
+     /// </summary>
+     public long AcceptsForwarded => Volatile.Read(ref _acceptsForwarded);
+ 
+@@ -42,96 +39,58 @@ public sealed unsafe partial class Reactor
+     // From the constructor, so the card is there for a Stop that comes before the loop to mark.
+     private void InitAcceptBalance()
+     {
+-        if (_tcp.AcceptBalance is not { } options || ShardCount <= 1 || (uint)_id >= (uint)ShardCount)
++        if (!_tcp.AcceptBalance || ShardCount <= 1 || (uint)_id >= (uint)ShardCount)
+         {
+             return;
+         }
+-
+-        _loadCard = new LoadCard(this, _incremental);
+-        LoadCard?[] fleet = AcceptFleets.GetValue(_config, static config => new LoadCard?[config.ReactorCount]);
+-        _balancer = new AcceptBalancer(options, fleet, _loadCard, TickMs, (ulong)Random.Shared.NextInt64());
+-        _timesWait = options.Reading == LoadReading.BusyTime;
++        _loadCard = new LoadCard(this);
++        _acceptFleet = AcceptFleets.GetValue(_config, static config => new LoadCard?[config.ReactorCount]);
++        _lookedAt = _id;
+     }
+ 
+-    // Before the loop. A target from the start, not from its first tick: InitIncremental or InitSharedRingBuffer ran.
++    // Before the loop: the others may hand it sockets from then on.
+     private void JoinAcceptFleet()
+     {
+-        if (_balancer is not { } balancer)
++        if (_loadCard is not null)
+         {
+-            return;
++            Volatile.Write(ref _acceptFleet[_id], _loadCard);
+         }
+-
+-        // On its own thread, as the file is that thread's. A kernel that keeps no schedstat may write zeros there, which a
+-        // thread that has run can't have spent on a CPU: then it reads no time waiting for one.
+-        if (_timesWait)
+-        {
+-            _schedStatFd = OpenThreadSchedStat();
+-            if (_schedStatFd >= 0 && !(TryReadSchedStat(_schedStatFd, out long cpuNs, out _) && cpuNs > 0))
+-            {
+-                CloseSchedStat();
+-            }
+-        }
+-        balancer.Join(MeasureLoad());
+-        Volatile.Write(ref balancer.Fleet[_id], _loadCard);
+-        AddTicker(ReadLoad);
+     }
+ 
+-    // On a fault and at the teardown, first. Its card says it stops, for a giver that read it from the fleet just before;
+-    // the slot is left to a reactor restarted in its place, if one has taken it.
++    // On a fault and at the teardown, first. The slot is left to a reactor restarted in its place, if one has taken it.
+     private void LeaveAcceptFleet()
+     {
+-        if (_balancer is { } balancer)
++        if (_loadCard is not null)
+         {
+-            _loadCard!.Stopping = true;
+-            Interlocked.CompareExchange(ref balancer.Fleet[_id], null, _loadCard);
+-            CloseSchedStat();
++            Interlocked.CompareExchange(ref _acceptFleet[_id], null, _loadCard);
+         }
+     }
+ 
+-    private void CloseSchedStat()
+-    {
+-        if (_schedStatFd >= 0)
+-        {
+-            close(_schedStatFd);
+-            _schedStatFd = -1;
+-        }
+-    }
++    // Each pass, with what it found ready. That alone would miss a reactor held up by a few slow handlers while little else
++    // comes in: hence the time its last pass took.
++    private void PublishBacklog(uint ready)
++        => Volatile.Write(ref _loadCard!.Backlog, HasRoom ? (int)ready + _lastPassMs : LoadCard.NoRoom);
+ 
+-    // Each tick.
+-    private void ReadLoad() => _balancer!.Tick(MeasureLoad(), NowMs);
++    // Not once it stops, nor with recvs waiting for a buffer of the shared ring, nor in incremental mode with an eighth of
++    // its group ids left, which are for what is on its way: a connection that finds none is closed.
++    private bool HasRoom => !_stopRequested && (_incremental ? _freeGids!.Count > _maxConnections / 8 : _recvStarved.Count == 0);
+ 
+-    // When, on both clocks; its thread's time on a CPU (a syscall, exact where schedstat's lags by up to a scheduler tick);
+-    // reading how busy it was, its time waiting for a CPU (its schedstat file, another; none without one, nor once a read
+-    // of it failed) and its loop's time in the wait; its connections, its group ids, and the shared ring's head, which
+-    // takes a syscall (Linux 6.8+). Not where the kernel can't tell, nor in incremental mode, which has no shared ring.
+-    private LoadSample MeasureLoad()
++    // False, and the socket stays. A stop there closes it, from the queue if need be (DrainStoppedPosts).
++    private bool ForwardAccept(int fd, ushort port)
+     {
+-        long atNs = Native.MonotonicNs;
+-        long atMs = Native.MonotonicMs;
+-        long cpuNs = Native.ThreadCpuNs;
+-        long cpuWaitNs = 0;
+-        if (_schedStatFd >= 0 && !TryReadSchedStat(_schedStatFd, out _, out cpuWaitNs))
++        LoadCard?[] fleet = _acceptFleet;
++        int other = _lookedAt + 1 < fleet.Length ? _lookedAt + 1 : 0;
++        if (other == _id)
+         {
+-            CloseSchedStat();
++            other = other + 1 < fleet.Length ? other + 1 : 0;
+         }
+-        int live = TcpLive;
+-        ushort head = 0;
+-        bool ringHeadKnown = _bufRing != null && _ringHeadReadable && TryReadRingHead(out head);
+-        return new LoadSample(atMs, atNs, cpuNs, cpuWaitNs, _loopWaitNs, live, _freeGids?.Count ?? 0, ringHeadKnown,
+-            _bufRingTail, head, _bufferRingEntries);
+-    }
+-
+-    // While the balancer gives. False, and the socket stays. A stop there closes it, from the queue if need be
+-    // (DrainStoppedPosts).
+-    private bool ForwardAccept(int fd, ushort port)
+-    {
+-        if (_balancer!.Draw(NowMs) is not { } taker)
++        _lookedAt = other;
++        if (Volatile.Read(ref fleet[other]) is not { } taker || !_loadCard!.HandsTo(taker))
+         {
+             return false;
+         }
+ 
+         Volatile.Write(ref _acceptsForwarded, _acceptsForwarded + 1);
+-        Interlocked.Increment(ref taker.PendingHandoffs);
+         Reactor target = taker.Owner!;
+         target.ScheduleOnReactor(StartAccepted, new Accepted(target, fd, port));
+         return true;
+@@ -147,18 +106,11 @@ public sealed unsafe partial class Reactor
+     // the reactor, as one it accepted itself does (DrainPostQ lets it through; StartConnection closed it).
+     private void StartForwarded(Accepted accepted)
+     {
+-        try
+-        {
+-            if (_stopRequested)
+-            {
+-                close(accepted.Fd);
+-                return;
+-            }
+-            StartConnection(accepted.Fd, accepted.Port);
+-        }
+-        finally
++        if (_stopRequested)
+         {
+-            Interlocked.Decrement(ref _loadCard!.PendingHandoffs);
++            close(accepted.Fd);
++            return;
+         }
++        StartConnection(accepted.Fd, accepted.Port);
+     }
+ }
+diff --git a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs
+index a3dbee52..14cbcf06 100644
+--- a/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs
++++ b/src/ioxide/Reactor/Transport/Tcp/Reactor.Tcp.cs
+@@ -377,7 +377,7 @@ public sealed unsafe partial class Reactor
+         }
+     }
+ 
+-    // Accept, both modes. A reactor busy enough hands the socket to a less busy one (TcpOptions.AcceptBalance).
++    // Accept, both modes. The socket may go to a reactor less far behind (TcpOptions.AcceptBalance).
+     private void OnTcpAcceptCompletion(int listenFd, int res, bool more)
+     {
+         // From the stop on nothing is accepted, nor a listener armed again: the stop closed them.
+@@ -394,7 +394,7 @@ public sealed unsafe partial class Reactor
+         {
+             _acceptPauseReported = false;
+             ushort port = PortOf(listenFd);
+-            if (_balancer is not { Giving: true } || !ForwardAccept(res, port))
++            if (_loadCard is null || !ForwardAccept(res, port))
+             {
+                 StartConnection(res, port);
+             }
+@@ -424,7 +424,7 @@ public sealed unsafe partial class Reactor
+         }
+     }
+ 
+-    // A socket accepted here, or by a busier reactor that handed it here, becomes a connection of this reactor's, and its
++    // A socket accepted here, or by a reactor further behind that handed it here, becomes a connection of this reactor's, and its
+     // handler starts. The mode branch picks the buffer-ring wiring; _incremental is readonly for the reactor's lifetime,
+     // so it predicts perfectly.
+     private void StartConnection(int clientFd, ushort port)
+@@ -473,7 +473,6 @@ public sealed unsafe partial class Reactor
+         conn.ListenerPort = port;
+         conn.BindSendOpFlags(_sendOpFlags);   // TcpOptions.SendWaitAll; the kTLS handoff clears it
+         SubmitRecvMultishot(conn, (ushort)conn.Generation, bgid);
+-        _loadCard?.CountStarted();
+ 
+         _ = RunHandlerAsync(conn);
+     }
+diff --git a/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs b/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
+index e4b3582c..e8b98c3a 100644
+--- a/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
++++ b/src/ioxide/Reactor/Transport/Tcp/TcpOptions.cs
+@@ -160,19 +160,20 @@ public sealed record TcpOptions
+     public int SendTimeoutMs { get; init; } = 60_000;
+ 
+     /// <summary>
+-    /// Lets a busy reactor hand a socket it accepts to a less busy one made from the same <see cref="ServerConfig"/> object,
+-    /// which sets the connection up and runs its handler, a TLS handshake included, from the start. Null, the default,
+-    /// leaves every connection on the reactor the kernel gave it to. Reactors made from a copy of the config, even an equal
+-    /// one (<c>config with { ... }</c>), are another server, and balance only among themselves.
++    /// Lets a reactor hand a socket it accepts to another made from the same <see cref="ServerConfig"/> object that is at most
++    /// half as far behind, which sets the connection up and runs its handler, a TLS handshake included, from the start.
++    /// Off, the default, leaves every connection on the reactor the kernel gave it to. Reactors made from a copy of the
++    /// config, even an equal one (<c>config with { ... }</c>), are another server, and balance only among themselves.
+     ///
+-    /// The kernel spreads new connections over the reactors by a hash of their addresses, whatever each one's load.
+-    /// <see cref="AcceptBalanceOptions"/> says when a reactor hands a socket on, and to which one.
++    /// The kernel spreads new connections over the reactors by a hash of their addresses, whatever each one's load. With this
++    /// on, the reactor that accepts one looks at one other, each in turn, and compares how far behind the two are: the
++    /// completions a reactor found waiting at its last pass, plus one for each millisecond the pass before that ran, plus the
++    /// sockets handed to it since. A server with little to do hands almost nothing on.
+     /// </summary>
+     /// <remarks>
+-    /// In incremental mode a socket goes only to a reactor that had a group id left at its last tick
+-    /// (<see cref="IncrementalOptions.MaxConnections"/>). One whose last id went in the meantime closes the socket, as it
+-    /// does one it accepts at the cap. On the shared ring, from Linux 6.8, it goes only to one that had more than
+-    /// <see cref="AcceptBalanceOptions.MinFreeBuffersPercent"/> of its buffers free.
++    /// It places new connections only: one placed stays where it is, however busy it turns. A reactor that is stopping, that
++    /// has recvs waiting for a buffer of the shared ring, or in incremental mode an eighth or less of
++    /// <see cref="IncrementalOptions.MaxConnections"/> left, is handed nothing, and hands on what it accepts to one with room.
+     /// </remarks>
+-    public AcceptBalanceOptions? AcceptBalance { get; init; }
++    public bool AcceptBalance { get; init; }
+ }
