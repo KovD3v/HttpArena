@@ -1429,6 +1429,20 @@
       "response": false
     }
   },
+  "httplib": {
+    "dir": "httplib",
+    "description": "C++23 coroutine HTTP/1.1 and WebSocket server on Boost.Asio/Beast, with Boost.JSON serialization, OpenSSL TLS, and built-in gzip/Brotli response compression.",
+    "repo": "https://github.com/yansong1221/httplib",
+    "type": "experimental",
+    "engine": "Boost.Asio / Boost.Beast",
+    "mode": "standard",
+    "completeness": {
+      "routing": true,
+      "middleware": true,
+      "request": true,
+      "response": true
+    }
+  },
   "humming-bird": {
     "dir": "humming-bird",
     "description": "Lightweight, flexible HTTP server framework written in Swift, built on SwiftNIO with minimal dependencies.",
@@ -2035,6 +2049,20 @@
       "middleware": false,
       "request": true,
       "response": false
+    }
+  },
+  "nhttp": {
+    "dir": "nhttp",
+    "description": "nhttp: pure-Erlang HTTP/1.1, HTTP/2 and HTTP/3 server. One TLS listener serves h1 and h2 by ALPN and h3 over QUIC on the same port number. A cleartext listener serves h2c with prior knowledge.",
+    "repo": "https://github.com/nomasystems/nhttp",
+    "type": "emerging",
+    "engine": "nhttp",
+    "mode": "standard",
+    "completeness": {
+      "routing": false,
+      "middleware": false,
+      "request": false,
+      "response": true
     }
   },
   "nifra-bun": {
