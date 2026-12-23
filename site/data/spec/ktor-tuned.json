@@ -4,19 +4,11 @@
   "suites": {
     "h1": {
       "tool": "http11probe",
-      "version": "d50d818",
-      "passed": 125,
-      "total": 159,
-      "warnings": 21,
+      "version": "d91311d",
+      "passed": 160,
+      "total": 170,
+      "warnings": 18,
       "failed": [
-        {
-          "id": "RFC9112-5.1-OBS-FOLD",
-          "test": "Obs-fold (line folding) in headers should be rejected",
-          "expected": "400",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a75.1",
-          "level": "Must"
-        },
         {
           "id": "RFC9112-7.1-MISSING-HOST",
           "test": "Request without Host header must be rejected with 400",
@@ -24,14 +16,6 @@
           "got": "200, connection left open",
           "rfc": "RFC 9112 \u00a73.2",
           "level": "Must"
-        },
-        {
-          "id": "RFC9112-2.3-INVALID-VERSION",
-          "test": "Invalid HTTP version must be rejected",
-          "expected": "400/505, close, or timeout = warn",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a72.3",
-          "level": "Should"
         },
         {
           "id": "COMP-HOST-WITH-USERINFO",
@@ -50,51 +34,27 @@
           "level": "Must"
         },
         {
-          "id": "COMP-ASTERISK-WITH-GET",
-          "test": "Asterisk-form (*) request-target with GET must be rejected",
-          "expected": "400, close, or timeout = warn",
+          "id": "COMP-ABSOLUTE-FORM",
+          "test": "Absolute-form request-target must be accepted",
+          "expected": "2xx from /echo (pass); static 2xx or 3xx (warn); 404 or any refusal (fail)",
           "got": "404, connection left open",
-          "rfc": "RFC 9112 \u00a73.2.4",
+          "rfc": "RFC 9112 \u00a73.2.2",
           "level": "Must"
         },
         {
-          "id": "COMP-OPTIONS-STAR",
-          "test": "OPTIONS * is the only valid asterisk-form request",
-          "expected": "2xx or 405; close/timeout = warn",
+          "id": "COMP-HOST-EMPTY-ABSOLUTE-FORM",
+          "test": "Empty Host with an absolute-form target \u2014 the authority comes from the target, and Host must be ignored",
+          "expected": "2xx (pass), 400 or close (warn)",
           "got": "404, connection left open",
-          "rfc": "RFC 9112 \u00a73.2.4",
+          "rfc": "RFC 9112 \u00a73.2.2",
           "level": "Must"
         },
         {
-          "id": "COMP-UNKNOWN-TE-501",
-          "test": "Unknown Transfer-Encoding without CL should be rejected with 501",
-          "expected": "400/501 or close",
+          "id": "COMP-HTTP12-VERSION",
+          "test": "HTTP/1.2 \u2014 a higher minor version should be processed as HTTP/1.1, and answered as HTTP/1.1",
+          "expected": "2xx answered as HTTP/1.1 (pass); 400, 505 or close (warn); a reply that claims HTTP/1.2 (fail)",
           "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a76.1",
-          "level": "Must"
-        },
-        {
-          "id": "COMP-METHOD-CONNECT",
-          "test": "CONNECT to an origin server must be rejected",
-          "expected": "400/405/501 or close",
-          "got": "404, connection left open",
-          "rfc": "RFC 9110 \u00a79.3.6",
-          "level": "Should"
-        },
-        {
-          "id": "COMP-HOST-EMPTY-VALUE",
-          "test": "Empty Host header value must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a73.2",
-          "level": "Must"
-        },
-        {
-          "id": "COMP-REQUEST-LINE-TAB",
-          "test": "Tab as request-line delimiter \u2014 SHOULD reject but MAY parse on whitespace",
-          "expected": "400 or 2xx; close/timeout = warn",
-          "got": "404, connection left open",
-          "rfc": "RFC 9112 \u00a73",
+          "rfc": "RFC 9110 \u00a76.2",
           "level": "Should"
         },
         {
@@ -108,133 +68,10 @@
         {
           "id": "COMP-VERSION-CASE",
           "test": "HTTP version is case-sensitive \u2014 lowercase 'http' must be rejected",
-          "expected": "400, close, or timeout = warn",
+          "expected": "400, close, or timeout = warn; 301 = pass; 2xx = warn",
           "got": "404, connection left open",
           "rfc": "RFC 9112 \u00a72.3",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-TE-XCHUNKED",
-          "test": "Transfer-Encoding: xchunked must not be treated as chunked",
-          "expected": "400/501 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a76.1",
-          "level": "Must",
-          "note": "Used CL (ignored TE variant)"
-        },
-        {
-          "id": "SMUG-CHUNK-BARE-SEMICOLON",
-          "test": "Chunk size with bare semicolon and no extension name must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-CHUNK-EXT-INVALID-TOKEN",
-          "test": "Chunk extension with invalid token character must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-CHUNK-UNDERSCORE",
-          "test": "Chunk size with underscores (1_0) must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-TE-EMPTY-VALUE",
-          "test": "Transfer-Encoding with empty value must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a76.1",
-          "level": "Must",
-          "note": "Used CL (ignored TE variant)"
-        },
-        {
-          "id": "SMUG-CHUNK-HEX-PREFIX",
-          "test": "Chunk size with 0x prefix must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-CHUNK-SIZE-PLUS",
-          "test": "Chunk size with leading plus sign must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-CHUNK-SIZE-TRAILING-OWS",
-          "test": "Chunk size with trailing whitespace before CRLF must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-CHUNK-LEADING-SP",
-          "test": "Chunk size with leading space must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-CHUNK-MISSING-TRAILING-CRLF",
-          "test": "Chunk data without trailing CRLF must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-CHUNK-SPILL",
-          "test": "Chunk declares size 5 but sends 7 bytes \u2014 oversized chunk data must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-CHUNK-EXT-CTRL",
-          "test": "NUL byte in chunk extension must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-CHUNK-EXT-CR",
-          "test": "Bare CR (not CRLF) in chunk extension \u2014 some parsers treat CR alone as line ending",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1.1",
-          "level": "Must"
-        },
-        {
-          "id": "SMUG-TE-IDENTITY",
-          "test": "Transfer-Encoding: identity (deprecated) with CL must be rejected",
-          "expected": "400/501 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77",
-          "level": "Must",
-          "note": "Used CL (ignored TE variant)"
-        },
-        {
-          "id": "SMUG-CHUNK-NEGATIVE",
-          "test": "Negative chunk size must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "rfc": "RFC 9112 \u00a77.1",
-          "level": "Must"
+          "level": "Should"
         },
         {
           "id": "SMUG-MULTIPLE-HOST-COMMA",
@@ -245,48 +82,18 @@
           "level": "Must"
         },
         {
-          "id": "SMUG-CHUNK-INVALID-SIZE-DESYNC",
-          "test": "Invalid chunk size (+0) with poison byte \u2014 detects chunk-size parser desync",
-          "expected": "400, or close",
-          "got": "200, timed out",
-          "rfc": "RFC 9112 \u00a77.1",
-          "level": "Must",
-          "note": "Accepted invalid chunk-size request and kept connection open \u2014 follow-up GET returned no response"
-        },
-        {
-          "id": "MAL-NUL-IN-URL",
-          "test": "NUL byte in URL should be rejected",
-          "expected": "400 or close",
-          "got": "404, connection left open",
-          "level": "Must"
-        },
-        {
           "id": "MAL-NON-ASCII-URL",
           "test": "Non-ASCII bytes (UTF-8 \u00e9) in URL must be rejected",
-          "expected": "400 or close",
+          "expected": "400 or close; 301 = pass; 2xx = warn",
           "got": "404, connection left open",
-          "level": "Must"
-        },
-        {
-          "id": "MAL-CHUNK-SIZE-OVERFLOW",
-          "test": "Chunk size with integer overflow must be rejected",
-          "expected": "400 or close",
-          "got": "200, connection left open",
-          "level": "Must"
-        },
-        {
-          "id": "MAL-URL-OVERLONG-UTF8",
-          "test": "Overlong UTF-8 encoding of / (0xC0 0xAF) in URL must be rejected",
-          "expected": "400 or close",
-          "got": "404, connection left open",
-          "level": "Must"
+          "level": "Should"
         }
       ]
     },
     "h2": {
       "tool": "h2spec",
       "version": "2.6.0",
-      "passed": 131,
+      "passed": 130,
       "total": 146,
       "failed": [
         {
@@ -308,6 +115,12 @@
           "got": "Timeout"
         },
         {
+          "id": "http2/5.1/6",
+          "test": "half closed (remote): Sends a HEADERS frame",
+          "expected": "GOAWAY Frame (Error Code: STREAM_CLOSED) or RST_STREAM Frame (Error Code: STREAM_CLOSED) or Connection closed",
+          "got": "Timeout"
+        },
+        {
           "id": "http2/5.1/12",
           "test": "closed: Sends a HEADERS frame",
           "expected": "GOAWAY Frame (Error Code: STREAM_CLOSED) or Connection closed",
@@ -320,9 +133,9 @@
           "got": "DATA Frame (length:7, flags:0x01, stream_id:5)"
         },
         {
-          "id": "http2/6.1/2",
-          "test": "Sends a DATA frame on the stream that is not in \"open\" or \"half-closed (local)\" state",
-          "expected": "GOAWAY Frame (Error Code: STREAM_CLOSED) or RST_STREAM Frame (Error Code: STREAM_CLOSED) or Connection closed",
+          "id": "http2/6.3/2",
+          "test": "Sends a PRIORITY frame with a length other than 5 octets",
+          "expected": "GOAWAY Frame (Error Code: FRAME_SIZE_ERROR) or RST_STREAM Frame (Error Code: FRAME_SIZE_ERROR) or Connection closed",
           "got": "Timeout"
         },
         {
@@ -407,7 +220,7 @@
               "id": "http2/5.1.1/2",
               "test": "Sends stream identifier that is numerically smaller than previous",
               "expected": "GOAWAY Frame (Error Code: PROTOCOL_ERROR) or Connection closed",
-              "got": "RST_STREAM Frame (length:4, flags:0x00, stream_id:3)"
+              "got": "DATA Frame (length:7, flags:0x01, stream_id:5)"
             },
             {
               "id": "http2/6.1/2",
@@ -472,7 +285,7 @@
           ]
         },
         "h2c": {
-          "passed": 131,
+          "passed": 130,
           "total": 146,
           "failed": [
             {
@@ -494,6 +307,12 @@
               "got": "Timeout"
             },
             {
+              "id": "http2/5.1/6",
+              "test": "half closed (remote): Sends a HEADERS frame",
+              "expected": "GOAWAY Frame (Error Code: STREAM_CLOSED) or RST_STREAM Frame (Error Code: STREAM_CLOSED) or Connection closed",
+              "got": "Timeout"
+            },
+            {
               "id": "http2/5.1/12",
               "test": "closed: Sends a HEADERS frame",
               "expected": "GOAWAY Frame (Error Code: STREAM_CLOSED) or Connection closed",
@@ -506,9 +325,9 @@
               "got": "DATA Frame (length:7, flags:0x01, stream_id:5)"
             },
             {
-              "id": "http2/6.1/2",
-              "test": "Sends a DATA frame on the stream that is not in \"open\" or \"half-closed (local)\" state",
-              "expected": "GOAWAY Frame (Error Code: STREAM_CLOSED) or RST_STREAM Frame (Error Code: STREAM_CLOSED) or Connection closed",
+              "id": "http2/6.3/2",
+              "test": "Sends a PRIORITY frame with a length other than 5 octets",
+              "expected": "GOAWAY Frame (Error Code: FRAME_SIZE_ERROR) or RST_STREAM Frame (Error Code: FRAME_SIZE_ERROR) or Connection closed",
               "got": "Timeout"
             },
             {
@@ -572,7 +391,7 @@
     "h3": {
       "tool": "h3spec",
       "version": "v0.1.15",
-      "passed": 58,
+      "passed": 64,
       "total": 81,
       "failed": [
         {
@@ -632,36 +451,12 @@
           "got": "did not get expected exception: QUICException"
         },
         {
-          "id": "HTTP/3 servers MUST treat a request with keep-alive as malformed [HTTP/3 4.2]",
-          "got": "did not get expected exception: QUICException"
-        },
-        {
-          "id": "HTTP/3 servers MUST treat a request with proxy-connection as malformed [HTTP/3 4.2]",
-          "got": "did not get expected exception: QUICException"
-        },
-        {
-          "id": "HTTP/3 servers MUST treat a request with transfer-encoding as malformed [HTTP/3 4.2]",
-          "got": "did not get expected exception: QUICException"
-        },
-        {
-          "id": "HTTP/3 servers MUST treat a request with upgrade as malformed [HTTP/3 4.2]",
-          "got": "did not get expected exception: QUICException"
-        },
-        {
-          "id": "HTTP/3 servers MUST send H3_FRAME_ERROR if a SETTINGS frame stops mid-parameter [HTTP/3 7.1]",
-          "got": "did not get expected exception: QUICException"
-        },
-        {
           "id": "HTTP/3 servers treats a repeated setting identifier as an error whatever its value [HTTP/3 7.2.4]",
           "got": "did not get expected exception: QUICException"
         },
         {
           "id": "HTTP/3 servers MUST send H3_FRAME_UNEXPECTED if PUSH_PROMISE is received [HTTP/3 7.2.5]",
           "got": "predicate failed on expected exception: QUICException / ApplicationProtocolErrorIsReceived (ApplicationProtocolError 512) \"Decompression of header block failed.\""
-        },
-        {
-          "id": "HTTP/3 servers MUST send H3_FRAME_ERROR if MAX_PUSH_ID has octets after its push ID [HTTP/3 7.1]",
-          "got": "predicate failed on expected exception: QUICException / ApplicationProtocolErrorIsReceived (ApplicationProtocolError 261) \"Unexpected frame type '0' received\""
         },
         {
           "id": "HTTP/3 servers MUST NOT buffer an over-long frame on a control stream [HTTP/3 7.1]",
