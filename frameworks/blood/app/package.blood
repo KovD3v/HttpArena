@@ -1,0 +1,11 @@
+/// `arena`: an HTTP/1.1 engine for HttpArena, one event loop per CPU.
+Package {
+    name: "arena"
+    version: "0.1.0"
+    entry: "arena.main"
+    ffi: Ffi { symbols: ["recv", "send", "close", "accept4", "epoll_create1", "epoll_ctl", "epoll_pwait", "epoll_pwait2"] }
+    deps: [
+        Dep { name: "http", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", caps: [.Fs] }
+    ]
+}

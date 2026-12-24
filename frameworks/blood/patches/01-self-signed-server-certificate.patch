@@ -1,0 +1,13 @@
+diff -ru a/vendor/tls/server_config.blood b/vendor/tls/server_config.blood
+--- a/vendor/tls/server_config.blood	2026-12-24 15:16:21
++++ b/vendor/tls/server_config.blood	2026-12-24 15:16:21
+@@ -413,7 +413,8 @@
+     }
+ 
+     let child = cfg_cert(chain[0].view_of(), 0)?
+-    if x509_leaf_policy(child) is .Some(fault) { fail ServerConfigError.BadChain { fault, depth: 0 } }
++    // Patched: a self-signed certificate with cA set may be a server's own; clients still refuse it.
++    if x509_leaf_policy(child) is .Some(fault) && !(fault is CertError.CaAsLeaf) { fail ServerConfigError.BadChain { fault, depth: 0 } }
+     let key = child.key
+     let counted: u8 = 0
+     for i in 1..chain.len() {

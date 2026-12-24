@@ -1,0 +1,446 @@
+/// One event loop. Each worker owns its listeners, connections, timers and TLS sessions, and
+/// shares nothing with the others. A connection costs one `Conn` while it is idle: bytes are
+/// read into, answered from and sent out of buffers the whole worker shares, and a connection
+/// gets a buffer of its own only for an incomplete request or an unsent response.
+namespace arena
+
+const RECV_BYTES: u64 = 65_536
+/// Unread input a connection may hold while an answer is pending.
+const MAX_HELD: u64 = MAX_BODY + RECV_BYTES
+/// A shared buffer grown past this by one large body is released after the turn.
+const KEEP_BYTES: u64 = 1_048_576
+const CLEAR_TOKEN: u32 = 0
+const TLS_TOKEN: u32 = 1
+const FIRST_CONN: u32 = 2
+
+@derive(Copy, Eq)
+pub enum Kind { Clear, Greeting, Open }
+
+pub struct Conn {
+    fd: i32 = -1,
+    /// Index into `Worker.greeting` or `Worker.open`, by `kind`.
+    peer: u32 = 0,
+    kind: Kind = Kind.Clear,
+    /// Close once everything queued is sent.
+    closing: bool = false,
+    waiting: bool = false,
+    wait_keep: bool = false,
+    wait_ms: u32 = 0,
+    sent: u64 = 0,
+    /// Request bytes not answered yet.
+    rx: std.bytes.Bytes,
+    /// Wire bytes the socket did not take yet, from `sent` on.
+    tx: std.bytes.Bytes,
+}
+
+priv fn Conn.new(fd: i32, kind: Kind, peer: u32) -> Conn {
+    Conn { fd, kind, peer, rx: std.bytes.Bytes.new(), tx: std.bytes.Bytes.new() }
+}
+
+pub struct Greeting { owner: u32, hs: tls.ServerHandshake, rx: std.bytes.Bytes }
+pub struct Open { owner: u32, session: tls.Session, rx: std.bytes.Bytes }
+
+/// The buffers one turn of the loop works in.
+pub struct Turn {
+    recv: std.bytes.Bytes,
+    /// Responses in the clear.
+    out: std.bytes.Bytes,
+    /// Ciphertext in, plaintext in, ciphertext out.
+    sealed: std.bytes.Bytes,
+    plain: std.bytes.Bytes,
+    wire: std.bytes.Bytes,
+}
+
+pub struct Worker {
+    ep: i32,
+    data_word: u64,
+    app: App,
+    conns: Vec<Conn>,
+    free: Vec<u32>,
+    wheel: Wheel,
+    greeting: Vec<Greeting>,
+    open: Vec<Open>,
+}
+
+priv fn Worker.forget_peer(mut w: Worker, kind: Kind, peer: u32) {
+    let i: u64 = peer.to_u64()
+    match kind {
+        .Clear => (),
+        .Greeting => {
+            let g: Greeting = try { w.take_greeting(i)? } catch { std.NotFound {} => return }
+            let Greeting { owner: _, hs, rx: _ } = move g
+            let _ = hs.abort()
+        },
+        .Open => {
+            let o: Open = try { w.take_open(i)? } catch { std.NotFound {} => return }
+            let Open { owner: _, session, rx: _ } = move o
+            session.abort()
+        },
+    }
+}
+
+/// Removes entry `i` by moving the last one into its place.
+priv fn Worker.take_greeting(mut w: Worker, i: u64) -> Greeting fails { std.NotFound } {
+    let last: Greeting = w.greeting.pop_linear()?
+    if i == w.greeting.len_linear() { return last }
+    w.conns[last.owner.to_u64()].peer = i.to_u32()
+    std.mem.replace(mut w.greeting[i], move last)
+}
+
+priv fn Worker.take_open(mut w: Worker, i: u64) -> Open fails { std.NotFound } {
+    let last: Open = w.open.pop_linear()?
+    if i == w.open.len_linear() { return last }
+    w.conns[last.owner.to_u64()].peer = i.to_u32()
+    std.mem.replace(mut w.open[i], move last)
+}
+
+priv fn Worker.drop_conn(mut w: Worker, id: u32) needs { Kernel } {
+    let i: u64 = id.to_u64()
+    let fd: i32 = w.conns[i].fd
+    if fd < 0 { return }
+    let kind: Kind = w.conns[i].kind
+    let peer: u32 = w.conns[i].peer
+    if w.conns[i].waiting { w.wheel.cancel(id) }
+    w.forget_peer(kind, peer)
+    w.conns[i] = Conn.new(-1, .Clear, 0)
+    w.free.push(id)
+    let _ = Kernel.close(fd)
+}
+
+priv fn Worker.accept_all(mut w: Worker, listener: i32, server: Option<view tls.TlsServer>) needs { Kernel, std.sys.Random } {
+    loop {
+        let fd: i32 = try { Kernel.accept4(listener, 0, 0, ACCEPT_FLAGS)? } catch {
+            std.os.Errno { .. } => return,
+        }
+        let id: u32 = (try w.free.pop()).ok() ?? w.conns.len().to_u32()
+        let conn: Conn = Conn.new(fd, .Clear, 0)
+        if server is .Some(s) {
+            let fresh: Vec<u8> = try { std.sys.Random.bytes(32)? } catch {
+                std.os.Errno { .. } => { let _ = Kernel.close(fd); return },
+            }
+            let seed: [u8; 32] = [0; 32]
+            for b in 0..32 { seed[b] = fresh[b] }
+            conn.kind = .Greeting
+            conn.peer = w.greeting.len_linear().to_u32()
+            w.greeting.push_linear(Greeting { owner: id, hs: s.handshake(seed), rx: std.bytes.Bytes.new() })
+        }
+        if id.to_u64() == w.conns.len() { w.conns.push(move conn) } else { w.conns[id.to_u64()] = move conn }
+        try { watch(w.ep, fd, EPOLLIN | EPOLLOUT | EPOLLET, id + FIRST_CONN, w.data_word)? } catch {
+            std.os.Errno { .. } => w.drop_conn(id),
+        }
+    }
+}
+
+/// Answers the requests in `data` until one is incomplete or has to wait, and returns how many
+/// bytes they took.
+priv fn Worker.answer(mut w: Worker, id: u32, data: [u8], mut out: std.bytes.Bytes) -> u64 needs { std.sys.Clock } {
+    let i: u64 = id.to_u64()
+    let at: u64 = 0
+    while at < data.len && !w.conns[i].waiting && !w.conns[i].closing {
+        match w.app.answer(data[at..data.len], mut out) {
+            .More => break,
+            .Done { used, keep } => {
+                at += used
+                if !keep { w.conns[i].closing = true }
+            },
+            .Wait { used, keep, ms } => {
+                at += used
+                w.conns[i].waiting = true
+                w.conns[i].wait_keep = keep
+                w.conns[i].wait_ms = ms.to_u32()
+                w.wheel.add(id, std.sys.Clock.now(), ms * 1_000_000)
+            },
+        }
+    }
+    at
+}
+
+/// Takes `data` as the connection's next request bytes.
+priv fn Worker.take_plain(mut w: Worker, id: u32, data: [u8], mut out: std.bytes.Bytes) needs { std.sys.Clock } {
+    let i: u64 = id.to_u64()
+    if w.conns[i].rx.is_empty() {
+        let used: u64 = w.answer(id, data, mut out)
+        if used < data.len && !w.conns[i].closing { w.conns[i].rx.push_bytes(data[used..data.len]) }
+        return
+    }
+    if w.conns[i].rx.len() + data.len > MAX_HELD { w.conns[i].closing = true; return }
+    w.conns[i].rx.push_bytes(data)
+    w.answer_held(id, mut out)
+}
+
+/// Answers from the connection's own buffer.
+priv fn Worker.answer_held(mut w: Worker, id: u32, mut out: std.bytes.Bytes) needs { std.sys.Clock } {
+    let i: u64 = id.to_u64()
+    if w.conns[i].waiting || w.conns[i].rx.is_empty() { return }
+    let held: std.bytes.Bytes = std.mem.replace(mut w.conns[i].rx, std.bytes.Bytes.new())
+    let used: u64 = w.answer(id, held, mut out)
+    if used < held.len() && !w.conns[i].closing {
+        held.consume(used)
+        w.conns[i].rx = move held
+    }
+}
+
+/// Decrypts what arrived and answers it. False when the connection is finished.
+priv fn Worker.take_sealed(mut w: Worker, id: u32, data: [u8], server: view tls.TlsServer, mut turn: Turn) -> bool needs { std.sys.Clock } {
+    let i: u64 = id.to_u64()
+    if w.conns[i].kind is .Greeting {
+        let g: Greeting = try { w.take_greeting(w.conns[i].peer.to_u64())? } catch { std.NotFound {} => return false }
+        let Greeting { owner: _, hs, rx } = move g
+        rx.push_bytes(data)
+        let next: Option<tls.ServerProgress> = try { .Some(hs.step(mut rx, mut turn.wire)?) } catch { _ => .None }
+        match move next {
+            .None => {
+                w.conns[i].kind = .Clear
+                w.conns[i].closing = true
+                return true
+            },
+            .Some(p) => match move p {
+                .NeedMore { hs: again } => {
+                    w.conns[i].peer = w.greeting.len_linear().to_u32()
+                    w.greeting.push_linear(Greeting { owner: id, hs: again, rx: move rx })
+                    return true
+                },
+                .Established { session, peer: _ } => {
+                    w.conns[i].kind = .Open
+                    w.conns[i].peer = w.open.len_linear().to_u32()
+                    // The handshake's buffer is not kept: an idle session owns no buffer.
+                    let rest: std.bytes.Bytes = if rx.is_empty() { std.bytes.Bytes.new() } else { move rx }
+                    w.open.push_linear(Open { owner: id, session, rx: move rest })
+                },
+            },
+        }
+        return w.open_records(id, "", mut turn)
+    }
+    w.open_records(id, data, mut turn)
+}
+
+priv fn Worker.open_records(mut w: Worker, id: u32, data: [u8], mut turn: Turn) -> bool needs { std.sys.Clock } {
+    let i: u64 = id.to_u64()
+    let p: u64 = w.conns[i].peer.to_u64()
+    let own: bool = !w.open[p].rx.is_empty()
+    let sealed: std.bytes.Bytes = if own { std.mem.replace(mut w.open[p].rx, std.bytes.Bytes.new()) }
+        else { std.mem.replace(mut turn.sealed, std.bytes.Bytes.new()) }
+    sealed.push_bytes(data)
+    turn.plain.clear()
+    let ended: bool = false
+    let alive: bool = loop {
+        let what: tls.Opened = try { w.open[p].session.open(mut sealed, mut turn.plain, mut turn.wire)? } catch { _ => break false }
+        match what {
+            .Data | .Handled => (),
+            .NeedMore => break true,
+            .PeerClosed => { ended = true; break true },
+        }
+    }
+    if sealed.is_empty() {
+        if !own { turn.sealed = move sealed }
+    } else {
+        w.open[p].rx = move sealed
+    }
+    if alive && !turn.plain.is_empty() {
+        let plain: std.bytes.Bytes = std.mem.replace(mut turn.plain, std.bytes.Bytes.new())
+        w.take_plain(id, plain, mut turn.out)
+        turn.plain = move plain
+    }
+    if ended || !alive { w.conns[i].closing = true }
+    true
+}
+
+/// Sends what the turn produced; what the socket does not take is queued on the connection.
+priv fn Worker.flush(mut w: Worker, id: u32, mut turn: Turn) needs { Kernel } {
+    let i: u64 = id.to_u64()
+    if w.conns[i].kind is .Open {
+        let p: u64 = w.conns[i].peer.to_u64()
+        if !turn.out.is_empty() {
+            turn.wire.reserve(tls.sealed_len(turn.out.len()))
+            if w.open[p].session.seal(turn.out, mut turn.wire) is .Err(_) { w.conns[i].closing = true }
+        }
+        if w.conns[i].closing && w.conns[i].tx.is_empty() { w.open[p].session.close_notify_in_place(mut turn.wire) }
+        w.push_out(id, turn.wire)
+    } else if w.conns[i].kind is .Greeting || !turn.wire.is_empty() {
+        w.push_out(id, turn.wire)
+    } else {
+        w.push_out(id, turn.out)
+    }
+    turn.reset()
+    if w.conns[i].fd >= 0 && w.conns[i].closing && w.conns[i].tx.is_empty() { w.drop_conn(id) }
+}
+
+priv fn Turn.reset(mut t: Turn) {
+    trim(mut t.out)
+    trim(mut t.plain)
+    trim(mut t.wire)
+}
+
+priv fn trim(mut b: std.bytes.Bytes) {
+    if b.cap() > KEEP_BYTES { b = std.bytes.Bytes.new() } else { b.clear() }
+}
+
+priv fn Worker.push_out(mut w: Worker, id: u32, bytes: [u8]) needs { Kernel } {
+    let i: u64 = id.to_u64()
+    if bytes.len == 0 { return }
+    if !w.conns[i].tx.is_empty() { w.conns[i].tx.push_bytes(bytes); return }
+    let at: u64 = 0
+    while at < bytes.len {
+        match send_some(w.conns[i].fd, bytes[at..bytes.len]) {
+            .Took(n) => at += n,
+            .Full => { w.conns[i].tx.push_bytes(bytes[at..bytes.len]); w.conns[i].sent = 0; return },
+            .Gone => { w.conns[i].closing = true; return },
+        }
+    }
+}
+
+@derive(Copy)
+priv enum Sent { Took(u64), Full, Gone }
+
+priv fn send_some(fd: i32, bytes: [u8]) -> Sent needs { Kernel } {
+    try { Sent.Took(Kernel.send(fd, bytes, MSG_NOSIGNAL)?.to_u64()) } catch {
+        std.os.Errno { code } => if code == std.os.EAGAIN || code == std.os.EINTR { Sent.Full } else { Sent.Gone },
+    }
+}
+
+/// Sends queued bytes. True once nothing is queued.
+priv fn Worker.drain(mut w: Worker, id: u32) -> bool needs { Kernel } {
+    let i: u64 = id.to_u64()
+    while w.conns[i].sent < w.conns[i].tx.len() {
+        let from: u64 = w.conns[i].sent
+        match send_some(w.conns[i].fd, w.conns[i].tx.view_range(from, w.conns[i].tx.len())) {
+            .Took(n) => w.conns[i].sent = from + n,
+            .Full => return false,
+            .Gone => { w.drop_conn(id); return false },
+        }
+    }
+    if w.conns[i].sent > 0 {
+        w.conns[i].tx = std.bytes.Bytes.new()
+        w.conns[i].sent = 0
+        if w.conns[i].closing { w.drop_conn(id); return false }
+    }
+    true
+}
+
+/// Moves one connection as far as it goes without blocking. Events are edge-triggered, so it
+/// reads until a short read shows the socket is empty.
+priv fn Worker.ready(mut w: Worker, id: u32, server: view tls.TlsServer, mut turn: Turn) needs { Kernel, std.sys.Clock } {
+    let i: u64 = id.to_u64()
+    if i >= w.conns.len() || w.conns[i].fd < 0 { return }
+    if !w.drain(id) { return }
+    loop {
+        let recv: std.bytes.Bytes = std.mem.replace(mut turn.recv, std.bytes.Bytes.new())
+        let got: Option<u64> = try { .Some(Kernel.recv(w.conns[i].fd, mut recv.slice_mut(0, RECV_BYTES), 0)?.to_u64()) } catch {
+            std.os.Errno { code } => {
+                if code != std.os.EAGAIN && code != std.os.EINTR { w.drop_conn(id) }
+                .None
+            },
+        }
+        let n: u64 = got ?? { turn.recv = move recv; return }
+        if n == 0 {
+            turn.recv = move recv
+            w.drop_conn(id)
+            return
+        }
+        if w.conns[i].kind is .Clear { w.take_plain(id, recv.view_range(0, n), mut turn.out) }
+        else { let _ = w.take_sealed(id, recv.view_range(0, n), server, mut turn) }
+        turn.recv = move recv
+        w.flush(id, mut turn)
+        if n < RECV_BYTES || w.conns[i].fd < 0 || !w.conns[i].tx.is_empty() { return }
+    }
+}
+
+/// Answers a wait that has ended, then the requests that arrived behind it.
+priv fn Worker.wake(mut w: Worker, id: u32, mut turn: Turn) needs { Kernel, std.sys.Clock } {
+    let i: u64 = id.to_u64()
+    if !w.conns[i].waiting { return }
+    w.conns[i].waiting = false
+    w.app.delay_done(mut turn.out, w.conns[i].wait_ms.to_u64(), w.conns[i].wait_keep)
+    if !w.conns[i].wait_keep { w.conns[i].closing = true } else { w.answer_held(id, mut turn.out) }
+    w.flush(id, mut turn)
+}
+
+/// Gives back the handshake table once no handshake is left. A burst of new connections grows it
+/// by 1.4 KB each, as much again as their sessions take afterwards.
+priv fn Worker.release_greeting(mut w: Worker) {
+    if w.greeting.len_linear() > 0 || w.greeting.cap() == 0 { return }
+    let done: Vec<Greeting> = std.mem.replace(mut w.greeting, Vec.new_linear<Greeting>())
+    for g in move done {
+        let Greeting { owner: _, hs, rx: _ } = move g
+        let _ = hs.abort()
+    }
+}
+
+priv fn Worker.close(move w: Worker) {
+    let Worker { ep: _, data_word: _, app: _, conns: _, free: _, wheel: _, greeting, open } = move w
+    for g in move greeting {
+        let Greeting { owner: _, hs, rx: _ } = move g
+        let _ = hs.abort()
+    }
+    for o in move open {
+        let Open { owner: _, session, rx: _ } = move o
+        session.abort()
+    }
+}
+
+/// Serves both listeners until the process ends.
+pub fn run(clear: i32, sealed: i32, server: view tls.TlsServer, move items: Vec<Item>) needs { Kernel, std.sys.Clock, std.sys.Random } fails { std.os.Errno } {
+    let (stride, data_word): (u64, u64) = event_shape(std.os.host_cpu())
+    let ep: i32 = Kernel.epoll_create1(0x80000)?
+    watch(ep, clear, EPOLLIN, CLEAR_TOKEN, data_word)?
+    watch(ep, sealed, EPOLLIN, TLS_TOKEN, data_word)?
+    let w: Worker = Worker {
+        ep,
+        data_word,
+        app: App.new(move items),
+        conns: [],
+        free: [],
+        wheel: Wheel.new(std.sys.Clock.now()),
+        greeting: Vec.new_linear<Greeting>(),
+        open: Vec.new_linear<Open>(),
+    }
+    let turn: Turn = Turn {
+        recv: std.bytes.Bytes.zeroed(RECV_BYTES),
+        out: std.bytes.Bytes.new(),
+        sealed: std.bytes.Bytes.new(),
+        plain: std.bytes.Bytes.new(),
+        wire: std.bytes.Bytes.new(),
+    }
+    let events: Vec<u32> = Vec.filled(MAX_EVENTS * 4, 0u32)
+    let fired: Vec<u32> = []
+    let fault: i32 = 0
+    let precise: bool = true
+    while fault == 0 {
+        let timeout: [i64; 2] = [0, 0]
+        let bounded: bool = false
+        if w.wheel.wait_ns(std.sys.Clock.now()) is .Some(ns) {
+            timeout[0] = (ns / 1_000_000_000).to_i64()
+            timeout[1] = (ns % 1_000_000_000).to_i64()
+            bounded = true
+        }
+        let n: u64 = try {
+            if precise {
+                Kernel.epoll_pwait2(ep, mut events, MAX_EVENTS.to_i32(), if bounded { .Some(timeout) } else { .None }, 0)?.to_u64()
+            } else {
+                let ms: i64 = if bounded { timeout[0] * 1000 + (timeout[1] + 999_999) / 1_000_000 } else { -1 }
+                Kernel.epoll_pwait(ep, mut events, MAX_EVENTS.to_i32(), ms.to_i32(), 0)?.to_u64()
+            }
+        } catch {
+            std.os.Errno { code } => {
+                // Kernels before 5.11 have no epoll_pwait2: fall back to millisecond timeouts.
+                if code == std.os.ENOSYS && precise { precise = false } else if code != std.os.EINTR { fault = code }
+                0
+            },
+        }
+        w.app.tick(std.sys.Clock.wall())
+        for e in 0..n {
+            let token: u32 = events[e * stride + data_word]
+            if token == CLEAR_TOKEN { w.accept_all(clear, .None) }
+            else if token == TLS_TOKEN { w.accept_all(sealed, .Some(server)) }
+            else { w.ready(token - FIRST_CONN, server, mut turn) }
+        }
+        w.release_greeting()
+        if !w.wheel.is_empty() {
+            fired.clear()
+            w.wheel.expire(std.sys.Clock.now(), mut fired)
+            for id in fired { w.wake(id, mut turn) }
+        }
+    }
+    w.close()
+    fail std.os.Errno { code: fault }
+}

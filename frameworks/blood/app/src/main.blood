@@ -1,0 +1,73 @@
+/// An HTTP/1.1 server for HttpArena: one event loop per CPU, each with its own `SO_REUSEPORT`
+/// listeners on 8080 (cleartext) and 8081 (TLS 1.3).
+namespace arena
+
+const CLEAR_PORT: u16 = 8080
+const TLS_PORT: u16 = 8081
+const BACKLOG: i32 = 4096
+
+@derive(Copy)
+priv struct Pair { clear: i32, sealed: i32 }
+
+priv fn listener(port: u16) -> i32 needs { std.sys.Net } fails { std.sys.IoError } {
+    let any: std.sys.SocketAddr = std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(http.ANY_ADDR), port)
+    let fd: std.os.Fd = std.sys.Net.listen(any, std.sys.ListenOptions { reuse_port: true, backlog: BACKLOG })?
+    try { std.sys.Net.set_nonblocking(fd, true)? } catch {
+        e => { std.sys.Net.close_quiet(move fd); fail e },
+    }
+    std.os.into_raw(move fd)
+}
+
+priv fn tls_server(chain: [u8], key: [u8]) -> tls.TlsServer fails { tls.ServerConfigError } {
+    let identity: tls.ServerIdentity = tls.ServerIdentity.from_pem(chain, key, ["localhost"])?
+    let identities: Vec<tls.ServerIdentity> = Vec.new_linear<tls.ServerIdentity>()
+    identities.push_linear(move identity)
+    tls.TlsServer.from_config(tls.ServerConfig { identities, fallback: .Some(0), alpn: ["http/1.1"] })?
+}
+
+priv struct Inputs { data: Vec<u8>, chain: Vec<u8>, key: Vec<u8> }
+
+priv fn worker(p: Pair, inputs: Inputs) needs { Kernel, std.sys.Clock, std.sys.Random, std.sys.Stdio } {
+    let items: Vec<Item> = try { std.json.decode_bytes<Vec<Item>>(inputs.data)? } catch {
+        std.json.Bad { .. } => { std.sys.Stdio.eprintln("arena: /data/dataset.json is not the dataset"); return },
+    }
+    let server: tls.TlsServer = try { tls_server(inputs.chain, inputs.key)? } catch {
+        e => { std.sys.Stdio.eprintln("arena: certificate: $e"); return },
+    }
+    try { run(p.clear, p.sealed, server, move items)? } catch {
+        std.os.Errno { code } => std.sys.Stdio.eprintln("arena: event loop: errno $code"),
+    }
+    server.close()
+}
+
+priv fn start(pairs: [Pair], inputs: Inputs) needs { Kernel, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+    if pairs.len == 1 { worker(pairs[0], inputs); return }
+    let p: Pair = pairs[0]
+    scope {
+        let job: std.tasks.Task<(), std.tasks.NoError> = fork { worker(p, inputs) }
+        start(pairs[1..pairs.len], inputs)
+        let _ = job.join()
+    }
+}
+
+priv fn serve(cpus: u64) needs { Kernel, std.sys.Fs, std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
+    let inputs: Inputs = Inputs {
+        data: std.sys.Fs.read("/data/dataset.json")?,
+        chain: std.sys.Fs.read("/certs/server.crt")?,
+        key: std.sys.Fs.read("/certs/server.key")?,
+    }
+    let pairs: Vec<Pair> = []
+    for _i in 0..cpus { pairs.push(Pair { clear: listener(CLEAR_PORT)?, sealed: listener(TLS_PORT)? }) }
+    start(pairs, inputs)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, Kernel, std.tasks.Tasks = std.tasks.PoolTasks } {
+        try {
+            serve(std.os.cpu_count())?
+            0
+        } catch {
+            std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("arena: $path: $kind"); 1 },
+        }
+    }
+}

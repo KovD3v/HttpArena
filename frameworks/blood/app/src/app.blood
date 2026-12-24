@@ -1,0 +1,377 @@
+/// The endpoints. `App.answer` reads one request from the front of a connection's bytes and
+/// appends its response; it touches no socket, so the cleartext and TLS paths share it.
+namespace arena
+
+pub const MAX_BODY: u64 = 16 * 1024 * 1024
+/// Longest `/delay/{ms}` accepted: one hour.
+pub const MAX_DELAY_MS: u64 = 3_600_000
+const JSON_DEPTH: u64 = 64
+const GZIP_LEVEL: u8 = 2
+const TEXT: str = "text/plain"
+const JSON: str = "application/json"
+
+@derive(std.Json)
+pub struct Rating { score: i64, count: i64 }
+
+@derive(std.Json)
+pub struct Item {
+    id: i64,
+    name: str,
+    category: str,
+    price: i64,
+    quantity: i64,
+    active: bool,
+    tags: Vec<str>,
+    rating: Rating,
+}
+
+/// One worker's endpoint state: the dataset as values, and buffers cleared before each use.
+pub struct App {
+    priv items: Vec<Item>,
+    priv date: http.DateCache,
+    priv date_line: [u8; 37],
+    priv body: std.bytes.Bytes,
+    priv json: std.bytes.Bytes,
+    priv packed: Vec<u8>,
+    priv scratch: std.compress.deflate.CompressScratch,
+}
+
+pub fn App.new(move items: Vec<Item>) -> App {
+    App {
+        items,
+        date: http.DateCache.new(),
+        date_line: [0; 37],
+        body: std.bytes.Bytes.new(),
+        json: std.bytes.Bytes.new(),
+        packed: [],
+        scratch: std.compress.deflate.CompressScratch.new(),
+    }
+}
+
+/// Refreshes the `Date` line; it is formatted again only when the second changes.
+pub fn App.tick(mut a: App, wall: std.time.Timestamp) { a.date_line = a.date.header(wall) }
+
+@derive(Copy)
+pub enum Step {
+    /// The request is incomplete: read more.
+    More,
+    /// Answered. `used` bytes are consumed; `keep` is false when the connection must close.
+    Done { used: u64, keep: bool },
+    /// The answer is due `ms` from now.
+    Wait { used: u64, keep: bool, ms: u64 },
+}
+
+priv fn reason(status: u16) -> str {
+    match status {
+        200 => "200 OK",
+        400 => "400 Bad Request",
+        404 => "404 Not Found",
+        405 => "405 Method Not Allowed",
+        413 => "413 Content Too Large",
+        431 => "431 Request Header Fields Too Large",
+        501 => "501 Not Implemented",
+        505 => "505 HTTP Version Not Supported",
+        _ => "400 Bad Request",
+    }
+}
+
+priv fn App.head(a: App, mut tx: std.bytes.Bytes, status: u16, kind: str, length: u64, keep: bool, gzip: bool) {
+    tx.push_str("HTTP/1.1 ")
+    tx.push_str(reason(status))
+    tx.push_str("\r\nContent-Length: ")
+    tx.push_u64(length)
+    tx.push_str("\r\n")
+    tx.push_bytes(a.date_line)
+    tx.push_str("Content-Type: ")
+    tx.push_str(kind)
+    if gzip { tx.push_str("\r\nContent-Encoding: gzip") }
+    if kind == JSON { tx.push_str("\r\nVary: Accept-Encoding") }
+    if !keep { tx.push_str("\r\nConnection: close") }
+    tx.push_str("\r\n\r\n")
+}
+
+pub fn App.refuse(a: App, mut tx: std.bytes.Bytes, status: u16, keep: bool) {
+    a.head(mut tx, status, TEXT, 0, keep, false)
+}
+
+@overflow(wrap)
+priv fn digits_u64(x: u64) -> u64 {
+    let n: u64 = 1
+    let v: u64 = x / 10
+    while v > 0 { n += 1; v = v / 10 }
+    n
+}
+
+priv fn App.number(a: App, mut tx: std.bytes.Bytes, x: i64, keep: bool) {
+    let size: u64 = if x < 0 { 1 + digits_u64(x.unsigned_abs()) } else { digits_u64(x.to_u64()) }
+    a.head(mut tx, 200, TEXT, size, keep, false)
+    tx.push_i64(x)
+}
+
+pub fn App.delay_done(a: App, mut tx: std.bytes.Bytes, ms: u64, keep: bool) { a.number(mut tx, ms.to_i64(), keep) }
+
+/// The integer in `b`, with an optional sign and surrounding spaces, or `None`.
+@overflow(wrap)
+priv fn int_of(b: [u8]) -> Option<i64> {
+    let i: u64 = 0
+    let n: u64 = b.len
+    while i < n && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n') { i += 1 }
+    while n > i && (b[n - 1] == ' ' || b[n - 1] == '\t' || b[n - 1] == '\r' || b[n - 1] == '\n') { n -= 1 }
+    let neg: bool = i < n && b[i] == '-'
+    if i < n && (b[i] == '-' || b[i] == '+') { i += 1 }
+    if i == n || n - i > 18 { return .None }
+    let v: i64 = 0
+    while i < n {
+        let d: u8 = b[i] - '0'
+        if d > 9 { return .None }
+        v = v * 10 + d.to_i64()
+        i += 1
+    }
+    .Some(if neg { 0 - v } else { v })
+}
+
+/// The value of query parameter `key` in `query`.
+priv fn param(query: [u8], key: [u8]) -> Option<i64> {
+    let at: u64 = 0
+    while at < query.len {
+        let end: u64 = std.bytes.find_byte(query, at, query.len, '&')
+        let pair: [u8] = query[at..end]
+        if pair.len > key.len && pair[key.len] == '=' && pair[0..key.len].eq(key) {
+            return int_of(pair[key.len + 1..pair.len])
+        }
+        at = end + 1
+    }
+    .None
+}
+
+priv fn query_of(rx: [u8], head: http.RequestHead) -> [u8] from { rx } {
+    let from: u64 = head.target.off.to_u64() + head.path_len.to_u64() + 1
+    let end: u64 = head.target.off.to_u64() + head.target.len.to_u64()
+    if from < end { rx[from..end] } else { rx[0..0] }
+}
+
+priv fn trimmed(b: [u8]) -> [u8] from { b } {
+    let from: u64 = 0
+    let to: u64 = b.len
+    while from < to && (b[from] == ' ' || b[from] == '\t') { from += 1 }
+    while to > from && (b[to - 1] == ' ' || b[to - 1] == '\t') { to -= 1 }
+    b[from..to]
+}
+
+/// Whether the request accepts gzip: a `gzip` or `*` member whose weight is not zero.
+priv fn accepts_gzip(rx: [u8], head: http.RequestHead) -> bool {
+    let span: std.bytes.Span = try { http.header(rx, head, "accept-encoding")? } catch {
+        std.NotFound {} => return false,
+    }
+    let value: [u8] = rx[span.off.to_u64()..span.off.to_u64() + span.len.to_u64()]
+    let at: u64 = 0
+    while at < value.len {
+        let end: u64 = std.bytes.find_byte(value, at, value.len, ',')
+        let semi: u64 = std.bytes.find_byte(value, at, end, ';')
+        let name: [u8] = trimmed(value[at..semi])
+        if std.bytes.eq_ignore_ascii_case(name, 0, name.len, "gzip") || name.eq(b"*") {
+            let weight: [u8] = value[semi..end]
+            let zero: bool = weight.len > 0
+            for c in weight { if c >= '1' && c <= '9' { zero = false } }
+            return !zero
+        }
+        at = end + 1
+    }
+    false
+}
+
+priv fn App.write_items(mut a: App, count: u64, m: i64) {
+    let out: std.bytes.Bytes = std.mem.replace(mut a.json, std.bytes.Bytes.new())
+    out.clear()
+    out.push_str("{\"items\":[")
+    for i in 0..count {
+        let it: view Item = a.items[i]
+        if i > 0 { out.push_byte(',') }
+        out.push_str("{\"id\":")
+        out.push_i64(it.id)
+        out.push_str(",\"name\":")
+        std.json.push_str(mut out, it.name)
+        out.push_str(",\"category\":")
+        std.json.push_str(mut out, it.category)
+        out.push_str(",\"price\":")
+        out.push_i64(it.price)
+        out.push_str(",\"quantity\":")
+        out.push_i64(it.quantity)
+        out.push_str(if it.active { ",\"active\":true,\"tags\":[" } else { ",\"active\":false,\"tags\":[" })
+        for t in 0..it.tags.len() {
+            if t > 0 { out.push_byte(',') }
+            std.json.push_str(mut out, it.tags[t])
+        }
+        out.push_str("],\"rating\":{\"score\":")
+        out.push_i64(it.rating.score)
+        out.push_str(",\"count\":")
+        out.push_i64(it.rating.count)
+        out.push_str("},\"total\":")
+        out.push_i64(std.i64.wrapping_mul(std.i64.wrapping_mul(it.price, it.quantity), m))
+        out.push_byte('}')
+    }
+    out.push_str("],\"count\":")
+    out.push_u64(count)
+    out.push_byte('}')
+    a.json = move out
+}
+
+priv fn App.items_reply(mut a: App, rx: [u8], head: http.RequestHead, count: u64, mut tx: std.bytes.Bytes) {
+    a.write_items(count, param(query_of(rx, head), b"m") ?? 1)
+    if accepts_gzip(rx, head) {
+        a.packed.clear()
+        let n: u64 = std.compress.gzip.compress_level_with_scratch_into(a.json, GZIP_LEVEL, mut a.scratch, mut a.packed)
+        a.head(mut tx, 200, JSON, n, head.keep_alive, true)
+        tx.push_bytes(a.packed)
+    } else {
+        a.head(mut tx, 200, JSON, a.json.len(), head.keep_alive, false)
+        tx.push_bytes(a.json)
+    }
+}
+
+/// Writes `v` with every array reversed and then rotated right by `k`.
+priv fn write_turned(v: std.json.Value, k: u64, mut out: std.bytes.Bytes) {
+    match v {
+        .Null => out.push_str("null"),
+        .Bool { value } => out.push_str(if value { "true" } else { "false" }),
+        .Number { value } => write_number(value.text, mut out),
+        .Str { value } => std.json.push_str(mut out, value),
+        .List { items } => {
+            let n: u64 = items.len()
+            out.push_byte('[')
+            for i in 0..n {
+                if i > 0 { out.push_byte(',') }
+                // Slot i holds the reversed array's element (i - k) mod n.
+                let r: u64 = (i + n - k % n) % n
+                write_turned(items[n - 1 - r], k, mut out)
+            }
+            out.push_byte(']')
+        },
+        .Object { keys, values } => {
+            out.push_byte('{')
+            for i in 0..keys.len() {
+                if i > 0 { out.push_byte(',') }
+                std.json.push_str(mut out, keys[i])
+                out.push_byte(':')
+                write_turned(values[i], k, mut out)
+            }
+            out.push_byte('}')
+        },
+    }
+}
+
+/// Reads the number and writes its value: an integer stays one, anything else is the same double.
+priv fn write_number(text: str, mut out: std.bytes.Bytes) {
+    if int_of(text) is .Some(i) { out.push_i64(i) }
+    else {
+        let x: f64 = std.num.parse_f64(text) ?? 0.0
+        out.push_str(std.json.encode<f64>(x))
+    }
+}
+
+priv fn App.turn_reply(mut a: App, rx: [u8], head: http.RequestHead, body: [u8], mut tx: std.bytes.Bytes) {
+    let k: i64 = param(query_of(rx, head), b"k") ?? 0
+    let parsed: Option<std.json.Value> = try { .Some(std.json.decode_value_bytes(body, JSON_DEPTH)?) } catch {
+        std.json.Bad { .. } => .None,
+    }
+    if k < 0 || parsed is .None {
+        a.refuse(mut tx, 400, head.keep_alive)
+        return
+    }
+    if parsed is .Some(v) {
+        a.json.clear()
+        write_turned(v, k.to_u64(), mut a.json)
+        a.head(mut tx, 200, JSON, a.json.len(), head.keep_alive, false)
+        tx.push_bytes(a.json)
+    }
+}
+
+/// Answers the request at the front of `rx` into `tx`.
+pub fn App.answer(mut a: App, rx: [u8], mut tx: std.bytes.Bytes) -> Step {
+    let scan: u64 = 0
+    match http.next_head(rx, mut scan) {
+        .More => .More,
+        .Refused { status, at: _ } => {
+            a.refuse(mut tx, status, false)
+            .Done { used: rx.len, keep: false }
+        },
+        .Whole { head, end } => {
+            if head.chunked {
+                let body: std.bytes.Bytes = std.mem.replace(mut a.body, std.bytes.Bytes.new())
+                body.clear()
+                let dec: http.ChunkedDecoder = http.ChunkedDecoder.new()
+                let used: Option<u64> = try { .Some(dec.feed_bounded(rx[end..rx.len], mut body, MAX_BODY)?) } catch {
+                    http.BadReply { .. } => .None,
+                    http.BodyTooLarge { .. } => .None,
+                }
+                let step: Step = if used is .Some(n) {
+                    if dec.is_done() { a.route(rx, head, body, end + n, mut tx) } else { .More }
+                } else {
+                    a.refuse(mut tx, 400, false)
+                    .Done { used: rx.len, keep: false }
+                }
+                a.body = move body
+                step
+            } else if head.content_length > MAX_BODY {
+                a.refuse(mut tx, 413, false)
+                .Done { used: rx.len, keep: false }
+            } else if rx.len - end < head.content_length {
+                .More
+            } else {
+                let stop: u64 = end + head.content_length
+                a.route(rx, head, rx[end..stop], stop, mut tx)
+            }
+        },
+    }
+}
+
+priv fn App.route(mut a: App, rx: [u8], head: http.RequestHead, body: [u8], used: u64, mut tx: std.bytes.Bytes) -> Step {
+    let path: [u8] = http.path_bytes(rx, head)
+    let keep: bool = head.keep_alive
+    let get: bool = head.method is .Get
+    let post: bool = head.method is .Post
+    if path.eq(b"/baseline11") {
+        if !get && !post { a.refuse(mut tx, 405, keep); return .Done { used, keep } }
+        let query: [u8] = query_of(rx, head)
+        let extra: Option<i64> = if post && body.len > 0 { int_of(body) } else { .Some(0) }
+        if param(query, b"a") is .Some(x) {
+            if param(query, b"b") is .Some(y) {
+                if extra is .Some(z) {
+                    a.number(mut tx, std.i64.wrapping_add(std.i64.wrapping_add(x, y), z), keep)
+                    return .Done { used, keep }
+                }
+            }
+        }
+        a.refuse(mut tx, 400, keep)
+        return .Done { used, keep }
+    }
+    if get && path.starts_with(b"/delay/") {
+        if int_of(path[7..path.len]) is .Some(ms) {
+            if ms > 0 && ms.to_u64() <= MAX_DELAY_MS { return .Wait { used, keep, ms: ms.to_u64() } }
+            if ms == 0 { a.number(mut tx, 0, keep); return .Done { used, keep } }
+        }
+        a.refuse(mut tx, 400, keep)
+        return .Done { used, keep }
+    }
+    if get && path.starts_with(b"/json/") {
+        if int_of(path[6..path.len]) is .Some(count) {
+            if count >= 0 {
+                a.items_reply(rx, head, std.num.min(count.to_u64(), a.items.len()), mut tx)
+                return .Done { used, keep }
+            }
+        }
+        a.refuse(mut tx, 400, keep)
+        return .Done { used, keep }
+    }
+    if post && path.eq(b"/json") {
+        a.turn_reply(rx, head, body, mut tx)
+        return .Done { used, keep }
+    }
+    if post && path.eq(b"/echo") {
+        a.head(mut tx, 200, "application/octet-stream", body.len, keep, false)
+        tx.push_bytes(body)
+        return .Done { used, keep }
+    }
+    a.refuse(mut tx, 404, keep)
+    .Done { used, keep }
+}

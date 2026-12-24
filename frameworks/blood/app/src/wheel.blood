@@ -1,0 +1,119 @@
+/// A hashed timing wheel over connection indexes: O(1) add, cancel and expiry. A deadline is
+/// rounded up to the next tick, so a wait never ends early.
+namespace arena
+
+pub const NIL: u32 = 0xffff_ffff
+/// One tick is 2^16 ns, 65.5 us.
+pub const TICK_SHIFT: u64 = 16
+pub const WHEEL_SLOTS: u64 = 4096
+
+@derive(Copy)
+pub struct Link { pub next: u32, pub prev: u32, pub due: u64 }
+
+pub fn Link.idle() -> Link { Link { next: NIL, prev: NIL, due: 0 } }
+
+pub struct Wheel {
+    priv heads: Vec<u32>,
+    priv links: Vec<Link>,
+    priv tick: u64,
+    priv count: u64,
+}
+
+pub fn Wheel.new(now: u64) -> Wheel {
+    Wheel { heads: Vec.filled(WHEEL_SLOTS, NIL), links: [], tick: now >> TICK_SHIFT, count: 0 }
+}
+
+pub fn Wheel.is_empty(w: Wheel) -> bool { w.count == 0 }
+
+/// Arms `id` to fire at the first tick at or after `now + delay_ns`.
+pub fn Wheel.add(mut w: Wheel, id: u32, now: u64, delay_ns: u64) {
+    let due: u64 = ((now + delay_ns) >> TICK_SHIFT) + 1
+    let i: u64 = id.to_u64()
+    while w.links.len() <= i { w.links.push(Link.idle()) }
+    if w.count == 0 { w.tick = now >> TICK_SHIFT }
+    let slot: u64 = due % WHEEL_SLOTS
+    let head: u32 = w.heads[slot]
+    w.links[i] = Link { next: head, prev: NIL, due }
+    if head != NIL { w.links[head.to_u64()].prev = id }
+    w.heads[slot] = id
+    w.count += 1
+}
+
+/// Disarms `id`. A timer that is not armed (`due == 0`) is left alone.
+pub fn Wheel.cancel(mut w: Wheel, id: u32) {
+    let i: u64 = id.to_u64()
+    if i >= w.links.len() { return }
+    let l: Link = w.links[i]
+    if l.due == 0 { return }
+    if l.prev == NIL { w.heads[l.due % WHEEL_SLOTS] = l.next } else { w.links[l.prev.to_u64()].next = l.next }
+    if l.next != NIL { w.links[l.next.to_u64()].prev = l.prev }
+    w.links[i] = Link.idle()
+    w.count -= 1
+}
+
+/// Moves every timer due by `now` into `fired`.
+pub fn Wheel.expire(mut w: Wheel, now: u64, mut fired: Vec<u32>) {
+    let to: u64 = now >> TICK_SHIFT
+    if w.count == 0 || to <= w.tick { return }
+    let steps: u64 = std.num.min(to - w.tick, WHEEL_SLOTS)
+    let t: u64 = to - steps + 1
+    while t <= to && w.count > 0 {
+        let id: u32 = w.heads[t % WHEEL_SLOTS]
+        while id != NIL {
+            let l: Link = w.links[id.to_u64()]
+            if l.due <= to {
+                w.cancel(id)
+                fired.push(id)
+            }
+            id = l.next
+        }
+        t += 1
+    }
+    w.tick = to
+}
+
+/// Nanoseconds until the next occupied slot, at most one turn of the wheel.
+pub fn Wheel.wait_ns(w: Wheel, now: u64) -> Option<u64> {
+    if w.count == 0 { return .None }
+    for step in 1..=WHEEL_SLOTS {
+        let t: u64 = w.tick + step
+        if w.heads[t % WHEEL_SLOTS] != NIL {
+            let at: u64 = t << TICK_SHIFT
+            return .Some(if at > now { at - now } else { 0 })
+        }
+    }
+    .None
+}
+
+test "a timer never fires early and fires once" {
+    let w: Wheel = Wheel.new(1_000_000)
+    let fired: Vec<u32> = []
+    w.add(3, 1_000_000, 10_000_000)
+    w.expire(10_999_999, mut fired)
+    assert fired.len() == 0
+    w.expire(11_000_000 + (2 << TICK_SHIFT), mut fired)
+    assert fired.len() == 1 && fired[0] == 3
+    w.expire(90_000_000, mut fired)
+    assert fired.len() == 1 && w.is_empty()
+}
+
+test "cancel unlinks from the middle of a slot" {
+    let w: Wheel = Wheel.new(0)
+    let fired: Vec<u32> = []
+    for id in 0u32..3u32 { w.add(id, 0, 5_000_000) }
+    w.cancel(1)
+    w.cancel(1)
+    w.expire(6_000_000, mut fired)
+    assert fired.len() == 2 && !fired.contains(1)
+}
+
+test "a wait longer than one turn stays armed" {
+    let w: Wheel = Wheel.new(0)
+    let fired: Vec<u32> = []
+    w.add(0, 0, 1_000_000_000)
+    w.expire(500_000_000, mut fired)
+    w.expire(999_999_999, mut fired)
+    assert fired.len() == 0
+    w.expire(1_001_000_000, mut fired)
+    assert fired.len() == 1
+}

@@ -1,0 +1,37 @@
+/// The eight Linux calls the event loop makes, on raw descriptors: a worker keeps a
+/// connection's `i32` in its own table and closes it exactly once.
+namespace arena
+
+pub shareable extern service Kernel {
+    fn recv(fd: i32, mut buf: [u8], flags: i32) -> i64 fails { std.os.Errno } = "recv";
+    fn send(fd: i32, buf: [u8], flags: i32) -> i64 fails { std.os.Errno } = "send";
+    fn close(fd: i32) -> i32 = "close";
+    fn accept4(fd: i32, addr: u64, len: u64, flags: i32) -> i32 fails { std.os.Errno } = "accept4";
+    fn epoll_create1(flags: i32) -> i32 fails { std.os.Errno } = "epoll_create1";
+    fn epoll_ctl(ep: i32, op: i32, fd: i32, @ptr event: [u32]) -> i32 fails { std.os.Errno } = "epoll_ctl";
+    fn epoll_pwait(ep: i32, @ptr mut events: [u32], max: i32, timeout_ms: i32, mask: u64) -> i32 fails { std.os.Errno } = "epoll_pwait";
+    fn epoll_pwait2(ep: i32, @ptr mut events: [u32], max: i32, @ptr timeout: Option<[i64]>, mask: u64) -> i32 fails { std.os.Errno } = "epoll_pwait2";
+}
+
+pub const EPOLLIN: u32 = 1
+pub const EPOLLOUT: u32 = 4
+pub const EPOLLET: u32 = 0x8000_0000
+pub const MSG_NOSIGNAL: i32 = 0x4000
+/// `SOCK_NONBLOCK | SOCK_CLOEXEC`.
+pub const ACCEPT_FLAGS: i32 = 0x80800
+pub const MAX_EVENTS: u64 = 256
+
+/// `struct epoll_event` is packed on x86-64 (12 bytes) and not on arm64 (16 bytes).
+/// Returns (words per event, word holding `data`).
+pub fn event_shape(arch: std.os.CpuArch) -> (u64, u64) {
+    match arch {
+        .X86_64 => (3, 1),
+        .Aarch64 => (4, 2),
+    }
+}
+
+pub fn watch(ep: i32, fd: i32, events: u32, token: u32, data_word: u64) needs { Kernel } fails { std.os.Errno } {
+    let event: [u32; 4] = [events, 0, 0, 0]
+    event[data_word] = token
+    let _ = Kernel.epoll_ctl(ep, 1, fd, event)?
+}
