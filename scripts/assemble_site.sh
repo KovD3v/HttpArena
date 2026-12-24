@@ -22,6 +22,7 @@ cd "$site"
 
 cp generated/index.html "$out/index.html"                                  # the board with its default view pre-rendered into #rows (leaderboard/index.html is the source)
 cp leaderboard/data.js "$out/data.js"
+cp leaderboard/details.js "$out/details.js"                                 # what each entry says about itself, loaded by the board when one is opened
 if [ -d leaderboard/rounds ]; then cp -r leaderboard/rounds "$out/rounds"; fi       # archived rounds, loaded by the board on ?round=<id>
 cp leaderboard/search.js "$out/search.js"                                   # plain-text Knowledge Base index for the board's page search
 if [ "$logs" = 1 ]; then cp -r static/logs "$out/logs"; fi                  # run logs, served at /logs/
@@ -42,4 +43,5 @@ cp -r generated/board "$out/board"                                          # th
 cp generated/board.js "$out/board.js"                                       # the board's script, which all of those pages share
 if [ -f generated/og.png ]; then cp generated/og.png "$out/og.png"; fi      # social card for the board; the other pages' ride along in their folders
 
+node "$scripts/minify_site.mjs" "$out"                                      # the site's own scripts and styles without comments and whitespace (npm ci --prefix scripts, for esbuild)
 node "$scripts/precompress_site.mjs" "$out"                                 # a {name}.br beside every text file, which the lambda sends to clients that take br

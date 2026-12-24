@@ -54,7 +54,7 @@ kept too.
 The server compresses what it sends on the fly, at Brotli's fastest: data.js went out as 280 KB.
 So `assemble_site.sh` lays a copy beside every text file of 1 KB or more, `{path}.br`, compressed
 at the best quality by `scripts/precompress_site.mjs` (Node's zlib, nothing to install) - data.js
-is about 140 KB so, the board 10 KB instead of 14 - wherever that makes it 10% smaller. The copies
+is about 130 KB so, the board 10 KB instead of 14 - wherever that makes it 10% smaller. The copies
 are files of the site like any other: kept by their SHA-256, sent when they changed (the output is
 the same for the same file, so a publish of the same site sends nothing), deleted when the site no
 longer has them. A client that takes `br` gets the copy for the path it asked for, with its own
@@ -64,6 +64,16 @@ as it is: the site is no tree of files but paths naming content, and a folder an
 `index.html`, which `Assets` leave to others - the board at `/` among them. Compressing in the
 lambda instead, in the background the first time a file is asked for, was tried and dropped: the
 publish has the time, and the first visitor after it gets the copy already.
+
+Before that, `scripts/minify_site.mjs` takes the comments and whitespace out of the site's own
+scripts and styles (`board.js` and `assets/`, not `assets/vendor/`): board.js goes out as 34 KB
+instead of 54, sr.css as 28 instead of 38. It uses esbuild, the one package the site's build
+installs - pinned in `scripts/package-lock.json`, installed by the workflow in a step that has no
+secrets. Without it a local build keeps the files as they are; in CI it fails.
+
+The board waits for data.js, so what it shows only of an opened entry - its description - is in
+`details.js`, loaded with the first sign of interest in an entry. The numbers stay in data.js:
+the popups and the change from one view to another draw from them at once.
 
 ## Results are snapshots, kept with their history
 

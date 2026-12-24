@@ -111,9 +111,9 @@
           </div>
           <button class="fw-btn a3d-btn" id="a3dBtn" type="button"
                   data-tip="The aisle in 3D: the whole screen, every cabinet and unit as they stand. Drag to look around, click a unit to pull it out."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.8 8.5 4.6v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="m3.5 7.4 8.5 4.7 8.5-4.7M12 12.1v9.1"/></svg><span>3D aisle</span></button>
-          <button class="fw-btn heat-btn" id="heatBtn" type="button" aria-pressed="false"
+          <button class="fw-btn heat-btn" id="heatBtn" type="button" aria-pressed="false" aria-label="Thermal camera"
                   data-tip="Thermal camera: colour every panel and bay by its score as a share of that column’s leader, instead of printing the number. For reading the shape of the rack at a glance; the figures stay in the hover popup."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v8"/></svg><span>Thermal camera</span></button>
-          <a class="fw-btn cmp-btn" href="/compare/all/" data-tip="Put any two entries side by side - every profile they both run, requests per second, p99 and the delta. Any two, in any language."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13"/><path d="m14 5 3 3-3 3"/><path d="M20 16H7"/><path d="m10 13-3 3 3 3"/></svg><span>Head to Head Comparison</span></a>
+          <a class="fw-btn cmp-btn" href="/compare/all/" aria-label="Head to Head Comparison" data-tip="Put any two entries side by side - every profile they both run, requests per second, p99 and the delta. Any two, in any language."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13"/><path d="m14 5 3 3-3 3"/><path d="M20 16H7"/><path d="m10 13-3 3 3 3"/></svg><span>Head to Head Comparison</span></a>
         </div>
         </div>
         <div class="heatkey" id="heatKey" style="display:none"></div>
@@ -201,7 +201,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   var D = window.LB_DATA;
   if(D && ROUND_ID && window.LB_ROUND){
     D = Object.assign({}, D, { current: window.LB_ROUND.current, profiles: window.LB_ROUND.profiles,
-      results: window.LB_ROUND.results, runmeta: window.LB_ROUND.runmeta, achievements: window.LB_ROUND.achievements||{} });
+      results: window.LB_ROUND.results, runmeta: window.LB_ROUND.runmeta });
   } else { ROUND_ID=''; }
   // The copy under the board is pre-rendered from the current round, so it
   // would describe the wrong machine and ranking under an archived one.
@@ -492,7 +492,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   function tlsCheckBadge(fw){
     var m = D.meta[fw];
     if(!m || m.tlsCheck !== 'pass' || !h1View()) return '';
-    return '<span class="tlssec" data-tip="'+esc(TLS_CHECK_TIP)+'" aria-label="TLS hardened">'
+    return '<span class="tlssec" role="img" data-tip="'+esc(TLS_CHECK_TIP)+'" aria-label="TLS hardened">'
          + '<svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">'
          + '<path fill="currentColor" d="M12 1.5 3.8 4.9v6.2c0 5 3.5 9.7 8.2 11.4 4.7-1.7 8.2-6.4 8.2-11.4V4.9z"/>'
          + '<path fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round" d="m12 6.6 1.6 3.4 3.6.5-2.6 2.6.6 3.7-3.2-1.8-3.2 1.8.6-3.7-2.6-2.6 3.6-.5z"/>'
@@ -672,6 +672,29 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
   // URL segment for an entry's own page under /frameworks/. Must stay in step
   // with _slug() in gen_leaderboard_data.py, which is what names the directory.
   function slugOf(fw){ return String(fw).replace(/[^A-Za-z0-9._-]+/g,'-').replace(/^-|-$/g,'').toLowerCase() || 'unnamed'; }
+  // What each entry says about itself is shown only once the entry is opened, so it
+  // is not part of data.js: details.js (written beside it by gen_leaderboard_data.py)
+  // is loaded on the first sign of interest in an entry - the pointer over it, or a
+  // finger or the pen down on it - and is mostly there by the time it opens. An opened
+  // entry leaves an empty [data-desc] for its text (hidden while empty, sr.css).
+  var _detailsReq=null;
+  function ensureDetails(){
+    if(window.LB_DETAILS || _detailsReq) return;
+    _detailsReq=document.createElement('script'); _detailsReq.src=ROOT+'details.js';
+    _detailsReq.onload=fillDescs;
+    _detailsReq.onerror=function(){ _detailsReq=null; };   // the next entry opened tries again
+    document.head.appendChild(_detailsReq);
+  }
+  function fillDescs(){
+    var ps=document.querySelectorAll('[data-desc]:empty'); if(!ps.length) return;
+    if(!window.LB_DETAILS){ ensureDetails(); return; }
+    Array.prototype.forEach.call(ps, function(p){ p.textContent=window.LB_DETAILS[p.getAttribute('data-desc')]||''; });
+  }
+  function initDetails(){
+    function near(e){ if(e.target.closest && e.target.closest('[data-fw-row]')) ensureDetails(); }
+    ['rows','rack'].forEach(function(id){ var el=document.getElementById(id); if(!el) return;
+      el.addEventListener('pointerover', near, {passive:true}); el.addEventListener('pointerdown', near, {passive:true}); });
+  }
   function openModal(fw){
     var m=D.meta[fw]||{}, lang=langOf(fw)||m.language||'', c=lc(lang), t=m.type||'emerging', dir=m.dir||fw;
     var impl='https://github.com/MDA2AV/HttpArena/tree/main/frameworks/'+encodeURIComponent(dir);
@@ -680,7 +703,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       + '<div class="modal-h"><span class="dot" style="background:'+c.accent+'"></span><h3>'+esc(fw)+'</h3>'+tlsCheckBadge(fw)+'<span class="badge b-'+t+'" data-tip="'+esc(typeTip(t))+'">'+typeAbbr(t)+'</span>'+tunedPill(fw)+'</div>'
       + '<div class="modal-meta">'+esc([lang, m.engine, typeAbbr(t), modeOf(fw)==='tuned'?'tuned':'',
           cmpDecl(fw)&&CMP_TYPES.indexOf(t)>=0 ? 'completeness '+(4-cmpMissing(fw).length)+'/4' : ''].filter(Boolean).join(' · '))+'</div>';
-    if(m.desc) h+='<p class="modal-desc">'+esc(m.desc)+'</p>';
+    h+='<p class="modal-desc" data-desc="'+esc(fw)+'"></p>';
     h+=strengthHtml(fw);
     h+='<div class="modal-links">';
     h+='<a href="/frameworks/'+encodeURIComponent(slugOf(fw))+'/"><span>Results page</span><span>→</span></a>';
@@ -693,6 +716,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     }
     h+='</div></div>';
     var mod=document.getElementById('modal'); mod.innerHTML=h; mod.classList.add('open');
+    fillDescs();
   }
   function closeModal(){ var m=document.getElementById('modal'); if(m){ m.classList.remove('open'); m.innerHTML=''; } }
   function initModal(){
@@ -2714,7 +2738,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
       + '<a href="'+impl+'" target="_blank" rel="noopener"><span>Benchmark implementation</span><span>↗</span></a>'
       + '<a href="/compare/all/#'+encodeURIComponent(fw)+'"><span>Put it on the bench against another</span><span>→</span></a>'
       + '</div>'
-      + (m.desc?'<p class="tag-desc">'+esc(m.desc)+'</p>':'');
+      + '<p class="tag-desc" data-desc="'+esc(fw)+'"></p>';
     h+='</div><div class="sheet">'+strengthHtml(fw);
     if(comp && row && row.r){
       var r=row.r, M=row.M;
@@ -3050,6 +3074,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     var shares={}; if(!comp) units.forEach(function(u){ var r=by[u.fw]&&by[u.fw].r; if(r) shares[u.fw]=(r.rps||0)/(M.maxRps||1); });
     RACK.view={comp:comp, M:M, by:by, order:units.map(function(u){ return u.fw; }), label:label, share:shares};
     renderSortCtl(sortOpts);
+    fillDescs();
   }
   function initRack(){
     var rack=document.getElementById('rack'); if(!rack) return;
@@ -3165,7 +3190,7 @@ document.addEventListener('DOMContentLoaded', function lbBoot(){
     +'<div><b>Patch panel</b>The strip above the first unit names every column. Press a port to sort by it.</div>'
     +'<div><b>Pull handle</b>Press a unit to slide it out on its rails: every number, the run logs, Spec, Resilience, medals and the link to its results page.</div>'; });
   }
-  initRail(); initLegend(); initTips(); init3d(); initSpecPanel(); initHeat(); initModal(); initRack(); initDocLinks(); initSearchHelp(); initRounds(); initTheme(); initNavSearch(); hw(); buildNav(); renderHead(); render();
+  initRail(); initLegend(); initTips(); init3d(); initSpecPanel(); initHeat(); initModal(); initDetails(); initRack(); initDocLinks(); initSearchHelp(); initRounds(); initTheme(); initNavSearch(); hw(); buildNav(); renderHead(); render();
   (function(){ var b=document.getElementById('brandHome'); if(b) b.onclick=function(e){ e.preventDefault(); pickScope('h1'); }; })();
   window.addEventListener(VIEWS ? 'popstate' : 'hashchange', function(){ restoreFromHash(!!VIEWS); buildNav(); renderHead(); render(); });
   var _rz; window.addEventListener('resize', function(){ clearTimeout(_rz); _rz=setTimeout(function(){ if(state.view==='profile') render(); else if(state.view==='composite'){ syncTopScroll(); if(FLOAT.measure){ FLOAT.measure(); floatCheck(); } } }, 150); });

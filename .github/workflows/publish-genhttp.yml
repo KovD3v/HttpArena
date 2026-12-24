@@ -45,6 +45,11 @@ jobs:
         continue-on-error: true
         run: python3 -m pip install --quiet --disable-pip-version-check 'pillow==11.3.0'
 
+      # What scripts/minify_site.mjs needs. Here and not in the publish step, which has the
+      # secrets, and without the packages' install scripts.
+      - name: Install esbuild
+        run: npm ci --prefix scripts --ignore-scripts --no-audit --no-fund
+
       - name: Generate the site
         run: python3 scripts/gen_leaderboard_data.py
 

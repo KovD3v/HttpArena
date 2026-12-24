@@ -1,0 +1,9 @@
+{
+  "name": "httparena-site-build",
+  "private": true,
+  "description": "What scripts/minify_site.mjs needs to build the site",
+  "type": "commonjs",
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

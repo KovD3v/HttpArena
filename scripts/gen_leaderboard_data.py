@@ -46,6 +46,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "site" / "data"
 DOCS = ROOT / "site" / "content" / "docs"
 OUT = ROOT / "site" / "leaderboard" / "data.js"
+DETAILS_OUT = OUT.parent / "details.js"
 
 # Benchmark catalog. Each profile:
 #   id, label, category, blurb,
@@ -925,7 +926,15 @@ _NAV_JS = ("<script>document.querySelectorAll('.nav-grp-h .caret').forEach(funct
 _THEME_TOGGLE = '<script src="/assets/sr/sr.js"></script>'
 
 
-_CSS_LINK = '<link rel="stylesheet" href="/assets/sr/sr.css">'
+# The face nearly all text is set in. The stylesheet names it, so without the hint it
+# is asked for only once that has arrived, and swapping it in lays the page out a second
+# time - on the board the whole table. Only this one: the others are 58 KB more that
+# compete with the stylesheet, and on a slow connection the first paint comes 0.3s later.
+# A font is fetched with CORS even from its own origin: without crossorigin the browser
+# would load it twice.
+_BARE_CSS_LINK = '<link rel="stylesheet" href="/assets/sr/sr.css">'
+_CSS_LINK = (_BARE_CSS_LINK
+             + '<link rel="preload" href="/assets/sr/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>')
 
 # ── hardware, as markup ──────────────────────────────────────────────────────
 # The generated pages keep the live site's text word for word, so the hardware
@@ -958,6 +967,9 @@ def check_404_header():
     if _header("404") not in page:
         raise SystemExit("gen: the header in site/root/404.html no longer matches the board's chrome - "
                          "write it again from _header(\"404\")")
+    if _CSS_LINK not in page:
+        raise SystemExit("gen: site/root/404.html does not load the stylesheet and font as the other pages do - "
+                         "copy _CSS_LINK into its head")
 
 
 def _doc_page(did, title, body_html, tree, seo_title="", description="",
@@ -2101,8 +2113,25 @@ def js_payload(name, payload):
     return f"window.{name} = JSON.parse('" + body.replace("\\", "\\\\").replace("'", "\\'") + "');\n"
 
 
+def write_board_data(payload):
+    """data.js, which the board loads before it draws anything, and details.js.
+
+    Every visitor waits for data.js, so what the board does not draw from stays
+    out of it: the medals, which only the entries' own pages show, and what each
+    entry says about itself, which the board shows once an entry is opened and
+    loads then, from details.js. data.json still has all of it."""
+    details = {fw: m["desc"] for fw, m in payload["meta"].items() if m.get("desc")}
+    board = {k: v for k, v in payload.items() if k != "achievements"}
+    board["meta"] = {fw: {k: v for k, v in m.items() if k != "desc"}
+                     for fw, m in payload["meta"].items()}
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(js_payload("LB_DATA", board))
+    DETAILS_OUT.write_text(js_payload("LB_DETAILS", details))
+    return len(details)
+
+
 def write_data_json(payload):
-    """The same document data.js assigns to window.LB_DATA, as plain JSON.
+    """Everything data.js and details.js hold, and the medals, as plain JSON.
 
     data.js is a script and can only be consumed by running it; this is the file
     the Dataset node above points at, and the one anybody scripting against the
@@ -2705,6 +2734,8 @@ def _board_page(path, title, desc, og_title, og_desc, og_url, graph, cat, h1, bl
     GEN.mkdir(parents=True, exist_ok=True)
     (GEN / "board.js").write_text(script, encoding="utf-8")
     out = (before + '<script defer src="/data.js"></script>\n<script defer src="/board.js"></script>\n</body>' + after)
+
+    out = once(out, _BARE_CSS_LINK, _CSS_LINK, "stylesheet link")
 
     # The theme has to be applied before the first paint. Every other page this
     # generator writes inlines _THEME_INIT in its head; the board did not need it
@@ -5392,7 +5423,7 @@ def main():
                "profiles": profiles, "results": results, "runmeta": runmeta, "docs": docs_tree,
                "achievements": achievements, "rounds": build_rounds()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(js_payload("LB_DATA", payload))
+    n_details = write_board_data(payload)
     write_round_payloads(payload["rounds"]["archived"])
 
     # Docs are pre-rendered to real /docs/<id>/ pages (SEO); the SPA links out to
@@ -5451,6 +5482,8 @@ def main():
     n_rows = sum(len(v) for v in results.values())
     print(f"wrote {OUT.relative_to(ROOT)} - {len(profiles)} profiles, "
           f"{len(results)} views, {n_rows} rows, {OUT.stat().st_size // 1024} KB")
+    print(f"wrote {DETAILS_OUT.relative_to(ROOT)} - {n_details} descriptions, "
+          f"{DETAILS_OUT.stat().st_size // 1024} KB")
     print(f"wrote {DOCS_OUT.relative_to(ROOT)}/ - {n_pages} static doc pages")
     print(f"wrote {(OUT.parent / 'search.js').relative_to(ROOT)} - {n_search} indexed pages, {search_bytes // 1024} KB")
     print(f"wrote {SPONSORS_OUT.relative_to(ROOT)}/ - {n_sponsors} sponsors")

@@ -8,7 +8,7 @@
   out at the commit `api/site` names, with `Access-Control-Allow-Origin: *`.
 - Visitors always get the newest results: every answer but a font is `Cache-Control: no-cache`, and
   asked for again with its ETag it is 304. Fonts are `max-age=31536000`. A client that takes `br`
-  gets the `{path}.br` copy `assemble_site.sh` laid beside the file (data.js about 140 KB), which
+  gets the `{path}.br` copy `assemble_site.sh` laid beside the file (data.js about 130 KB), which
   decompresses to exactly the file; the others get the file, compressed by the server.
 - Publishing the same site twice sends nothing the second time; content no longer named by the
   site or the one before it is deleted.
