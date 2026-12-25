@@ -6,6 +6,9 @@ An HTTP/1.1 server for HttpArena written in [Blood](https://github.com/anomalyco
 - **Loop:** one worker per CPU. Each has its own `SO_REUSEPORT` listeners on 8080 (cleartext) and
   8081 (TLS 1.3), an edge-triggered epoll set, and a timer wheel for `/delay/{ms}`. Workers share
   nothing.
+- **New TLS connections:** a handshake costs a signature, far more than a request. New handshakes
+  wait in a queue behind connections that are open or already signed, and at least one runs each
+  turn of the loop, so a burst of them does not hold up requests.
 - **Memory:** read, response and TLS buffers belong to the worker. A connection has a buffer of its
   own only while a request is incomplete or a response is unsent.
 - **Per request:** every response is parsed, computed, serialised and compressed when it is asked

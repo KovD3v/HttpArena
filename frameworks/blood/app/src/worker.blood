@@ -9,6 +9,9 @@ const RECV_BYTES: u64 = 65_536
 const MAX_HELD: u64 = MAX_BODY + RECV_BYTES
 /// A shared buffer grown past this by one large body is released after the turn.
 const KEEP_BYTES: u64 = 1_048_576
+/// Time one turn of the loop gives to handshakes while requests may be waiting. A handshake costs
+/// a signature, about a hundred times an ordinary request, and at least one runs each turn.
+const GREET_NS: u64 = 250_000
 const CLEAR_TOKEN: u32 = 0
 const TLS_TOKEN: u32 = 1
 const FIRST_CONN: u32 = 2
@@ -24,6 +27,10 @@ pub struct Conn {
     /// Close once everything queued is sent.
     closing: bool = false,
     waiting: bool = false,
+    /// In `Worker.knocking`.
+    knocking: bool = false,
+    /// The handshake's signature is sent: what is left of it is cheap.
+    signed: bool = false,
     wait_keep: bool = false,
     wait_ms: u32 = 0,
     sent: u64 = 0,
@@ -60,6 +67,9 @@ pub struct Worker {
     wheel: Wheel,
     greeting: Vec<Greeting>,
     open: Vec<Open>,
+    /// Connections with a new handshake to answer, oldest first from `knocked` on.
+    knocking: Vec<u32>,
+    knocked: u64,
 }
 
 priv fn Worker.forget_peer(mut w: Worker, kind: Kind, peer: u32) {
@@ -196,6 +206,7 @@ priv fn Worker.take_sealed(mut w: Worker, id: u32, data: [u8], server: view tls.
             },
             .Some(p) => match move p {
                 .NeedMore { hs: again } => {
+                    if !turn.wire.is_empty() { w.conns[i].signed = true }
                     w.conns[i].peer = w.greeting.len_linear().to_u32()
                     w.greeting.push_linear(Greeting { owner: id, hs: again, rx: move rx })
                     return true
@@ -345,6 +356,38 @@ priv fn Worker.ready(mut w: Worker, id: u32, server: view tls.TlsServer, mut tur
     }
 }
 
+/// Puts a new handshake off until everyone else is served. One whose signature is sent is not put
+/// off: its client counts it as open, and its first request may be here already.
+priv fn Worker.serve(mut w: Worker, id: u32, server: view tls.TlsServer, mut turn: Turn) needs { Kernel, std.sys.Clock } {
+    let i: u64 = id.to_u64()
+    if i >= w.conns.len() || !(w.conns[i].kind is .Greeting) || w.conns[i].signed { w.ready(id, server, mut turn); return }
+    if w.conns[i].knocking { return }
+    w.conns[i].knocking = true
+    w.knocking.push(id)
+}
+
+/// Moves waiting handshakes on, oldest first, until `GREET_NS` is spent.
+priv fn Worker.greet(mut w: Worker, server: view tls.TlsServer, mut turn: Turn) needs { Kernel, std.sys.Clock } {
+    if w.knocking.is_empty() { return }
+    let from: u64 = std.sys.Clock.now()
+    while w.knocked < w.knocking.len() {
+        let id: u32 = w.knocking[w.knocked]
+        w.knocked += 1
+        w.conns[id.to_u64()].knocking = false
+        w.ready(id, server, mut turn)
+        if std.sys.Clock.now() - from >= GREET_NS { break }
+    }
+    if w.knocked == w.knocking.len() {
+        w.knocking = []
+        w.knocked = 0
+    } else if w.knocked >= 1024 && w.knocked * 2 >= w.knocking.len() {
+        let rest: Vec<u32> = []
+        for k in w.knocked..w.knocking.len() { rest.push(w.knocking[k]) }
+        w.knocking = move rest
+        w.knocked = 0
+    }
+}
+
 /// Answers a wait that has ended, then the requests that arrived behind it.
 priv fn Worker.wake(mut w: Worker, id: u32, mut turn: Turn) needs { Kernel, std.sys.Clock } {
     let i: u64 = id.to_u64()
@@ -367,7 +410,7 @@ priv fn Worker.release_greeting(mut w: Worker) {
 }
 
 priv fn Worker.close(move w: Worker) {
-    let Worker { ep: _, data_word: _, app: _, conns: _, free: _, wheel: _, greeting, open } = move w
+    let Worker { ep: _, data_word: _, app: _, conns: _, free: _, wheel: _, greeting, open, knocking: _, knocked: _ } = move w
     for g in move greeting {
         let Greeting { owner: _, hs, rx: _ } = move g
         let _ = hs.abort()
@@ -393,6 +436,8 @@ pub fn run(clear: i32, sealed: i32, server: view tls.TlsServer, move items: Vec<
         wheel: Wheel.new(std.sys.Clock.now()),
         greeting: Vec.new_linear<Greeting>(),
         open: Vec.new_linear<Open>(),
+        knocking: [],
+        knocked: 0,
     }
     let turn: Turn = Turn {
         recv: std.bytes.Bytes.zeroed(RECV_BYTES),
@@ -408,7 +453,9 @@ pub fn run(clear: i32, sealed: i32, server: view tls.TlsServer, move items: Vec<
     while fault == 0 {
         let timeout: [i64; 2] = [0, 0]
         let bounded: bool = false
-        if w.wheel.wait_ns(std.sys.Clock.now()) is .Some(ns) {
+        if !w.knocking.is_empty() {
+            bounded = true
+        } else if w.wheel.wait_ns(std.sys.Clock.now()) is .Some(ns) {
             timeout[0] = (ns / 1_000_000_000).to_i64()
             timeout[1] = (ns % 1_000_000_000).to_i64()
             bounded = true
@@ -432,8 +479,9 @@ pub fn run(clear: i32, sealed: i32, server: view tls.TlsServer, move items: Vec<
             let token: u32 = events[e * stride + data_word]
             if token == CLEAR_TOKEN { w.accept_all(clear, .None) }
             else if token == TLS_TOKEN { w.accept_all(sealed, .Some(server)) }
-            else { w.ready(token - FIRST_CONN, server, mut turn) }
+            else { w.serve(token - FIRST_CONN, server, mut turn) }
         }
+        w.greet(server, mut turn)
         w.release_greeting()
         if !w.wheel.is_empty() {
             fired.clear()
