@@ -10,6 +10,10 @@ An HTTP/1.1 server for HttpArena written in [Blood](https://github.com/anomalyco
   own only while a request is incomplete or a response is unsent.
 - **Per request:** every response is parsed, computed, serialised and compressed when it is asked
   for. The dataset is held as parsed values. Only the `Date` header line is reused, for one second.
+- **`POST /json`:** one pass over the body with a parser written for this entry
+  (`Turner` in `app/src/app.blood`). Each key, string and number is read into its value and written
+  again from that value; no request bytes are kept as JSON text. An array's elements are written as
+  they arrive, then moved into the asked order when the array ends.
 - **Compression:** gzip level 2 from Blood's standard library.
 
 ## Departures from stock Blood

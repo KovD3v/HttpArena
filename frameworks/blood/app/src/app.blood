@@ -32,6 +32,7 @@ pub struct App {
     priv date_line: [u8; 37],
     priv body: std.bytes.Bytes,
     priv json: std.bytes.Bytes,
+    priv turner: Turner,
     priv packed: Vec<u8>,
     priv scratch: std.compress.deflate.CompressScratch,
 }
@@ -43,6 +44,7 @@ pub fn App.new(move items: Vec<Item>) -> App {
         date_line: [0; 37],
         body: std.bytes.Bytes.new(),
         json: std.bytes.Bytes.new(),
+        turner: Turner.new(),
         packed: [],
         scratch: std.compress.deflate.CompressScratch.new(),
     }
@@ -229,61 +231,237 @@ priv fn App.items_reply(mut a: App, rx: [u8], head: http.RequestHead, count: u64
     }
 }
 
-/// Writes `v` with every array reversed and then rotated right by `k`.
-priv fn write_turned(v: std.json.Value, k: u64, mut out: std.bytes.Bytes) {
-    match v {
-        .Null => out.push_str("null"),
-        .Bool { value } => out.push_str(if value { "true" } else { "false" }),
-        .Number { value } => write_number(value.text, mut out),
-        .Str { value } => std.json.push_str(mut out, value),
-        .List { items } => {
-            let n: u64 = items.len()
-            out.push_byte('[')
-            for i in 0..n {
-                if i > 0 { out.push_byte(',') }
-                // Slot i holds the reversed array's element (i - k) mod n.
-                let r: u64 = (i + n - k % n) % n
-                write_turned(items[n - 1 - r], k, mut out)
-            }
-            out.push_byte(']')
-        },
-        .Object { keys, values } => {
-            out.push_byte('{')
-            for i in 0..keys.len() {
-                if i > 0 { out.push_byte(',') }
-                std.json.push_str(mut out, keys[i])
-                out.push_byte(':')
-                write_turned(values[i], k, mut out)
-            }
-            out.push_byte('}')
-        },
-    }
+/// Spare room every write leaves behind it, for a number, a literal, or a 32-byte block copy.
+const SPARE: u64 = 72
+/// Buffers grown past this by one large document are released after it.
+const MAX_KEPT: u64 = 1024 * 1024
+
+/// Rewrites one JSON document with its arrays reordered, in a single pass. Every key and value is
+/// read into its value and written again from it. An array's elements are written in the order they
+/// arrive, and moved into the asked order when the array ends.
+priv struct Turner {
+    /// All writable; the text is its first `at` bytes.
+    out: Vec<u8>,
+    at: u64,
+    /// Where each element of the open arrays starts in `out`.
+    starts: Vec<u64>,
+    /// Holds an array's elements while they are moved.
+    side: Vec<u8>,
 }
 
-/// Reads the number and writes its value: an integer stays one, anything else is the same double.
-priv fn write_number(text: str, mut out: std.bytes.Bytes) {
-    if int_of(text) is .Some(i) { out.push_i64(i) }
-    else {
-        let x: f64 = std.num.parse_f64(text) ?? 0.0
-        out.push_str(std.json.encode<f64>(x))
+priv fn Turner.new() -> Turner { Turner { out: [], at: 0, starts: [], side: [] } }
+
+/// Makes room for `more` bytes and the spare.
+@inline @overflow(wrap)
+priv fn Turner.room(mut t: Turner, more: u64) {
+    if t.out.len() - t.at < more + SPARE { t.grow(more) }
+}
+
+@cold
+priv fn Turner.grow(mut t: Turner, more: u64) {
+    let wider: Vec<u8> = Vec.filled(t.out.len() * 2 + more + SPARE, 0u8)
+    wider.copy_from_slice(0, t.out, 0, t.at)
+    t.out = move wider
+}
+
+/// Writes one byte into room already made.
+@inline(always) @overflow(wrap)
+priv fn Turner.byte(mut t: Turner, b: u8) {
+    t.out[t.at] = b
+    t.at += 1
+}
+
+/// The first byte from `at` on that is not whitespace, or 0 at the end. Moves `at` to it.
+@inline(always) @overflow(wrap)
+priv fn next_byte(src: [u8], mut at: u64) -> u8 {
+    if at < src.len && src[at] > ' ' { return src[at] }
+    at = std.json.skip_ws(src, at)
+    if at < src.len { src[at] } else { 0 }
+}
+
+priv fn bad(at: u64) -> std.json.Bad { std.json.Bad { at, field: .None, expected: "a JSON value", found: .Other } }
+
+/// Reads the string at `at` and writes its value, escaping what needs it.
+@inline @overflow(wrap)
+priv fn Turner.string(mut t: Turner, src: [u8], mut at: u64) fails { std.json.Bad } {
+    let from: u64 = at + 1
+    let stop: u64 = std.json.stop_at(src, from)
+    let end: u64 = t.at
+    if stop < src.len && src[stop] == '"' {
+        // Plain ASCII without escapes: the bytes are the value.
+        t.room((stop - from) * 6)
+        end = t.at
+        std.json.put_str_bytes(mut t.out, mut end, src[from..stop])
+        at = stop + 1
+    } else {
+        let value: str = std.json.get_str(src, mut at)?
+        t.room(value.len * 6)
+        std.json.put_str(mut t.out, mut end, value)
+    }
+    t.at = end
+}
+
+/// Reads the number at `at` and writes its value: an integer stays one, anything else is the same
+/// double.
+@overflow(wrap)
+priv fn Turner.number(mut t: Turner, src: [u8], mut at: u64) fails { std.json.Bad } {
+    t.room(0)
+    let neg: bool = src[at] == '-'
+    let from: u64 = if neg { at + 1 } else { at }
+    let i: u64 = from
+    let v: u64 = 0
+    while i < src.len {
+        let d: u8 = src[i] - '0'
+        if d > 9 { break }
+        v = v * 10 + d.to_u64()
+        i += 1
+    }
+    let digits: u64 = i - from
+    let more: bool = i < src.len && (src[i] == '.' || src[i] == 'e' || src[i] == 'E')
+    if digits > 0 && digits < 19 && !more && (digits == 1 || src[from] != '0') {
+        if neg && v > 0 { t.byte('-') }
+        t.at = std.text.write_decimal(mut t.out, t.at, v)
+        at = i
+        return
+    }
+    if digits >= 19 && !more {
+        // The widest integers, exactly; past 64 bits they are doubles.
+        let after: u64 = at
+        if neg {
+            let wide: Option<i64> = try { .Some(std.Json.from_json<i64>(src, mut after)?) } catch { std.json.Bad { .. } => .None }
+            if wide is .Some(w) {
+                t.byte('-')
+                t.at = std.text.write_decimal(mut t.out, t.at, w.unsigned_abs())
+                at = after
+                return
+            }
+        } else {
+            let wide: Option<u64> = try { .Some(std.Json.from_json<u64>(src, mut after)?) } catch { std.json.Bad { .. } => .None }
+            if wide is .Some(w) {
+                t.at = std.text.write_decimal(mut t.out, t.at, w)
+                at = after
+                return
+            }
+        }
+    }
+    let x: f64 = std.Json.from_json<f64>(src, mut at)?
+    let end: u64 = t.at
+    std.json.put_f64(mut t.out, mut end, x)
+    t.at = end
+}
+
+@overflow(wrap)
+priv fn Turner.word(mut t: Turner, src: [u8], mut at: u64, word: [u8]) fails { std.json.Bad } {
+    if src.len - at < word.len || !src[at..at + word.len].eq(word) { fail bad(at) }
+    t.room(0)
+    for c in word { t.byte(c) }
+    at += word.len
+}
+
+/// Reads the value at `at` and writes it with every array reversed and then rotated right by `k`.
+@overflow(wrap)
+priv fn Turner.value(mut t: Turner, src: [u8], mut at: u64, k: u64, depth: u64) fails { std.json.Bad } {
+    let c: u8 = next_byte(src, mut at)
+    if c == '"' { t.string(src, mut at)?; return }
+    if c == '-' || (c >= '0' && c <= '9') { t.number(src, mut at)?; return }
+    if c == '{' {
+        if depth == 0 { fail bad(at) }
+        t.room(0)
+        t.byte('{')
+        at += 1
+        if next_byte(src, mut at) == '}' { at += 1; t.byte('}'); return }
+        loop {
+            if next_byte(src, mut at) != '"' { fail bad(at) }
+            t.string(src, mut at)?
+            if next_byte(src, mut at) != ':' { fail bad(at) }
+            at += 1
+            t.byte(':')
+            t.value(src, mut at, k, depth - 1)?
+            let d: u8 = next_byte(src, mut at)
+            if d != ',' && d != '}' { fail bad(at) }
+            at += 1
+            t.room(0)
+            t.byte(d)
+            if d == '}' { return }
+        }
+    }
+    if c == '[' {
+        if depth == 0 { fail bad(at) }
+        t.room(0)
+        t.byte('[')
+        at += 1
+        if next_byte(src, mut at) == ']' { at += 1; t.byte(']'); return }
+        let base: u64 = t.starts.len()
+        loop {
+            t.starts.push(t.at)
+            t.value(src, mut at, k, depth - 1)?
+            let d: u8 = next_byte(src, mut at)
+            if d != ',' && d != ']' { fail bad(at) }
+            at += 1
+            t.room(0)
+            t.byte(',')
+            if d == ']' { break }
+        }
+        t.reorder(base, k)
+        t.out[t.at - 1] = ']'
+        return
+    }
+    if c == 't' { t.word(src, mut at, b"true")? }
+    else if c == 'f' { t.word(src, mut at, b"false")? }
+    else if c == 'n' { t.word(src, mut at, b"null")? }
+    else { fail bad(at) }
+}
+
+/// Moves the elements that start at `starts[base..]`, each followed by its comma, into the order
+/// `(k - 1) mod n` down to 0, then `n - 1` down to `k mod n`.
+@overflow(wrap)
+priv fn Turner.reorder(mut t: Turner, base: u64, k: u64) {
+    let n: u64 = t.starts.len() - base
+    if n > 1 {
+        let from: u64 = t.starts[base]
+        if t.side.len() < t.out.len() { t.side = Vec.filled(t.out.len(), 0u8) }
+        copy_near(mut t.side, 0, t.out, from, t.at - from)
+        let to: u64 = from
+        let i: u64 = k % n
+        t.starts.push(t.at)
+        for _i in 0..n {
+            i = if i == 0 { n - 1 } else { i - 1 }
+            let start: u64 = t.starts[base + i]
+            let len: u64 = t.starts[base + i + 1] - start
+            copy_near(mut t.out, to, t.side, start - from, len)
+            to += len
+        }
+    }
+    t.starts.truncate(base)
+}
+
+/// Copies `len` bytes in 32-byte blocks, writing up to 31 bytes past them: both sides have the
+/// spare for it, and the text there is written later.
+@inline @overflow(wrap)
+priv fn copy_near(mut dst: [u8], to: u64, src: [u8], from: u64, len: u64) {
+    let i: u64 = 0
+    while i < len {
+        std.simd.u8x32.store_slice(std.simd.u8x32.load_slice(src, from + i), mut dst, to + i)
+        i += 32
     }
 }
 
 priv fn App.turn_reply(mut a: App, rx: [u8], head: http.RequestHead, body: [u8], mut tx: std.bytes.Bytes) {
     let k: i64 = param(query_of(rx, head), b"k") ?? 0
-    let parsed: Option<std.json.Value> = try { .Some(std.json.decode_value_bytes(body, JSON_DEPTH)?) } catch {
-        std.json.Bad { .. } => .None,
+    if k < 0 { a.refuse(mut tx, 400, head.keep_alive); return }
+    a.turner.at = 0
+    a.turner.starts.clear()
+    let at: u64 = 0
+    let valid: bool = try { a.turner.value(body, mut at, k.to_u64(), JSON_DEPTH)?; true } catch {
+        std.json.Bad { .. } => false,
     }
-    if k < 0 || parsed is .None {
+    if !valid || std.json.skip_ws(body, at) < body.len {
         a.refuse(mut tx, 400, head.keep_alive)
         return
     }
-    if parsed is .Some(v) {
-        a.json.clear()
-        write_turned(v, k.to_u64(), mut a.json)
-        a.head(mut tx, 200, JSON, a.json.len(), head.keep_alive, false)
-        tx.push_bytes(a.json)
-    }
+    a.head(mut tx, 200, JSON, a.turner.at, head.keep_alive, false)
+    tx.push_bytes(a.turner.out[0..a.turner.at])
+    if a.turner.out.len() > MAX_KEPT { a.turner = Turner.new() }
 }
 
 /// Answers the request at the front of `rx` into `tx`.
