@@ -328,6 +328,13 @@
       "response": true
     }
   },
+  "blood": {
+    "dir": "blood",
+    "description": "HTTP/1.1 and TLS 1.3 server written in Blood: one epoll loop per CPU with its own SO_REUSEPORT listeners, on Blood's http and tls packages and its standard library's JSON and gzip. The tls package carries one declared patch, described in the README.",
+    "repo": "https://github.com/anomalyco/blood",
+    "type": "engine",
+    "engine": "epoll"
+  },
   "bootgly": {
     "dir": "bootgly",
     "description": "Bootgly is a dependency-free PHP 8.5+ framework with its own non-blocking HTTP server, router, middlewares and async PostgreSQL driver, all in pure PHP.",
@@ -2035,6 +2042,20 @@
       "middleware": false,
       "request": true,
       "response": false
+    }
+  },
+  "nhttp": {
+    "dir": "nhttp",
+    "description": "nhttp: pure-Erlang HTTP/1.1, HTTP/2 and HTTP/3 server. One TLS listener serves h1 and h2 by ALPN and h3 over QUIC on the same port number. A cleartext listener serves h2c with prior knowledge.",
+    "repo": "https://github.com/nomasystems/nhttp",
+    "type": "emerging",
+    "engine": "nhttp",
+    "mode": "standard",
+    "completeness": {
+      "routing": false,
+      "middleware": false,
+      "request": false,
+      "response": true
     }
   },
   "nifra-bun": {
