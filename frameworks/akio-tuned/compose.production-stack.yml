@@ -1,0 +1,22 @@
+services:
+  edge:
+    extends: {file: ../akio/compose.production-stack.yml, service: edge}
+    build:
+      context: ../akio
+      target: tuned
+    environment:
+      AKIO_MODE: "uring-eventloops"
+
+  server:
+    extends: {file: ../akio/compose.production-stack.yml, service: server}
+    build:
+      context: ../akio
+      target: tuned
+    environment:
+      AKIO_MODE: "uring-eventloops"
+
+  cache:
+    extends: {file: ../akio/compose.production-stack.yml, service: cache}
+
+  authsvc:
+    extends: {file: ../akio/compose.production-stack.yml, service: authsvc}
