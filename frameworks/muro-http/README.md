@@ -10,19 +10,24 @@ The endpoint handlers are in `src/` in this folder:
 
 - `src/arena.c` is the handler. It routes every benchmark endpoint
   (`/baseline11`, `/baseline2`, `/pipeline`, `/echo`, `/spec`,
-  `/spec/headers`, `/json/{count}` and `/static/<name>`) and starts the four
-  listeners and their worker processes.
-- `src/json_arena.c` and `src/json_arena.h` answer `/json` and
-  `/json/{count}?m=`.
+  `/spec/headers`, `/json/{count}`, `POST /json?k=` and `/static/<name>`)
+  and starts the four listeners and their worker processes.
+- `src/json_arena.c` and `src/json_arena.h` answer `GET /json/{count}?m=`.
+- `src/json_post.c` and `src/json_post.h` answer `POST /json?k=<k>`:
+  a strict JSON object or array, every array reversed and then rotated
+  right by `k`, written back as `application/json`. The library makefile
+  compiles `json_post.c` as its own unit when that file is present.
+  Float conversion uses Ulf Adams' Ryu under `src/ryu` (Apache-2.0 or Boost-1.0).
 - `src/static_serve.c`, `src/static_http.c`, `src/static_cache.c` and their
   headers answer `/static/<name>`.
 - `src/LICENSE` is the MIT license of those files.
 
-These files are copied unchanged from muro-http at the commit pinned by
-`MURO_HTTP_REF` in the Dockerfile (`examples/arena/arena.c`,
-`examples/json/json_arena.{c,h}` and the static handler under
-`examples/static/`), apart from a note at the top of each and a `#line 1`
-directive that keeps the compiler's line numbers as in the originals. The
+`src/json_arena.c`, `src/json_arena.h` and the static handler under
+`src/` are copied from muro-http at the commit pinned by `MURO_HTTP_REF`
+in the Dockerfile, apart from a note at the top of each and a `#line 1`
+directive that keeps the compiler's line numbers as in the originals.
+`src/arena.c` is based on that commit's `examples/arena/arena.c` and wires
+in `POST /json`. `src/json_post.c` is the JSON round-trip handler. The
 Dockerfile copies them over the copies in the checkout, so `make c/muro-arena`
 builds them with the library's own rules and flags.
 
@@ -45,8 +50,8 @@ What the entry does:
   one process, which is why the entry declares `"mode": "tuned"`.
 - `src/arena.c` registers every benchmark route on the library's router
   (`/baseline11`, `/baseline2`, `/pipeline`, `/echo`, `/spec`,
-  `/spec/headers`, `/json/:count` and `/static/*`), and the router book
-  matches method and path. It reads the JSON count with `muro_http_param`
+  `/spec/headers`, `/json/:count`, `POST /json` and `/static/*`), and the
+  router book matches method and path. It reads the JSON count with `muro_http_param`
   and `a`, `b` and `m` with `muro_http_query_get`. The library also has a
   middleware pipeline (`muro_http_use`, `muro_http_route_use`), which this
   entry does not install. POST bodies are read through the library's
@@ -54,8 +59,13 @@ What the entry does:
   `muro_http_body_copy` for a short body and `muro_http_body_take` when the
   body is streamed or does not fit that buffer, `/echo` uses
   `muro_http_body_take`, and `/spec/headers` uses `muro_http_body_discard`.
-- `/json/{count}` is answered by `src/json_arena.c` and gzipped
+- `GET /json/{count}` is answered by `src/json_arena.c` and gzipped
   with libdeflate (level 1, bodies of 256 bytes and up).
+- `POST /json?k=<k>` is answered by `src/json_post.c`. `k` is a whole
+  number from 0 to 999999999. The body is a JSON object or array of at
+  most 1 MiB. Every array, at every depth, is reversed and then rotated
+  right by `k` modulo its length. The response is `application/json`.
+  A body that is not strict JSON gets a 4xx.
 - `/static/<name>` is served by the static handler in `src/` (`static_serve.c`,
   `static_http.c`, `static_cache.c`): files and their
   `.br` and `.gz` siblings are cached in the process, the cache follows the
@@ -69,6 +79,9 @@ What the entry does:
 - Absolute-form request targets (`GET http://host/path HTTP/1.1`) are accepted on
   HTTP/1.1 and HTTP/1.0, as RFC 9112 §3.2.2 requires.
 
-Not implemented by muro-http today: HTTP/3, gRPC, WebSocket on the HTTP port in
-this entry, a Postgres client. The entry does not subscribe to the profiles
+Port 8080 also accepts WebSocket upgrades at `/ws` and echoes each text or
+binary message back as one frame with the same opcode. It holds up to 65536
+connections per worker and keeps an idle keep-alive connection for 120 s.
+
+Not implemented by muro-http today: HTTP/3, gRPC, a Postgres client. The entry does not subscribe to the profiles
 that need them.

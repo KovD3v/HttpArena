@@ -10,6 +10,7 @@
   "tests": [
     "baseline",
     "limited-conn",
+    "json",
     "json-comp",
     "json-tls",
     "8gbit",
@@ -20,13 +21,18 @@
     "json-h2c",
     "latency-10k",
     "latency-1m",
-    "async"
+    "async",
+    "connections-1m",
+    "echo-ws",
+    "echo-ws-pipeline",
+    "echo-ws-limited"
   ],
   "maintainers": [
     "doctorcorral"
   ],
   "spec": [
     "h1",
-    "h2"
+    "h2",
+    "ws"
   ]
 }
