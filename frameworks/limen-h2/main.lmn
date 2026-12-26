@@ -1,0 +1,199 @@
+// HTTP Arena's HTTP/2 and HTTP/3 profiles on Limen's `http2` and `http3`: h2
+// over TLS and h3 on 8443, and h2c with prior knowledge on 8082.
+use arena
+use http
+use http2
+use http3
+use json
+
+struct Rating {
+    score: Int,
+    count: Int,
+}
+
+struct Item {
+    id: Int,
+    name: Str,
+    category: Str,
+    price: Int,
+    quantity: Int,
+    active: Bool,
+    tags: List[Str],
+    rating: Rating,
+}
+
+struct Priced {
+    id: Int,
+    name: Str,
+    category: Str,
+    price: Int,
+    quantity: Int,
+    active: Bool,
+    tags: List[Str],
+    rating: Rating,
+    total: Int,
+}
+
+struct Page {
+    items: List[Priced],
+    count: Int,
+}
+
+// The value of `name`, one letter, in the query of `path`, if it is a whole
+// number.
+fn number(path: Str, name: Int) -> Option[Int] {
+    let bs = path.to_bytes()
+    let n = bs.len()
+    let mut at = path.index_of("?")? + 1
+    while at + 2 < n {
+        let mut end = at
+        while end < n && bs[end] != 38 {
+            end = end + 1
+        }
+        if bs[at] == name && bs[at + 1] == 61 {
+            return whole(bs, at + 2, end)
+        }
+        at = end + 1
+    }
+    None
+}
+
+// The number whose digits are `bs` from `at` to `end`.
+fn whole(bs: Bytes, at: Int, end: Int) -> Option[Int] {
+    let minus = at < end && bs[at] == 45
+    let mut i = if minus { at + 1 } else { at }
+    if i == end || end - i > 18 {
+        return None
+    }
+    let mut v = 0
+    while i < end {
+        let d = bs[i] - 48
+        if d < 0 || d > 9 {
+            return None
+        }
+        v = v * 10 + d
+        i = i + 1
+    }
+    Some(if minus { -v } else { v })
+}
+
+fn page(data: List[Item], count: Int, m: Int) -> Page {
+    let items = data.take(count).map(|i| Priced {
+        id: i.id,
+        name: i.name,
+        category: i.category,
+        price: i.price,
+        quantity: i.quantity,
+        active: i.active,
+        tags: i.tags,
+        rating: i.rating,
+        total: i.price * i.quantity * m,
+    })
+    Page { items, count: items.len() }
+}
+
+fn content_type(name: Str) -> Str {
+    match name.slice((name.last_index_of(".") ?? -1) + 1, name.len()) {
+        "css" => "text/css",
+        "js" => "application/javascript",
+        "html" => "text/html",
+        "woff2" => "font/woff2",
+        "svg" => "image/svg+xml",
+        "webp" => "image/webp",
+        "json" => "application/json",
+        _ => "application/octet-stream",
+    }
+}
+
+struct App {
+    files: Fs,
+    data: List[Item],
+}
+
+// What a request is answered with.
+struct Answer {
+    status: Int,
+    headers: List[http.Header],
+    body: Str,
+}
+
+fn plain(status: Int, body: Str) -> Answer {
+    typed(status, "text/plain", body)
+}
+
+fn typed(status: Int, content_type: Str, body: Str) -> Answer {
+    Answer { status, headers: [http.Header { name: "content-type", value: content_type }], body }
+}
+
+// A file of /data/static, or its .br beside it when the client takes that.
+// `files` reaches nothing outside that folder, and keeps the files it has read
+// in memory: each read asks the disk whether the file is still the same.
+fn file(files: Fs, name: Str, accepts: Str) -> Answer {
+    if accepts.contains("br") {
+        if let Ok(body) = files.read("{name}.br") {
+            let a = typed(200, content_type(name), body)
+            return { a with headers: a.headers + [http.Header { name: "content-encoding", value: "br" }] }
+        }
+    }
+    match files.read(name) {
+        Ok(body) => typed(200, content_type(name), body),
+        Err(_) => plain(404, "not found"),
+    }
+}
+
+fn answer(app: App, path: Str, accepts: fn() -> Str) -> Answer {
+    if path.starts_with("/baseline2") {
+        match (number(path, 97), number(path, 98)) {
+            (Some(x), Some(y)) => plain(200, "{x + y}"),
+            _ => plain(400, "a and b are whole numbers"),
+        }
+    } else if path.starts_with("/static/") {
+        file(app.files, path.slice(8, path.len()), accepts())
+    } else if path.starts_with("/json/") {
+        let end = path.index_of("?") ?? path.len()
+        match path.slice(6, end).parse_int() {
+            Some(count) if count >= 0 => typed(200, "application/json", json.encode(page(app.data, count, number(path, 109) ?? 1))),
+            _ => plain(400, "a count is a whole number"),
+        }
+    } else {
+        plain(404, "not found")
+    }
+}
+
+// The route the compliance suites ask.
+fn spec(method: Str, body: Str) -> Answer {
+    let headers = [http.Header { name: "content-type", value: "text/plain" }, http.Header { name: "allow", value: "GET, HEAD, POST, OPTIONS" }]
+    match method {
+        "GET" | "HEAD" => plain(200, "Hello, spec!"),
+        "POST" => typed(200, "application/octet-stream", body),
+        "OPTIONS" => Answer { status: 200, headers, body: "" },
+        _ => Answer { status: 405, headers, body: "" },
+    }
+}
+
+fn two(app: App, r: http2.Raw, mut out: http2.Reply) {
+    let a = if r.path() == "/spec" { spec(r.method(), r.body) } else { answer(app, r.path(), || r.header("accept-encoding") ?? "") }
+    if a.headers.len() == 1 {
+        out.send(a.status, a.headers[0].value, a.body)
+    } else {
+        out.send_with(a.status, a.headers, a.body)
+    }
+}
+
+fn main(root: Root) -> Result[(), dyn Error] {
+    let data: List[Item] = arena.forever(json.decode(root.fs.read("dataset.json")?)?)
+    let app = App { files: root.fs.under("static").cached(64000000), data }
+    let certs = root.folder("certs")
+    let cert = certs.read("server.crt")?
+    let key = certs.read("server.key")?
+    let tls = (root.listen.offering(["h2"])?).on_tls("0.0.0.0:8443", cert, key)?
+    let quic = http3.listen(root.listen, root.clock, root.rand, "0.0.0.0:8443", cert, key)?
+    let plain = root.listen.on("0.0.0.0:8082")?
+    let server = http2.server(root.clock)
+    group g {
+        g.go(|| server.serve_raw(tls, |r, mut out: http2.Reply| two(app, r, mut out)))
+        g.go(|| server.serve_raw(plain, |r, mut out: http2.Reply| two(app, r, mut out)))
+        g.go(|| http3.server().serve_raw(quic, |r, mut out: http2.Reply| two(app, r, mut out)))
+    }
+    Ok(())
+}

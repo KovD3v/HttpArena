@@ -1718,6 +1718,40 @@
     "type": "engine",
     "engine": "io_uring"
   },
+  "limen": {
+    "dir": "limen",
+    "description": "Limen's own HTTP/1.1 server (`http.serve_raw` of its standard library, written in Limen) with OpenSSL for TLS. One epoll poller and one queue of tasks per CPU, a task per connection, pipelined answers in one write. Limen is a statically typed, capability-safe language that compiles to native code through C.",
+    "repo": "https://github.com/alfonsocampodonico/limen-lang",
+    "type": "engine",
+    "engine": "limen",
+    "website": "https://limen-lang.org",
+    "variants": [
+      {
+        "dir": "limen-grpc",
+        "description": "Unary gRPC (`grpc.serve_raw`) of Limen's standard library on its own HTTP/2, with its compile-time protobuf codec; TLS is OpenSSL's.",
+        "repo": "https://github.com/alfonsocampodonico/limen-lang",
+        "type": "engine",
+        "engine": "limen",
+        "website": "https://limen-lang.org"
+      },
+      {
+        "dir": "limen-h2",
+        "description": "HTTP/2 over TLS and in clear text (`http2.serve_raw`) and HTTP/3 (`http3.serve_raw`) of Limen's standard library: HPACK, QPACK, flow control and QUIC are written in Limen, TLS is OpenSSL's.",
+        "repo": "https://github.com/alfonsocampodonico/limen-lang",
+        "type": "engine",
+        "engine": "limen",
+        "website": "https://limen-lang.org"
+      },
+      {
+        "dir": "limen-ws",
+        "description": "WebSocket echo (`websocket.answer_messages`) of Limen's standard library, written in Limen.",
+        "repo": "https://github.com/alfonsocampodonico/limen-lang",
+        "type": "engine",
+        "engine": "limen",
+        "website": "https://limen-lang.org"
+      }
+    ]
+  },
   "litestar": {
     "dir": "litestar",
     "description": "Litestar 2 on uvicorn with uvloop and httptools, one worker per core. Routing and parameter injection through the Litestar API, msgspec JSON serialization, gzip through the Litestar compression config.",
