@@ -1,0 +1,23 @@
+{
+  "display_name": "terrane",
+  "language": "Terrane",
+  "type": "engine",
+  "engine": "terrane-native",
+  "description": "Self-hosted, Z3-verified Terrane native AOT HTTP/1.1 engine (std/http + ext/http/server epoll/SO_REUSEPORT worker pool with container-aware cpuset/cgroup worker sizing and zero C runtime dependencies). Parses /data/dataset.json into typed values at startup and dynamically serializes every item via std/json/builder with on-the-fly pure-Terrane gzip and Brotli compression, traversal-safe fresh static file serving with pre-compressed .br/.gz negotiation, scoped 4 MiB streaming /spec compliance, and per-worker prepared PostgreSQL queries (ext/postgres, respecting DATABASE_MAX_CONN) for async-db and fortunes.",
+  "repo": "https://github.com/bradwestness/terrane",
+  "website": "https://terrane.westness.cc",
+  "enabled": true,
+  "resilience": false,
+  "spec": ["h1"],
+  "tests": [
+    "baseline",
+    "limited-conn",
+    "uneven-con",
+    "latency-1m",
+    "latency-10k",
+    "json-comp",
+    "async-db",
+    "fortunes"
+  ],
+  "maintainers": ["bradwestness"]
+}

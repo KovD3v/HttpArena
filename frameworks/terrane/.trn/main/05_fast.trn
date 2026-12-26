@@ -1,0 +1,481 @@
+; Zero-allocation templated fast-path route dispatcher & direct-write response emitter for `httparena/main`.
+(module httparena/main
+  (use std/core/cursor as cur)
+  (use std/core/fmt as cfmt)
+  (use std/core/parse as cp)
+  (use std/alloc/str_buf as sb)
+  (use std/http/wire as hw)
+  (use std/http/server as hs)
+  (use std/http/serve as http)
+  (use std/fs/file as fsf)
+  (use std/compress/gzip as gz)
+  (use ext/brotli/codec as br)
+  (use ext/postgres/client as pg)
+  (use httparena/core as core)
+  ; Writes `resp` into `dst[dst_pos..dst_lim)`, or falls back to `http::write_all` when larger than buffer.
+  ; Returns updated `dst_pos` (`>= dst_pos`), `-1` if `dst` has staged bytes and needs flush, or `-2` on socket error.
+  (fn emit_or_write_resp
+    (params (val cfd i64) (ref resp bytes) (mut dst bytes) (val dst_start i64) (val dst_pos i64) (val dst_lim i64))
+    (eff alloc net)
+    (req (and (ge dst_start 0) (le dst_start dst_pos) (le dst_pos dst_lim) (le dst_lim (len dst))))
+    (ret i64)
+    (body
+      (let rlen (len resp))
+      (if (le rlen (sub dst_lim dst_pos))
+        (then
+          (if (gt rlen 0) (then (copy_bytes dst dst_pos resp 0 rlen)))
+          (ret (add dst_pos rlen))))
+      (if (gt dst_pos dst_start) (then (ret -1)))
+      (if (not (call http::write_all cfd resp)) (then (ret -2)))
+      (ret dst_pos)))
+
+  (fn emit_parse_err_resp
+    (params (val cfd i64) (val used i64) (ref date_hdr bytes) (mut dst_buf bytes) (val out_start i64) (val out_pos i64) (val out_lim i64))
+    (eff alloc net)
+    (req (and (ge out_start 0) (le out_start out_pos) (le out_pos out_lim) (le out_lim (len dst_buf))))
+    (ens (and (ge result out_pos) (le result out_lim)))
+    (ret i64)
+    (body
+      (let_mut code 400)
+      (if (and (le used -400) (ge used -599)) (then (set code (sub 0 used))))
+      (let err_r (call hw::format_http_response_dated (call hs::response code "text/plain" "") false "" date_hdr))
+      (let er_n (call emit_or_write_resp cfd err_r dst_buf out_start out_pos out_lim))
+      (if (and (ge er_n out_pos) (le er_n out_lim)) (then (ret er_n)))
+      (ret out_pos)))
+
+  ; Writes templated response (`prefix + len + \r\n\r\n + body`) into `dst[dst_pos..dst_lim)`, or streams directly on socket if oversized.
+  (fn emit_templated_or_write
+    (params (val cfd i64) (ref prefix bytes) (ref body bytes) (val boff i64) (val blen i64)
+            (mut dst bytes) (val dst_start i64) (val dst_pos i64) (val dst_lim i64))
+    (eff alloc net)
+    (req (and (ge dst_start 0) (le dst_start dst_pos) (le dst_pos dst_lim) (le dst_lim (len dst))
+              (ge boff 0) (ge blen 0) (le boff (len body)) (le blen (sub (len body) boff))))
+    (ret i64)
+    (body
+      (let wn (call hw::write_templated_response dst dst_pos prefix body boff blen))
+      (if (and (ge wn dst_pos) (le wn dst_lim)) (then (ret wn)))
+      (if (gt dst_pos dst_start) (then (ret -1)))
+      ; Larger than dst slot capacity (e.g. >8 KiB JSON in io_uring or >32 KiB echo):
+      ; Combine header + body into one buffer when <= 64 KiB to avoid TCP delayed-ACK on split writes!
+      (if (and (le blen 65536) (le (len prefix) 256))
+        (then
+          (let combined (alloc_bytes (add (len prefix) (add blen 24))))
+          (let cw (call hw::write_templated_response combined 0 prefix body boff blen))
+          (if (and (gt cw 0) (le cw (len combined)))
+            (then
+              (if (not (call http::write_all cfd (subslice_bytes combined 0 cw))) (then (ret -2)))
+              (ret dst_pos)))))
+      (let hb (call sb::str_buf_new 160))
+      (do (call sb::str_buf_push_bytes hb prefix))
+      (do (call sb::str_buf_push_i64 hb blen))
+      (do (call sb::str_buf_push_bytes hb "\r\n\r\n"))
+      (if (not (call http::write_all cfd (call sb::str_buf_as_bytes hb))) (then (ret -2)))
+      (if (gt blen 0)
+        (then
+          (if (and (eq boff 0) (eq blen (len body)))
+            (then (if (not (call http::write_all cfd body)) (then (ret -2))))
+            (else (if (not (call http::write_all cfd (subslice_bytes body boff blen))) (then (ret -2)))))))
+      (ret dst_pos)))
+
+  ; Zero-allocation compressed JSON writer reading `sc.json_jb.data[0..jn)` and reusing worker `def_sc` / `br_sc` scratch!
+  (fn emit_json_compressed_slice_into
+    (params (val cfd i64) (val jn i64) (val want_gz bool) (val want_br bool)
+            (mut sc WorkerScratch) (mut dst bytes) (val dst_start i64) (val dst_pos i64) (val dst_lim i64))
+    (eff alloc net)
+    (req (and (ge jn 0) (ge dst_start 0) (le dst_start dst_pos) (le dst_pos dst_lim) (le dst_lim (len dst))))
+    (ret i64)
+    (body
+      (let jjb (get sc json_jb))
+      (let body (get jjb data))
+      (if (gt jn (len body)) (then (ret -2)))
+      (if want_gz
+        (then
+          (let gn (call gz::gzip_compress_slice_into body 0 jn (get sc def_sc)))
+          (if (and (gt gn 0) (le gn (len (get (get sc def_sc) out))))
+            (then (ret (call emit_templated_or_write cfd (get sc tpl_json_gzip_ka) (get (get sc def_sc) out) 0 gn dst dst_start dst_pos dst_lim))))))
+      (if want_br
+        (then
+          (let bn (call br::brotli_compress_slice_into body 0 jn (get sc br_sc)))
+          (if (and (gt bn 0) (le bn (len (get (get sc br_sc) out))))
+            (then (ret (call emit_templated_or_write cfd (get sc tpl_json_br_ka) (get (get sc br_sc) out) 0 bn dst dst_start dst_pos dst_lim))))))
+      (ret (call emit_templated_or_write cfd (get sc tpl_json_ka) body 0 jn dst dst_start dst_pos dst_lim))))
+
+  ; Zero-envelope compressed JSON writer for oversized (>64 KiB) payloads inside `arena_scope`.
+  (fn emit_json_compressed_into
+    (params (val cfd i64) (ref body bytes) (val want_gz bool) (val want_br bool) (ref sc WorkerScratch)
+            (mut dst bytes) (val dst_start i64) (val dst_pos i64) (val dst_lim i64))
+    (eff alloc net)
+    (req (and (ge dst_start 0) (le dst_start dst_pos) (le dst_pos dst_lim) (le dst_lim (len dst))))
+    (ret i64)
+    (body
+      (if want_gz
+        (then
+          (let gr (call gz::gzip_compress body))
+          (if (get gr ok)
+            (then
+              (let gd (get gr data))
+              (ret (call emit_templated_or_write cfd (get sc tpl_json_gzip_ka) gd 0 (len gd) dst dst_start dst_pos dst_lim))))))
+      (if want_br
+        (then
+          (let brr (call br::brotli_compress body))
+          (if (get brr ok)
+            (then
+              (let bd (get brr data))
+              (ret (call emit_templated_or_write cfd (get sc tpl_json_br_ka) bd 0 (len bd) dst dst_start dst_pos dst_lim))))))
+      (ret (call emit_templated_or_write cfd (get sc tpl_json_ka) body 0 (len body) dst dst_start dst_pos dst_lim))))
+
+  ; Zero-envelope keep-alive static file streamer (reads file once, avoids 3x response/header copies on 8gbit).
+  (fn emit_static_ka_into
+    (params (val cfd i64) (ref static_dir bytes) (ref raw_rel bytes) (ref ae bytes) (ref sc WorkerScratch)
+            (mut dst bytes) (val dst_start i64) (val dst_pos i64) (val dst_lim i64))
+    (eff alloc fs net)
+    (req (and (ge dst_start 0) (le dst_start dst_pos) (le dst_pos dst_lim) (le dst_lim (len dst))))
+    (ret i64)
+    (body
+      (let rel (call core::sanitize_static_path raw_rel))
+      (if (eq (len rel) 0)
+        (then
+          (let bad (call hw::format_http_response_dated (call hs::response 400 "text/plain" "bad path") true "" (get sc date_hdr)))
+          (ret (call emit_or_write_resp cfd bad dst dst_start dst_pos dst_lim))))
+      (let pb (call sb::str_buf_new 256))
+      (do (call sb::str_buf_push_bytes pb static_dir))
+      (do (call sb::str_buf_push_u8 pb 47))
+      (do (call sb::str_buf_push_bytes pb rel))
+      (let full (call sb::str_buf_finish pb))
+      (let mime (call core::mime_for_path rel))
+      (let_mut chosen (alloc_bytes 0))
+      (let_mut enc "")
+      (let_mut found false)
+      (if (call core::accepts_encoding ae "br")
+        (then
+          (let pbr (call sb::str_buf_new 256))
+          (do (call sb::str_buf_push_bytes pbr full))
+          (do (call sb::str_buf_push_bytes pbr ".br"))
+          (let brp (call sb::str_buf_finish pbr))
+          (if (call fsf::exists brp) (then (set chosen brp) (set enc "br") (set found true)))))
+      (if (and (not found) (call core::accepts_encoding ae "gzip"))
+        (then
+          (let pgz (call sb::str_buf_new 256))
+          (do (call sb::str_buf_push_bytes pgz full))
+          (do (call sb::str_buf_push_bytes pgz ".gz"))
+          (let gzp (call sb::str_buf_finish pgz))
+          (if (call fsf::exists gzp) (then (set chosen gzp) (set enc "gzip") (set found true)))))
+      (if (not found)
+        (then
+          (if (not (call fsf::exists full))
+            (then (ret (call emit_or_write_resp cfd (get sc tpl_404_ka) dst dst_start dst_pos dst_lim))))
+          (set chosen full)))
+      (let data (call fsf::read_bytes chosen))
+      (let hp (call sb::str_buf_new 192))
+      (do (call sb::str_buf_push_bytes hp "HTTP/1.1 200 OK\r\nContent-Type: "))
+      (do (call sb::str_buf_push_bytes hp mime))
+      (if (gt (len enc) 0)
+        (then
+          (do (call sb::str_buf_push_bytes hp "\r\nContent-Encoding: "))
+          (do (call sb::str_buf_push_bytes hp enc))))
+      (if (eq (len (get sc date_hdr)) 29)
+        (then
+          (do (call sb::str_buf_push_bytes hp "\r\nDate: "))
+          (do (call sb::str_buf_push_bytes hp (get sc date_hdr)))))
+      (do (call sb::str_buf_push_bytes hp "\r\nVary: Accept-Encoding\r\nConnection: keep-alive\r\nContent-Length: "))
+      (ret (call emit_templated_or_write cfd (call sb::str_buf_as_bytes hp) data 0 (len data) dst dst_start dst_pos dst_lim))))
+
+  ; Cold-path dispatcher returning complete HTTP/1.1 wire bytes (handles Connection: close, /static, /spec, compressed /json, 501).
+  (fn handle_cold_route
+    (params (ref raw bytes) (val req_s i64) (val req_e i64) (ref sp buf) (val keep_alive bool)
+            (ref ds_idx core::DatasetIndex) (ref static_dir bytes) (ref date_hdr bytes))
+    (eff alloc fs)
+    (req (and (ge req_s 0) (le req_s req_e) (le req_e (len raw)) (ge (len sp) 8)))
+    (ret bytes)
+    (body
+      (let mo (load sp 2))
+      (let ml (load sp 3))
+      (let po (load sp 4))
+      (let pl (load sp 5))
+      (let qo (load sp 6))
+      (let ql (load sp 7))
+      (if (or (lt mo req_s) (gt mo req_e) (lt ml 1) (gt ml (sub req_e mo))
+              (lt po req_s) (gt po req_e) (lt pl 1) (gt pl (sub req_e po)))
+        (then (ret (call hw::format_http_response_dated (call hs::response 400 "text/plain" "") keep_alive "" date_hdr))))
+      (if (not (call hw::is_standard_http_method raw mo ml))
+        (then (ret (call hw::format_http_response_dated (call hs::response 501 "text/plain" "not implemented") keep_alive "" date_hdr))))
+      (let is_get (and (eq ml 3) (call cur::slices_eq raw mo 3 "GET" 0 3)))
+      (let is_post (and (eq ml 4) (call cur::slices_eq raw mo 4 "POST" 0 4)))
+      (let is_head (and (eq ml 4) (call cur::slices_eq raw mo 4 "HEAD" 0 4)))
+      (let is_opt (and (eq ml 7) (call cur::slices_eq raw mo 7 "OPTIONS" 0 7)))
+      (let_mut raw_q (alloc_bytes 0))
+      (if (and (gt ql 0) (ge qo req_s) (le qo req_e) (le ql (sub req_e qo)))
+        (then (set raw_q (subslice_bytes raw qo ql))))
+      (if (and is_get (eq pl 9) (call cur::slices_eq raw po 9 "/pipeline" 0 9))
+        (then (ret (call hw::format_http_response_dated (call hs::response 200 "text/plain" "ok") keep_alive "" date_hdr))))
+      (if (and is_get (or (and (eq pl 11) (call cur::slices_eq raw po 11 "/baseline11" 0 11))
+                          (and (eq pl 10) (call cur::slices_eq raw po 10 "/baseline2" 0 10))))
+        (then
+          (let a (call core::parse_query_i64 raw_q "a" 0))
+          (let b (call core::parse_query_i64 raw_q "b" 0))
+          (let ac (select (gt a 1000000000000) 1000000000000 (select (lt a -1000000000000) -1000000000000 a)))
+          (let bc (select (gt b 1000000000000) 1000000000000 (select (lt b -1000000000000) -1000000000000 b)))
+          (let nb (alloc_bytes 32))
+          (let nl (call cfmt::write_i64 nb 0 (add ac bc)))
+          (ret (call hw::format_http_response_dated (call hs::response 200 "text/plain" (subslice_bytes nb 0 nl)) keep_alive "" date_hdr))))
+      (if (and is_post (eq pl 11) (call cur::slices_eq raw po 11 "/baseline11" 0 11))
+        (then
+          (let hend (call find_head_end raw req_s req_e))
+          (if (lt hend req_s) (then (ret (call hw::format_http_response_dated (call hs::response 400 "text/plain" "") false "" date_hdr))))
+          (let body (call decode_req_body raw hend req_e (ne (band (load sp 1) 2) 0)))
+          (let a (call core::parse_query_i64 raw_q "a" 0))
+          (let b (call core::parse_query_i64 raw_q "b" 0))
+          (let c (call core::parse_body_i64 body))
+          (let ac (select (gt a 1000000000000) 1000000000000 (select (lt a -1000000000000) -1000000000000 a)))
+          (let bc (select (gt b 1000000000000) 1000000000000 (select (lt b -1000000000000) -1000000000000 b)))
+          (let cc (select (gt c 1000000000000) 1000000000000 (select (lt c -1000000000000) -1000000000000 c)))
+          (let nb2 (alloc_bytes 32))
+          (let nl2 (call cfmt::write_i64 nb2 0 (add (add ac bc) cc)))
+          (ret (call hw::format_http_response_dated (call hs::response 200 "text/plain" (subslice_bytes nb2 0 nl2)) keep_alive "" date_hdr))))
+      (if (and is_get (gt pl 6) (call cur::slices_eq raw po 6 "/json/" 0 6))
+        (then
+          (let hend (call find_head_end raw req_s req_e))
+          (let_mut ae (alloc_bytes 0))
+          (if (ge hend req_s) (then (set ae (call find_raw_header raw req_s hend "accept-encoding"))))
+          (let cnt0 (call cp::parse_i64_at raw (add po 6) 0))
+          (let mult0 (call core::parse_query_i64 raw_q "m" 1))
+          (let cc (select (lt cnt0 0) 0 (select (gt cnt0 10000) 10000 cnt0)))
+          (let cm (select (lt mult0 -1000000) -1000000 (select (gt mult0 1000000) 1000000 mult0)))
+          (let jbody (call core::render_indexed_dataset ds_idx cc cm))
+          (ret (call handle_json_compressed jbody ae keep_alive date_hdr))))
+      (if (and is_post (or (and (eq pl 5) (call cur::slices_eq raw po 5 "/echo" 0 5))
+                           (and (eq pl 5) (call cur::slices_eq raw po 5 "/spec" 0 5))))
+        (then
+          (let hend (call find_head_end raw req_s req_e))
+          (if (lt hend req_s) (then (ret (call hw::format_http_response_dated (call hs::response 400 "text/plain" "") false "" date_hdr))))
+          (let body (call decode_req_body raw hend req_e (ne (band (load sp 1) 2) 0)))
+          (ret (call hw::format_http_response_dated (call hs::response 200 "application/octet-stream" body) keep_alive "" date_hdr))))
+      (if (and is_get (gt pl 8) (call cur::slices_eq raw po 8 "/static/" 0 8))
+        (then
+          (let hend (call find_head_end raw req_s req_e))
+          (let_mut ae2 (alloc_bytes 0))
+          (if (ge hend req_s) (then (set ae2 (call find_raw_header raw req_s hend "accept-encoding"))))
+          (ret (call handle_static_route static_dir (subslice_bytes raw (add po 8) (sub pl 8)) ae2 keep_alive date_hdr))))
+      (if (and (eq pl 5) (or (call cur::slices_eq raw po 5 "/spec" 0 5) (call cur::slices_eq raw po 5 "/echo" 0 5)))
+        (then
+          (if is_get (then (ret (call hw::format_http_response_dated (call hs::response 200 "text/plain" "spec ok") keep_alive "" date_hdr))))
+          (if is_head
+            (then
+              (let hsb (call sb::str_buf_new 160))
+              (do (call sb::str_buf_push_bytes hsb "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 7\r\n"))
+              (if (eq (len date_hdr) 29) (then (do (call sb::str_buf_push_bytes hsb "Date: ")) (do (call sb::str_buf_push_bytes hsb date_hdr)) (do (call sb::str_buf_push_bytes hsb "\r\n"))))
+              (do (call sb::str_buf_push_bytes hsb (select keep_alive "Connection: keep-alive\r\n\r\n" "Connection: close\r\n\r\n")))
+              (ret (call sb::str_buf_finish hsb))))
+          (if is_opt
+            (then
+              (let eopt (call hs::with_header (call hs::response 200 "text/plain" "") "Allow" "GET, HEAD, POST, OPTIONS"))
+              (ret (call hw::format_http_response_dated eopt keep_alive "" date_hdr))))))
+      (if (and (or is_get is_post) (eq pl 13) (call cur::slices_eq raw po 13 "/spec/headers" 0 13))
+        (then
+          (let hend (call find_head_end raw req_s req_e))
+          (if (lt hend req_s) (then (ret (call hw::format_http_response_dated (call hs::response 400 "text/plain" "") false "" date_hdr))))
+          (ret (call hw::format_http_response_dated (call hs::response 200 "text/plain" (call echo_all_headers raw req_s hend)) keep_alive "" date_hdr))))
+      (ret (call hw::format_http_response_dated (call hs::response 404 "text/plain" "not found") keep_alive "" date_hdr))))
+
+  ; Fast keep-alive `/json/{count}?m={mult}` handler (uncompressed zero-alloc, compressed zero-envelope).
+  (fn dispatch_json_route_into
+    (params (val cfd i64) (ref raw bytes) (val req_s i64) (val req_e i64) (ref ds_idx core::DatasetIndex)
+            (mut sc WorkerScratch) (mut dst bytes) (val dst_start i64) (val dst_pos i64) (val dst_lim i64))
+    (eff alloc net)
+    (req (and (ge req_s 0) (le req_s req_e) (le req_e (len raw))
+              (ge dst_start 0) (le dst_start dst_pos) (le dst_pos dst_lim) (le dst_lim (len dst))))
+    (ret i64)
+    (body
+      (let sp (get sc sp))
+      (if (lt (len sp) 8) (then (ret -2)))
+      (let po (load sp 4))
+      (let pl (load sp 5))
+      (let qo (load sp 6))
+      (let ql (load sp 7))
+      (if (or (lt po req_s) (gt po req_e) (le pl 6) (gt pl (sub req_e po))) (then (ret -2)))
+      (let flags (load sp 1))
+      (let has_ae (ne (band flags 4) 0))
+      (let hlen0 (band (shr_u flags 16) 65535))
+      (let hend_f (select (and (gt hlen0 0) (le hlen0 (sub req_e req_s))) (add req_s hlen0) -1))
+      (let cnt0 (call cp::parse_i64_at raw (add po 6) 0))
+      (let_mut mult0 1)
+      (if (and (gt ql 0) (ge qo req_s) (le qo req_e) (le ql (sub req_e qo)))
+        (then (set mult0 (call core::parse_query_i64_slice raw qo ql "m" 1))))
+      (let cc (select (lt cnt0 0) 0 (select (gt cnt0 10000) 10000 cnt0)))
+      (let cm (select (lt mult0 -1000000) -1000000 (select (gt mult0 1000000) 1000000 mult0)))
+      (let jjb (get sc json_jb))
+      (let jn (call core::render_indexed_dataset_jb ds_idx cc cm jjb))
+      (let jbuf (get jjb data))
+      (let_mut want_gz false)
+      (let_mut want_br false)
+      (if (and has_ae (ge hend_f req_s) (le hend_f req_e))
+        (then
+          (let hsp (get sc hsp))
+          (if (ge (len hsp) 2)
+            (then
+              (if (call hw::find_header_slice raw req_s hend_f "accept-encoding" hsp)
+                (then
+                  (let aeo (load hsp 0))
+                  (let ael (load hsp 1))
+                  (if (and (ge aeo 0) (ge ael 0) (le aeo (len raw)) (le ael (sub (len raw) aeo)))
+                    (then
+                      (set want_gz (call hw::header_has_token_ci_slice raw aeo ael "gzip"))
+                      (set want_br (call hw::header_has_token_ci_slice raw aeo ael "br"))))))))))
+      (if (and (ge jn 21) (le jn (len jbuf)))
+        (then
+          (if (or want_gz want_br)
+            (then (ret (call emit_json_compressed_slice_into cfd jn want_gz want_br sc dst dst_start dst_pos dst_lim))))
+          (ret (call emit_templated_or_write cfd (get sc tpl_json_ka) jbuf 0 jn dst dst_start dst_pos dst_lim))))
+      (let_mut out_j -2)
+      (arena_scope
+        (let jbody (call core::render_indexed_dataset ds_idx cc cm))
+        (if (or want_gz want_br)
+          (then (set out_j (call emit_json_compressed_into cfd jbody want_gz want_br sc dst dst_start dst_pos dst_lim)))
+          (else (set out_j (call emit_templated_or_write cfd (get sc tpl_json_ka) jbody 0 (len jbody) dst dst_start dst_pos dst_lim)))))
+      (ret out_j)))
+
+  ; Templated zero-envelope fast dispatcher writing directly into `dst[dst_pos..dst_lim)`.
+  ; Returns updated `dst_pos` (`>= dst_pos`), `-1` if `dst` has staged bytes and needs flushing, `-4` if deferred to async PG mux, or `-2` on socket error.
+  (fn dispatch_fast_into
+    (params (val cfd i64) (ref raw bytes) (val req_s i64) (val req_e i64) (val ka bool)
+            (ref sh ServerShared) (mut pgm WorkerPgMux) (mut sc WorkerScratch)
+            (mut dst bytes) (val dst_start i64) (val dst_pos i64) (val dst_lim i64))
+    (eff alloc clock fs net)
+    (req (and (ge req_s 0) (le req_s req_e) (le req_e (len raw))
+              (ge dst_start 0) (le dst_start dst_pos) (le dst_pos dst_lim) (le dst_lim (len dst))))
+    (ret i64)
+    (body
+      (let sp (get sc sp))
+      (if (lt (len sp) 8) (then (ret -2)))
+      (let ds_idx (get sh ds_idx))
+      (let static_dir (get sh static_dir))
+      (let mo (load sp 2))
+      (let ml (load sp 3))
+      (let po (load sp 4))
+      (let pl (load sp 5))
+      (let qo (load sp 6))
+      (let ql (load sp 7))
+      (if (and ka (ge mo req_s) (le mo req_e) (ge ml 1) (le ml (sub req_e mo))
+                  (ge po req_s) (le po req_e) (ge pl 1) (le pl (sub req_e po)))
+        (then
+          (let is_get (and (eq ml 3) (eq (load_u8 raw mo) 71) (eq (load_u8 raw (add mo 1)) 69) (eq (load_u8 raw (add mo 2)) 84)))
+          (let is_post (and (eq ml 4) (eq (load_u8 raw mo) 80) (eq (load_u8 raw (add mo 1)) 79) (eq (load_u8 raw (add mo 2)) 83) (eq (load_u8 raw (add mo 3)) 84)))
+          ; 1. GET /pipeline — single memcpy, zero allocations!
+          (if (and is_get (eq pl 9) (call cur::slices_eq raw po 9 "/pipeline" 0 9))
+            (then
+              (let tpl (get sc tpl_pipeline_ka))
+              (let tl (len tpl))
+              (if (gt tl (sub dst_lim dst_pos)) (then (ret -1)))
+              (copy_bytes dst dst_pos tpl 0 tl)
+              (ret (add dst_pos tl))))
+          (let flags (load sp 1))
+          (let is_ch (ne (band flags 2) 0))
+          (let has_ae (ne (band flags 4) 0))
+          (let hlen0 (band (shr_u flags 16) 65535))
+          (let hend_f (select (and (gt hlen0 0) (le hlen0 (sub req_e req_s))) (add req_s hlen0) -1))
+          ; 2. GET /baseline11 or /baseline2 — zero allocations!
+          (if (and is_get (or (and (eq pl 11) (call cur::slices_eq raw po 11 "/baseline11" 0 11))
+                              (and (eq pl 10) (call cur::slices_eq raw po 10 "/baseline2" 0 10))))
+            (then
+              (let_mut a 0)
+              (let_mut b 0)
+              (if (and (gt ql 0) (ge qo req_s) (le qo req_e) (le ql (sub req_e qo)))
+                (then
+                  (set a (call core::parse_query_i64_slice raw qo ql "a" 0))
+                  (set b (call core::parse_query_i64_slice raw qo ql "b" 0))))
+              (let ac (select (gt a 1000000000000) 1000000000000 (select (lt a -1000000000000) -1000000000000 a)))
+              (let bc (select (gt b 1000000000000) 1000000000000 (select (lt b -1000000000000) -1000000000000 b)))
+              (let nb (get sc num_buf))
+              (if (ge (len nb) 32)
+                (then
+                  (let nl (call cfmt::write_i64 nb 0 (add ac bc)))
+                  (if (and (ge nl 0) (le nl (len nb)))
+                    (then
+                      (let wn (call hw::write_templated_response dst dst_pos (get sc tpl_plain_ka) nb 0 nl))
+                      (if (and (ge wn dst_pos) (le wn dst_lim)) (then (ret wn)))
+                      (ret -1)))))))
+          ; 3. POST /baseline11 (non-chunked) — zero allocations, zero header rescan!
+          (if (and is_post (not is_ch) (eq pl 11) (call cur::slices_eq raw po 11 "/baseline11" 0 11))
+            (then
+              (if (and (ge hend_f req_s) (le hend_f req_e) (ge (len (get sc num_buf)) 32))
+                (then
+                  (let_mut a2 0)
+                  (let_mut b2 0)
+                  (if (and (gt ql 0) (ge qo req_s) (le qo req_e) (le ql (sub req_e qo)))
+                    (then
+                      (set a2 (call core::parse_query_i64_slice raw qo ql "a" 0))
+                      (set b2 (call core::parse_query_i64_slice raw qo ql "b" 0))))
+                  (let c2 (call core::parse_body_i64_slice raw hend_f (sub req_e hend_f)))
+                  (let ac2 (select (gt a2 1000000000000) 1000000000000 (select (lt a2 -1000000000000) -1000000000000 a2)))
+                  (let bc2 (select (gt b2 1000000000000) 1000000000000 (select (lt b2 -1000000000000) -1000000000000 b2)))
+                  (let cc2 (select (gt c2 1000000000000) 1000000000000 (select (lt c2 -1000000000000) -1000000000000 c2)))
+                  (let nb2 (get sc num_buf))
+                  (let nl2 (call cfmt::write_i64 nb2 0 (add (add ac2 bc2) cc2)))
+                  (if (and (ge nl2 0) (le nl2 (len nb2)))
+                    (then
+                      (let wn2 (call hw::write_templated_response dst dst_pos (get sc tpl_plain_ka) nb2 0 nl2))
+                      (if (and (ge wn2 dst_pos) (le wn2 dst_lim)) (then (ret wn2)))
+                      (ret -1)))))))
+          ; 4. POST /echo or POST /spec (non-chunked) — zero allocations, zero body copies, zero header rescan!
+          (if (and is_post (not is_ch) (eq pl 5)
+                   (or (call cur::slices_eq raw po 5 "/echo" 0 5) (call cur::slices_eq raw po 5 "/spec" 0 5)))
+            (then
+              (if (and (ge hend_f req_s) (le hend_f req_e))
+                (then (ret (call emit_templated_or_write cfd (get sc tpl_octet_ka) raw hend_f (sub req_e hend_f) dst dst_start dst_pos dst_lim))))))
+          ; 5. GET /json/{count}?m={mult} — pre-indexed dataset + zero-alloc reusable json_buf!
+          (if (and is_get (gt pl 6) (call cur::slices_eq raw po 6 "/json/" 0 6))
+            (then (ret (call dispatch_json_route_into cfd raw req_s req_e ds_idx sc dst dst_start dst_pos dst_lim))))
+          ; 6. GET /static/* — single-copy scoped static file streaming!
+          (if (and is_get (gt pl 8) (call cur::slices_eq raw po 8 "/static/" 0 8))
+            (then
+              (let_mut out_st -2)
+              (arena_scope
+                (let_mut ae_s (alloc_bytes 0))
+                (if (and has_ae (ge hend_f req_s) (le hend_f req_e))
+                  (then (set ae_s (call find_raw_header raw req_s hend_f "accept-encoding"))))
+                (set out_st (call emit_static_ka_into cfd static_dir (subslice_bytes raw (add po 8) (sub pl 8)) ae_s sc dst dst_start dst_pos dst_lim)))
+              (ret out_st)))))
+      ; DB routes enqueue into the shared non-blocking pipelined PostgreSQL mux (`-4` = deferred).
+      (if (and (eq ml 3) (ge mo req_s) (le mo req_e) (le ml (sub req_e mo))
+               (eq pl 9) (ge po req_s) (le po req_e) (le pl (sub req_e po))
+               (call cur::slices_eq raw mo 3 "GET" 0 3))
+        (then
+          (let_mut slot -1)
+          (let_mut slot_tok -1)
+          (if (ge (len (get sc tx_st)) 6)
+            (then
+              (set slot (load (get sc tx_st) 4))
+              (set slot_tok (load (get sc tx_st) 5))))
+          (if (call cur::slices_eq raw po 9 "/async-db" 0 9)
+            (then
+              (let_mut min_p 10)
+              (let_mut max_p 50)
+              (let_mut lim_p 50)
+              (if (and (gt ql 0) (ge qo req_s) (le qo req_e) (le ql (sub req_e qo)))
+                (then
+                  (set min_p (call core::parse_query_i64_slice raw qo ql "min" 10))
+                  (set max_p (call core::parse_query_i64_slice raw qo ql "max" 50))
+                  (set lim_p (call core::parse_query_i64_slice raw qo ql "limit" 50))))
+              (if (call pg_mux_submit pgm slot slot_tok PG_KIND_ITEMS min_p max_p lim_p ka)
+                (then (ret -4)))
+              (let_mut out_db1 -2)
+              (arena_scope
+                (let er1 (call hw::format_http_response_dated (call hs::response 503 "text/plain" "db unavailable") ka "" (get sc date_hdr)))
+                (set out_db1 (call emit_or_write_resp cfd er1 dst dst_start dst_pos dst_lim)))
+              (ret out_db1)))
+          (if (call cur::slices_eq raw po 9 "/fortunes" 0 9)
+            (then
+              (if (call pg_mux_submit pgm slot slot_tok PG_KIND_FORTUNES 0 0 0 ka)
+                (then (ret -4)))
+              (let_mut out_db2 -2)
+              (arena_scope
+                (let er2 (call hw::format_http_response_dated (call hs::response 503 "text/plain" "db unavailable") ka "" (get sc date_hdr)))
+                (set out_db2 (call emit_or_write_resp cfd er2 dst dst_start dst_pos dst_lim)))
+              (ret out_db2)))))
+      ; Fallback to full cold-path handler inside scoped arena
+      (let_mut out_c -2)
+      (arena_scope
+        (let resp (call handle_cold_route raw req_s req_e sp ka ds_idx static_dir (get sc date_hdr)))
+        (set out_c (call emit_or_write_resp cfd resp dst dst_start dst_pos dst_lim)))
+      (ret out_c)))
+)
