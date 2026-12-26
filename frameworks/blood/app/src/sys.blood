@@ -1,37 +1,38 @@
-/// The eight Linux calls the event loop makes, on raw descriptors: a worker keeps a
-/// connection's `i32` in its own table and closes it exactly once.
+/// The Linux calls the event loop makes, on raw descriptors: a worker keeps a connection's `i32`
+/// in its own table and closes it exactly once.
 namespace arena
 
 pub shareable extern service Kernel {
-    fn recv(fd: i32, mut buf: [u8], flags: i32) -> i64 fails { std.os.Errno } = "recv";
     fn send(fd: i32, buf: [u8], flags: i32) -> i64 fails { std.os.Errno } = "send";
+    fn shutdown(fd: i32, how: i32) -> i32 = "shutdown";
     fn close(fd: i32) -> i32 = "close";
-    fn accept4(fd: i32, addr: u64, len: u64, flags: i32) -> i32 fails { std.os.Errno } = "accept4";
-    fn epoll_create1(flags: i32) -> i32 fails { std.os.Errno } = "epoll_create1";
-    fn epoll_ctl(ep: i32, op: i32, fd: i32, @ptr event: [u32]) -> i32 fails { std.os.Errno } = "epoll_ctl";
-    fn epoll_pwait(ep: i32, @ptr mut events: [u32], max: i32, timeout_ms: i32, mask: u64) -> i32 fails { std.os.Errno } = "epoll_pwait";
-    fn epoll_pwait2(ep: i32, @ptr mut events: [u32], max: i32, @ptr timeout: Option<[i64]>, mask: u64) -> i32 fails { std.os.Errno } = "epoll_pwait2";
+    fn set_option(fd: i32, level: i32, name: i32, @ptr value: [i32], bytes: u32) -> i32 = "setsockopt";
+    fn unshare(what: i32) -> i32 = "unshare";
+    fn clock(which: i32, @ptr mut to: [i64]) -> i32 = "clock_gettime";
+    fn mmap(hint: u64, bytes: u64, prot: i32, flags: i32, fd: i32, off: u64) -> u64 = "mmap";
+    fn madvise(at: u64, bytes: u64, advice: i32) -> i32 = "madvise";
+    /// `memmove` returns its first argument: moving nothing gives a buffer's address.
+    fn address(@ptr mut buf: [u8], from: u64, n: u64) -> u64 = "memmove";
+    fn load32(@ptr mut to: [u32], from: u64, n: u64) -> u64 = "memcpy";
+    fn load_done(@ptr mut to: [i32], from: u64, n: u64) -> u64 = "memcpy";
+    fn store16(to: u64, @ptr from: [u16], n: u64) -> u64 = "memcpy";
+    fn store32(to: u64, @ptr from: [u32], n: u64) -> u64 = "memcpy";
+    fn store64(to: u64, @ptr from: [u64], n: u64) -> u64 = "memcpy";
+    fn setup(nr: i64, ...entries: u32, params: u64) -> i64 fails { std.os.Errno } = "syscall";
+    fn enter(nr: i64, ...fd: u32, submit: u32, wait: u32, flags: u32, arg: u64, bytes: u64) -> i64 fails { std.os.Errno } = "syscall";
+    fn register(nr: i64, ...fd: u32, op: u32, arg: u64, n: u32) -> i64 fails { std.os.Errno } = "syscall";
 }
 
-pub const EPOLLIN: u32 = 1
-pub const EPOLLOUT: u32 = 4
-pub const EPOLLET: u32 = 0x8000_0000
-pub const MSG_NOSIGNAL: i32 = 0x4000
+/// `MSG_NOSIGNAL | MSG_DONTWAIT`.
+pub const SEND_FLAGS: i32 = 0x4040
 /// `SOCK_NONBLOCK | SOCK_CLOEXEC`.
 pub const ACCEPT_FLAGS: i32 = 0x80800
-pub const MAX_EVENTS: u64 = 256
-
-/// `struct epoll_event` is packed on x86-64 (12 bytes) and not on arm64 (16 bytes).
-/// Returns (words per event, word holding `data`).
-pub fn event_shape(arch: std.os.CpuArch) -> (u64, u64) {
-    match arch {
-        .X86_64 => (3, 1),
-        .Aarch64 => (4, 2),
-    }
-}
-
-pub fn watch(ep: i32, fd: i32, events: u32, token: u32, data_word: u64) needs { Kernel } fails { std.os.Errno } {
-    let event: [u32; 4] = [events, 0, 0, 0]
-    event[data_word] = token
-    let _ = Kernel.epoll_ctl(ep, 1, fd, event)?
-}
+/// `CLONE_FILES`.
+pub const OWN_FILES: i32 = 0x400
+/// `CLOCK_THREAD_CPUTIME_ID`.
+pub const OWN_TIME: i32 = 3
+pub const SHUT_RDWR: i32 = 2
+pub const IPPROTO_TCP: i32 = 6
+pub const TCP_NODELAY: i32 = 1
+pub const ECANCELED: i32 = 125
+pub const ETIME: i32 = 62

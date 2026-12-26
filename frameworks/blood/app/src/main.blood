@@ -9,13 +9,14 @@ const BACKLOG: i32 = 4096
 @derive(Copy)
 priv struct Pair { clear: i32, sealed: i32 }
 
-priv fn listener(port: u16) -> i32 needs { std.sys.Net } fails { std.sys.IoError } {
+priv fn listener(port: u16) -> i32 needs { Kernel, std.sys.Net, std.sys.Stdio } fails { std.sys.IoError } {
     let any: std.sys.SocketAddr = std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(http.ANY_ADDR), port)
     let fd: std.os.Fd = std.sys.Net.listen(any, std.sys.ListenOptions { reuse_port: true, backlog: BACKLOG })?
-    try { std.sys.Net.set_nonblocking(fd, true)? } catch {
-        e => { std.sys.Net.close_quiet(move fd); fail e },
-    }
-    std.os.into_raw(move fd)
+    let raw: i32 = std.os.into_raw(move fd)
+    // Its connections inherit this. Without it, an answer sent soon after another waits for the
+    // client to acknowledge the first, which takes up to 40 ms.
+    if Kernel.set_option(raw, IPPROTO_TCP, TCP_NODELAY, [1], 4) != 0 { std.sys.Stdio.eprintln("arena: TCP_NODELAY refused") }
+    raw
 }
 
 priv fn tls_server(chain: [u8], key: [u8]) -> tls.TlsServer fails { tls.ServerConfigError } {

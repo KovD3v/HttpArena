@@ -3,8 +3,9 @@
 namespace arena
 
 pub const NIL: u32 = 0xffff_ffff
-/// One tick is 2^16 ns, 65.5 us.
-pub const TICK_SHIFT: u64 = 16
+/// One tick is 2^13 ns, 8.2 us, and a turn of the wheel 33.6 ms. A coarser one wakes the worker less
+/// often, but its answers leave later.
+pub const TICK_SHIFT: u64 = 13
 pub const WHEEL_SLOTS: u64 = 4096
 
 @derive(Copy)

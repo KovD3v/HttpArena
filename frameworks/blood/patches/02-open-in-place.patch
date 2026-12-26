@@ -1,0 +1,40 @@
+--- a/vendor/tls/handshake/client.blood	2026-12-26 22:52:22
++++ b/vendor/tls/handshake/client.blood	2026-12-26 22:52:22
+@@ -736,15 +736,25 @@
+ /// `SeqOverflow`, reading and sending nothing. `mark_failed` ends a session the transport did the same
+ /// way, for a peer that vanished without `close_notify`.
+ pub fn Session.open(mut s: Session, mut rx: std.bytes.Bytes, mut plain: std.bytes.Bytes, mut tx: std.bytes.Bytes) -> Opened fails { Error } {
++    let front: Front = s.open_front(rx.view_of(), mut plain, mut tx)?
++    rx.consume(front.len)
++    front.what
++}
++
++/// Patched in: what `Session.open_front` took from the front of its input, and what that was.
++@derive(Copy)
++pub struct Front { pub len: u64, pub what: Opened }
++
++/// Patched in: `open` for input that stays where it is. The caller goes on after `len` bytes.
++pub fn Session.open_front(mut s: Session, rx: [u8], mut plain: std.bytes.Bytes, mut tx: std.bytes.Bytes) -> Front fails { Error } {
+     if hs_dead(s.state) { fail Error.Protocol { rule: Rule.SeqOverflow, at: Phase.Connected } }
+     // Partial prefix drains keep the queued answer's trailing tag bytes at the tail of `tx` (so
+     // slow backpressure still coalesces, §4.6.3); full drain, growth, or a replaced buffer whose
+     // tail does not match the saved tag clears it.
+     hs_sync_key_update_tail(mut s.state, tx)
+-    if s.state.peer_closed { return Opened.PeerClosed }
+-    match hs_session_record(mut s.state, rx.view_of(), mut plain, mut tx) {
++    if s.state.peer_closed { return Front { len: 0, what: Opened.PeerClosed } }
++    match hs_session_record(mut s.state, rx, mut plain, mut tx) {
+         HsRead.Took { len, what } => {
+-            rx.consume(len)
+             // §5.5: ask the peer to rotate once per read key epoch once `HS_READ_UPDATE_AFTER`
+             // records have been read, so a `KeyUpdate` can arrive before `RECORD_READ_LIMIT`.
+             // Skip when the record itself was a `KeyUpdate` (which already reset `read` to seq 0)
+@@ -753,7 +763,7 @@
+                 hs_update_write(mut s.state, .Requested, mut tx)
+                 s.state.read_key_update_requested = true
+             }
+-            what
++            Front { len, what }
+         }
+         HsRead.Stop { error } => {
+             hs_answer_sealed(mut s.state.write, error, mut tx)

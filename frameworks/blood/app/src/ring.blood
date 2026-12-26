@@ -1,0 +1,304 @@
+/// A worker's io_uring. The kernel touches the shared rings only inside `submit`, on the
+/// worker's own thread (`DEFER_TASKRUN`), so a completion never races with the code that reads it.
+namespace arena
+
+/// Both queues are small on purpose: a full submission queue is handed over early, and the kernel
+/// keeps the completions that do not fit until `reap` asks for them.
+const SQ_ENTRIES: u32 = 512
+const CQ_ENTRIES: u32 = 2048
+/// Receive buffers there may be, and how many the kernel has at first. It fills them in turn, so
+/// every one it has ends up in memory and pushes the others out of the cache: it gets more only
+/// when it runs out. Running out is worse, though: the connection stops receiving and has to start
+/// again. With 32, 64 busy connections lost 5% of their speed to that; 96 lose nothing with 64.
+const BUFS: u64 = 64
+const FIRST_BUFS: u64 = 4
+pub const BUF_BYTES: u64 = 32_768
+const PAGE: u64 = 4096
+
+/// `CQSIZE | SUBMIT_ALL | COOP_TASKRUN | TASKRUN_FLAG | SINGLE_ISSUER | DEFER_TASKRUN`, Linux 6.1.
+const SETUP_FLAGS: u32 = 0x3388
+const ENTER_GETEVENTS: u32 = 1
+const ENTER_EXT_ARG: u32 = 8
+const ENTER_REGISTERED: u32 = 16
+const SQ_CQ_OVERFLOW: u32 = 2
+/// The kernel has work to finish in the next `submit`.
+const SQ_TASKRUN: u32 = 4
+const REGISTER_RING_FDS: u32 = 20
+const REGISTER_PBUF_RING: u32 = 22
+
+const OP_POLL: u64 = 6
+const OP_ACCEPT: u64 = 13
+const OP_CANCEL: u64 = 14
+const OP_SEND: u64 = 26
+const OP_RECV: u64 = 27
+const BUFFER_SELECT: u64 = 0x20 << 8
+/// No completion on success.
+const QUIET: u64 = 0x40 << 8
+const ACCEPT_MULTISHOT: u64 = 1 << 16
+const RECV_MULTISHOT: u64 = 2 << 16
+/// `MSG_NOSIGNAL | MSG_WAITALL | MSG_DONTWAIT`: sends what the socket takes before `submit`
+/// returns, and counts anything less than everything as a failure.
+const SEND_NOW: u64 = 0x4140
+const POLLOUT: u64 = 4
+
+/// What a completion is about, in the top bits of its `user_data`.
+pub const ON_RECV: u64 = 0
+pub const ON_SEND: u64 = 1
+pub const ON_ROOM: u64 = 2
+pub const ON_ACCEPT: u64 = 3
+pub const ON_CANCEL: u64 = 4
+
+@derive(Copy)
+pub struct Done { pub what: u64, pub id: u32, pub res: i32, flags: u32 }
+
+/// More completions of the same request will follow.
+pub fn Done.more(d: Done) -> bool { d.flags & 2 != 0 }
+
+pub struct Ring {
+    fd: u32,
+    enter_flags: u32,
+    sq_head: u64,
+    sq_tail: u64,
+    sq_flags: u64,
+    sqes: u64,
+    /// Entries written, handed over or not, and how many of them the kernel had taken when last seen.
+    tail: u32 = 0,
+    head: u32 = 0,
+    cq_head: u64,
+    cq_tail: u64,
+    cqes: u64,
+    bufs: std.bytes.Bytes,
+    bufs_at: u64,
+    buf_ring: u64,
+    buf_tail: u16 = 0,
+    lent: u64 = 0,
+    /// It ran out since the last `publish`.
+    short: bool = false,
+    /// One page: the wait's `io_uring_getevents_arg`, then its timeout.
+    args: u64,
+}
+
+// The shared memory has addresses, not Blood values: it is read and written by copying words, which
+// the compiler turns into single loads and stores.
+@inline(always) priv fn get32(at: u64) -> u32 needs { Kernel } { let v: [u32; 1] = [0]; let _ = Kernel.load32(mut v, at, 4); v[0] }
+@inline(always) priv fn put16(at: u64, v: u16) needs { Kernel } { let _ = Kernel.store16(at, [v], 2) }
+@inline(always) priv fn put32(at: u64, v: u32) needs { Kernel } { let _ = Kernel.store32(at, [v], 4) }
+@inline(always) priv fn put64(at: u64, v: u64) needs { Kernel } { let _ = Kernel.store64(at, [v], 8) }
+
+/// The address of `b`'s first byte. It holds until `b` grows.
+@inline(always)
+priv fn address(mut b: std.bytes.Bytes) -> u64 needs { Kernel } { Kernel.address(mut b.slice_mut(0, 0), 0, 0) }
+
+priv fn map(bytes: u64, flags: i32, fd: i32, off: u64) -> u64 needs { Kernel } fails { std.os.Errno } {
+    let at: u64 = Kernel.mmap(0, bytes, 3, flags, fd, off)
+    if at == std.u64.MAX { fail std.os.Errno { code: std.os.ENOMEM } }
+    at
+}
+
+pub fn Ring.open() -> Ring needs { Kernel } fails { std.os.Errno } {
+    let args: u64 = map(PAGE, 0x22, -1, 0)?
+    put32(args + 4, CQ_ENTRIES)
+    put32(args + 8, SETUP_FLAGS)
+    let fd: u32 = Kernel.setup(425, SQ_ENTRIES, args)?.to_u32()
+    // One mapping holds both rings; the queue entries have their own.
+    let sq_array: u64 = get32(args + 64).to_u64()
+    let cq_off: u64 = get32(args + 100).to_u64()
+    let bytes: u64 = std.num.max<u64>(sq_array + SQ_ENTRIES.to_u64() * 4, cq_off + CQ_ENTRIES.to_u64() * 16)
+    let rings: u64 = map(bytes, 1, fd.to_i32(), 0)?
+    let sqes: u64 = map(SQ_ENTRIES.to_u64() * 64, 1, fd.to_i32(), 0x1000_0000)?
+    for i in 0..SQ_ENTRIES { put32(rings + sq_array + i.to_u64() * 4, i) }
+    let bufs: std.bytes.Bytes = std.bytes.Bytes.zeroed(BUFS * BUF_BYTES)
+    let bufs_at: u64 = address(mut bufs)
+    // Huge pages would make one byte in a buffer cost 2 MB (`MADV_NOHUGEPAGE`).
+    let _ = Kernel.madvise((bufs_at + PAGE - 1) / PAGE * PAGE, BUFS * BUF_BYTES - PAGE, 15)
+    let r: Ring = Ring {
+        fd,
+        enter_flags: 0,
+        sq_head: rings + get32(args + 40).to_u64(),
+        sq_tail: rings + get32(args + 44).to_u64(),
+        sq_flags: rings + get32(args + 56).to_u64(),
+        sqes,
+        cq_head: rings + get32(args + 80).to_u64(),
+        cq_tail: rings + get32(args + 84).to_u64(),
+        cqes: rings + cq_off,
+        bufs_at,
+        bufs: move bufs,
+        buf_ring: map(BUFS * 16, 0x22, -1, 0)?,
+        args,
+    }
+    for word in 0..64 { put64(args + word * 8, 0) }
+    put64(args, r.buf_ring)
+    put32(args + 8, BUFS.to_u32())
+    let _ = try { Kernel.register(427, fd, REGISTER_PBUF_RING, args, 1)? } catch {
+        std.os.Errno { .. } => {
+            // Some Ubuntu 6.8 kernels want the last reserved word set (Launchpad bug 2162843).
+            put64(args + 32, 1)
+            Kernel.register(427, fd, REGISTER_PBUF_RING, args, 1)?
+        },
+    }
+    r.lend_more(FIRST_BUFS)
+    r.publish()
+    // Entering by registered index saves the kernel a descriptor lookup.
+    put64(args, 0xffff_ffff)
+    put64(args + 8, fd.to_u64())
+    let n: i64 = try { Kernel.register(427, fd, REGISTER_RING_FDS, args, 1)? } catch { std.os.Errno { .. } => 0 }
+    if n == 1 {
+        r.fd = get32(args)
+        r.enter_flags = ENTER_REGISTERED
+    }
+    // `submit` passes this page as its arguments: what is left here would be a signal mask.
+    put64(args, 0)
+    put64(args + 8, 0)
+    r
+}
+
+/// Takes the receive buffers out, so that they can be read while the worker changes. `restore`
+/// puts them back; the kernel goes on using them either way.
+@inline(always)
+pub fn Ring.lend(mut r: Ring) -> std.bytes.Bytes { std.mem.replace(mut r.bufs, std.bytes.Bytes.new()) }
+
+@inline(always)
+pub fn Ring.restore(mut r: Ring, move bufs: std.bytes.Bytes) { r.bufs = move bufs }
+
+/// The bytes a receive completion brought, in the buffers `lend` gave.
+@inline(always)
+pub fn Ring.data(bufs: std.bytes.Bytes, d: Done) -> [u8] {
+    let from: u64 = (d.flags >> 16).to_u64() * BUF_BYTES
+    bufs.view_range(from, from + d.res.to_u64())
+}
+
+/// Gives the buffer of a receive completion back, from the next `publish` on.
+@inline(always)
+pub fn Ring.recycle(mut r: Ring, d: Done) needs { Kernel } { r.give((d.flags >> 16).to_u64()) }
+
+@inline(always) @overflow(wrap)
+priv fn Ring.give(mut r: Ring, buf: u64) needs { Kernel } {
+    let slot: u64 = r.buf_ring + (r.buf_tail.to_u64() & (BUFS - 1)) * 16
+    // The last two bytes of the first slot are the ring's tail: leave them alone.
+    put64(slot, r.bufs_at + buf * BUF_BYTES)
+    put32(slot + 8, BUF_BYTES.to_u32())
+    put16(slot + 12, buf.to_u16())
+    r.buf_tail += 1
+}
+
+priv fn Ring.lend_more(mut r: Ring, n: u64) needs { Kernel } {
+    let to: u64 = std.num.min<u64>(r.lent + n, BUFS)
+    for buf in r.lent..to { r.give(buf) }
+    r.lent = to
+}
+
+/// Notes that the kernel had no buffer for something.
+pub fn Ring.starved(mut r: Ring) { r.short = true }
+
+/// Lets the kernel have what `recycle` gave back, and as many again if it ran out.
+@inline(always)
+pub fn Ring.publish(mut r: Ring) needs { Kernel } {
+    if r.short {
+        r.short = false
+        let n: u64 = r.lent
+        r.lend_more(n)
+    }
+    put16(r.buf_ring + 14, r.buf_tail)
+}
+
+@inline(always) @overflow(wrap)
+priv fn Ring.push(mut r: Ring, op: u64, fd: i32, at: u64, len: u64, what: u64, id: u32) needs { Kernel } {
+    if r.tail - r.head >= SQ_ENTRIES {
+        r.head = get32(r.sq_head)
+        if r.tail - r.head >= SQ_ENTRIES { r.hand_over() }
+    }
+    let e: u64 = r.sqes + (r.tail & (SQ_ENTRIES - 1)).to_u64() * 64
+    let _ = Kernel.store64(e, [op | (fd.to_u64() << 32), 0, at, len, (what << 32) | id.to_u64(), 0, 0, 0], 64)
+    r.tail += 1
+}
+
+/// Every connection the listener gets, until a completion without `more`.
+pub fn Ring.accept(mut r: Ring, fd: i32, id: u32) needs { Kernel } {
+    r.push(OP_ACCEPT | ACCEPT_MULTISHOT, fd, 0, ACCEPT_FLAGS.to_u64() << 32, ON_ACCEPT, id)
+}
+
+/// Everything the socket receives, until a completion without `more`.
+pub fn Ring.receive(mut r: Ring, fd: i32, id: u32) needs { Kernel } {
+    r.push(OP_RECV | BUFFER_SELECT | RECV_MULTISHOT, fd, 0, 0, ON_RECV, id)
+}
+
+/// Stops the connection's `receive`, which then completes without `more`.
+pub fn Ring.hush(mut r: Ring, id: u32) needs { Kernel } {
+    r.push(OP_CANCEL | QUIET, -1, (ON_RECV << 32) | id.to_u64(), 0, ON_CANCEL, id)
+}
+
+/// Completes once, when the socket takes bytes again.
+pub fn Ring.room(mut r: Ring, fd: i32, id: u32) needs { Kernel } {
+    r.push(OP_POLL, fd, 0, POLLOUT << 32, ON_ROOM, id)
+}
+
+/// Sends the `len` bytes at `at` during the next `submit`, and completes only if the socket did
+/// not take them all: with how many it took, or an error.
+@inline(always)
+pub fn Ring.send(mut r: Ring, fd: i32, at: u64, len: u64, id: u32) needs { Kernel } {
+    r.push(OP_SEND | QUIET, fd, at, len | (SEND_NOW << 32), ON_SEND, id)
+}
+
+/// Makes the kernel take every queued entry.
+@inline(never) @overflow(wrap)
+priv fn Ring.hand_over(mut r: Ring) needs { Kernel } {
+    put32(r.sq_tail, r.tail)
+    loop {
+        r.head = get32(r.sq_head)
+        if r.head == r.tail { return }
+        let _ = try { Kernel.enter(426, r.fd, r.tail - r.head, 0, r.enter_flags, 0, 0)? } catch { std.os.Errno { .. } => 0 }
+    }
+}
+
+/// Submits what is queued and waits for one completion: for `wait` nanoseconds at most, or for as
+/// long as it takes. Returns once the kernel has taken every entry, with 0 or the ring's fault.
+@inline(always) @overflow(wrap)
+pub fn Ring.submit(mut r: Ring, wait: Option<u64>) -> i32 needs { Kernel } {
+    put32(r.sq_tail, r.tail)
+    let n: u32 = r.tail - get32(r.sq_head)
+    let flags: u32 = r.enter_flags | ENTER_GETEVENTS
+    let fault: i32 = try {
+        let _ = match wait {
+            .None => Kernel.enter(426, r.fd, n, 1, flags, 0, 0)?,
+            .Some(ns) => if ns == 0 { Kernel.enter(426, r.fd, n, 0, flags, 0, 0)? } else {
+                put64(r.args + 16, r.args + 64)
+                put64(r.args + 64, ns / 1_000_000_000)
+                put64(r.args + 72, ns % 1_000_000_000)
+                Kernel.enter(426, r.fd, n, 1, flags | ENTER_EXT_ARG, r.args, 24)?
+            },
+        }
+        0
+    } catch {
+        std.os.Errno { code } => if code == std.os.EINTR || code == std.os.EAGAIN || code == std.os.EBUSY || code == ETIME { 0 } else { code },
+    }
+    r.head = get32(r.sq_head)
+    if r.head != r.tail && fault == 0 { r.hand_over() }
+    fault
+}
+
+/// Whether `reap` would find a completion now.
+@inline(always)
+pub fn Ring.ready(r: Ring) -> bool needs { Kernel } { get32(r.cq_head) != get32(r.cq_tail) }
+
+/// Whether a `submit` that does not wait would lead to a completion.
+@inline(always)
+pub fn Ring.stirs(r: Ring) -> bool needs { Kernel } { get32(r.sq_flags) & SQ_TASKRUN != 0 || r.ready() }
+
+/// Appends every completion there is to `into`, in order.
+@inline @overflow(wrap)
+pub fn Ring.reap(r: Ring, mut into: Vec<Done>) needs { Kernel } {
+    loop {
+        let at: u32 = get32(r.cq_head)
+        let end: u32 = get32(r.cq_tail)
+        while at != end {
+            let e: u64 = r.cqes + (at & (CQ_ENTRIES - 1)).to_u64() * 16
+            let c: [i32; 4] = [0; 4]
+            let _ = Kernel.load_done(mut c, e, 16)
+            into.push(Done { id: c[0].to_u32(), what: c[1].to_u64(), res: c[2], flags: c[3].to_u32() })
+            at += 1
+        }
+        put32(r.cq_head, at)
+        if get32(r.sq_flags) & SQ_CQ_OVERFLOW == 0 { return }
+        let _ = try { Kernel.enter(426, r.fd, 0, 0, r.enter_flags | ENTER_GETEVENTS, 0, 0)? } catch { std.os.Errno { .. } => 0 }
+    }
+}

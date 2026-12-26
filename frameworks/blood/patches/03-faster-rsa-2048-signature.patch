@@ -1,0 +1,308 @@
+--- a/vendor/tls/rsa2048.blood	1970-01-01 01:00:00
++++ b/vendor/tls/rsa2048.blood	2026-12-26 23:13:28
+@@ -0,0 +1,295 @@
++/// EARLY PRE-ALPHA and UNAUDITED. Do not use in production.
++///
++/// RSA-2048 signing for the usual key: two 1024-bit primes and `e = 65537`. It takes two private
++/// exponentiations of exactly 16 words, where the general code in `rsa_sign.blood` takes four of 17,
++/// and keeps that code's guarantees: the message is blinded before it is exponentiated, so are the
++/// exponents, nothing branches on or indexes by a secret, and a signature leaves only after it
++/// has been raised to `e` and compared with the message.
++///
++/// All of it happens modulo one prime at a time. The message `m` gets a random factor `r` that needs no
++/// inverse: with `c = m * r^e`, `c^(d - 1) * m * r^(e - 1) = m^d * r^(e*d - 1) = m^d`.
++namespace tls;
++
++/// A prime with its top bit set, and what multiplying modulo it takes: Montgomery form with `R = 2^1024`.
++priv struct Prime {
++    m: [u64; 16],
++    inv: u64,
++    /// `R` and `R^2` modulo `m`.
++    one: [u64; 16],
++    rr: [u64; 16],
++}
++
++/// `x = w / R mod m` for `w < m * R`.
++@inline(always) @overflow(wrap)
++priv fn Prime.redc(p: Prime, mut x: [u64; 16], mut w: [u64; 33]) {
++    let over: u64 = 0
++    for i in 0u64..16u64 {
++        let q: u64 = w[i] * p.inv
++        let carry: u64 = mont_addmul_row(mut w[i..i + 16], p.m, q, 16)
++        let (sum, c) = mont_adc2(w[i + 16], carry, over)
++        w[i + 16] = sum
++        over = c
++    }
++    w[32] = over
++    mont_reduce(mut x, w[16..33], p.m, 16)
++}
++
++/// `x = x * y / R mod m`.
++@inline(never) @overflow(wrap)
++priv fn Prime.mul(p: Prime, mut x: [u64; 16], y: [u64; 16], mut w: [u64; 33]) {
++    for i in 0u64..16u64 { w[i] = 0 }
++    for i in 0u64..16u64 { w[i + 16] = mont_addmul_row(mut w[i..i + 16], x, y[i], 16) }
++    p.redc(mut x, mut w)
++}
++
++/// `x = x * x / R mod m`.
++@inline(never) @overflow(wrap)
++priv fn Prime.sqr(p: Prime, mut x: [u64; 16], mut w: [u64; 33]) {
++    // Each product of two different words once, doubled below while the squares are added.
++    for i in 0u64..32u64 { w[i] = 0 }
++    for i in 0u64..15u64 { w[i + 16] = mont_addmul_row(mut w[2 * i + 1..i + 16], x[i + 1..16], x[i], 15 - i) }
++    let top: u64 = 0
++    let carry: u64 = 0
++    for i in 0u64..16u64 {
++        let d = x[i].mul_wide(x[i])
++        let lo: u64 = w[2 * i]
++        let hi: u64 = w[2 * i + 1]
++        let (a, c) = mont_adc2((lo << 1) | top, d.lo, carry)
++        let (b, c) = mont_adc2((hi << 1) | (lo >> 63), d.hi, c)
++        w[2 * i] = a
++        w[2 * i + 1] = b
++        top = hi >> 63
++        carry = c
++    }
++    p.redc(mut x, mut w)
++}
++
++/// `x` modulo `m`, in Montgomery form, for `x < m * R`.
++priv fn Prime.enter(p: Prime, x: [u64; 32], mut out: [u64; 16], mut w: [u64; 33]) {
++    for i in 0u64..32u64 { w[i] = x[i] }
++    p.redc(mut out, mut w)
++    p.mul(mut out, p.rr, mut w)
++    p.mul(mut out, p.rr, mut w)
++}
++
++/// `x` out of Montgomery form.
++priv fn Prime.leave(p: Prime, mut x: [u64; 16], mut w: [u64; 33]) {
++    for i in 0u64..16u64 { w[i] = x[i]; w[i + 16] = 0 }
++    p.redc(mut x, mut w)
++}
++
++/// `x = x^65536`, everything in Montgomery form.
++priv fn Prime.sqr16(p: Prime, mut x: [u64; 16], mut w: [u64; 33]) {
++    for _: u64 in 0u64..16u64 { p.sqr(mut x, mut w) }
++}
++
++/// `x = x^e` for a secret `e` of 17 words, in Montgomery form: windows of 5 bits, each of which
++/// reads the whole table.
++priv fn Prime.pow(p: Prime, mut x: [u64; 16], e: [u64; 18], mut w: [u64; 33]) {
++    let table: [[u64; 16]; 32] = [[0; 16]; 32]
++    let pick: [u64; 16] = [0; 16]
++    defer {
++        for i in 0u64..32u64 { std.mem.volatile_zero_slice(mut table[i]) }
++        std.mem.volatile_zero_slice(mut pick)
++    }
++    table[0] = p.one
++    table[1] = x
++    for i in 2u64..32u64 {
++        table[i] = table[i >> 1]
++        p.sqr(mut table[i], mut w)
++        if i & 1 == 1 { p.mul(mut table[i], x, mut w) }
++    }
++    x = p.one
++    let at: u64 = 1090
++    while at > 0 {
++        at -= 5
++        let (word, bit) = (at >> 6, at & 63)
++        let window: u64 = e[word] >> bit
++        if bit > 59 { window = window | (e[word + 1] << (64 - bit)) }
++        if at < 1085 { for _: u64 in 0u64..5u64 { p.sqr(mut x, mut w) } }
++        half_pick(table, window & 31, mut pick)
++        p.mul(mut x, pick, mut w)
++    }
++}
++
++/// `out = table[at]`, reading all of `table`.
++@inline(never)
++priv fn half_pick(table: [[u64; 16]; 32], at: u64, mut out: [u64; 16]) {
++    let want: u64 = at.black_box()
++    for k in 0u64..16u64 { out[k] = 0 }
++    for i in 0u64..32u64 {
++        let mask: u64 = std.crypto.ct_mask_u64(std.crypto.ct_is_zero_u64(want ^ i))
++        for k in 0u64..16u64 { out[k] = out[k] | (table[i][k] & mask) }
++    }
++}
++
++/// `s = m^d mod p`, in Montgomery form as `m` is. `d` is reduced modulo `p - 1`.
++priv fn Prime.sign(p: Prime, m: [u64; 16], d: [u64; 16], noise: [u8], mut s: [u64; 16], mut w: [u64; 33]) -> u64
++    requires noise.len == 152 {
++    let r: [u64; 16] = [0; 16]
++    let e: [u64; 18] = [0; 18]
++    let less: [u64; 16] = [0; 16]
++    let factor: [u64; 16] = [0; 16]
++    defer {
++        std.mem.volatile_zero_slice(mut r)
++        std.mem.volatile_zero_slice(mut e)
++        std.mem.volatile_zero_slice(mut less)
++        std.mem.volatile_zero_slice(mut factor)
++    }
++    // 128 bits more than the prime has, so that no residue is likelier than another.
++    for i in 0u64..18u64 { w[i] = std.bytes.load_u64_be(noise, 8 * i) }
++    for i in 18u64..33u64 { w[i] = 0 }
++    p.redc(mut r, mut w)
++    // d - 1 + b * (p - 1) is the same exponent for every b.
++    let b: u64 = std.bytes.load_u64_be(noise, 144)
++    less = p.m
++    less[0] = less[0] ^ 1
++    let carry: u64 = 0
++    let borrow: u64 = 1
++    for i in 0u64..16u64 {
++        let t: std.u64.Wide = mont_sbb(d[i], 0, borrow)
++        borrow = t.hi
++        let u: std.u64.Wide = mont_mac(t.lo, less[i], b, carry)
++        e[i] = u.lo
++        carry = u.hi
++    }
++    e[16] = carry
++    factor = r
++    p.sqr16(mut factor, mut w)
++    p.mul(mut factor, m, mut w)
++    s = factor
++    p.mul(mut s, r, mut w)
++    p.pow(mut s, e, mut w)
++    p.mul(mut s, factor, mut w)
++    mont_is_zero(r, 16) ^ 1
++}
++
++/// 1 when `s^65537 = m` modulo the prime, for a plain `s` and `m` in Montgomery form.
++priv fn Prime.checks(p: Prime, s: [u64; 32], m: [u64; 16], mut w: [u64; 33]) -> u64 {
++    let x: [u64; 16] = [0; 16]
++    let y: [u64; 16] = [0; 16]
++    defer { std.mem.volatile_zero_slice(mut x); std.mem.volatile_zero_slice(mut y) }
++    p.enter(s, mut x, mut w)
++    y = x
++    p.sqr16(mut y, mut w)
++    p.mul(mut y, x, mut w)
++    let diff: u64 = 0
++    for i in 0u64..16u64 { diff = diff | (y[i] ^ m[i]) }
++    std.crypto.ct_is_zero_u64(diff)
++}
++
++/// The prime in `bytes`, with `cached` the general code's `2^2176` modulo it.
++priv fn Prime.load(mut p: Prime, bytes: [u8], cached: [u8], mut w: [u64; 33]) {
++    mont_load_be(mut p.m, bytes)
++    p.inv = mont_n0inv(p.m[0])
++    let zero: [u64; 16] = [0; 16]
++    let _ = mont_sub_into(mut p.one, zero, p.m, 16)
++    // 2^2176 * 2^896 / 2^1024 = 2^2048.
++    let shift: [u64; 16] = [0; 16]
++    shift[14] = 1
++    let rr: [u64; 16] = [0; 16]
++    mont_load_be(mut rr, cached)
++    p.mul(mut rr, shift, mut w)
++    p.rr = rr
++    std.mem.volatile_zero_slice(mut rr)
++}
++
++priv fn Prime.blank() -> Prime { Prime { m: [0; 16], inv: 0, one: [0; 16], rr: [0; 16] } }
++
++priv fn Prime.wipe(mut p: Prime) {
++    std.mem.volatile_zero_slice(mut p.m)
++    std.mem.volatile_zero_slice(mut p.one)
++    std.mem.volatile_zero_slice(mut p.rr)
++}
++
++/// Whether [[rsa2048_sign]] is for this key.
++priv fn rsa2048_fits(secret: [u8]) -> bool {
++    if !rsa_secret_wellformed(secret) || rsa_secret_k(secret) != 256 { return false }
++    if be_uint(rsa_secret_e(secret), 0, rsa_secret_e(secret).len) != 65537 { return false }
++    for slot in 1u64..3u64 {
++        let prime: [u8] = rsa_secret_slot(secret, slot)
++        let above: u8 = 0
++        for i in 0u64..128u64 { above = above | prime[i] }
++        if above != 0 || prime[128] < 128 { return false }
++    }
++    true
++}
++
++/// `em^d mod n`, checked, as 256 big-endian bytes; see the top of this file.
++priv fn rsa2048_sign(secret: [u8], em: [u8], blind_seed: [u8; 32]) -> Vec<u8> fails { BadSignature }
++    requires em.len == 256 {
++    let p: Prime = Prime.blank()
++    let q: Prime = Prime.blank()
++    let n: [u64; 32] = [0; 32]
++    let m: [u64; 32] = [0; 32]
++    let mp: [u64; 16] = [0; 16]
++    let mq: [u64; 16] = [0; 16]
++    let d: [u64; 16] = [0; 16]
++    let sp: [u64; 16] = [0; 16]
++    let sq: [u64; 16] = [0; 16]
++    let t: [u64; 16] = [0; 16]
++    let h: [u64; 16] = [0; 16]
++    let s: [u64; 32] = [0; 32]
++    let w: [u64; 33] = [0; 33]
++    let key: [u8; 32] = [0; 32]
++    let noise: [u8; 304] = [0; 304]
++    defer {
++        p.wipe()
++        q.wipe()
++        std.mem.volatile_zero_slice(mut m)
++        std.mem.volatile_zero_slice(mut mp)
++        std.mem.volatile_zero_slice(mut mq)
++        std.mem.volatile_zero_slice(mut d)
++        std.mem.volatile_zero_slice(mut sp)
++        std.mem.volatile_zero_slice(mut sq)
++        std.mem.volatile_zero_slice(mut t)
++        std.mem.volatile_zero_slice(mut h)
++        std.mem.volatile_zero_slice(mut s)
++        std.mem.volatile_zero_slice(mut w)
++        zeroize_bytes(mut key)
++        zeroize_bytes(mut noise)
++    }
++    let cache: u64 = 10 + 7 * 256
++    p.load(rsa_secret_slot(secret, 1)[128..256], secret[cache + 8..cache + 136], mut w)
++    q.load(rsa_secret_slot(secret, 2)[128..256], secret[cache + 144..cache + 272], mut w)
++    mont_load_be(mut n, rsa_secret_n(secret))
++    mont_load_be(mut m, em)
++    let small: u64 = 0
++    for i in 0u64..32u64 { small = mont_sbb(m[i], n[i], small).hi }
++
++    let sha: std.crypto.Sha256 = std.crypto.Sha256.new()
++    sha.update(secret)
++    sha.update(em)
++    sha.finish_into_wipe(mut key)
++    let prk: [u8; 32] = [0; 32]
++    defer zeroize_bytes(mut prk)
++    hkdf_extract(HashAlg.Sha256, blind_seed, key, mut prk)
++    hkdf_expand(HashAlg.Sha256, prk, "rsa2048 blind", mut noise)
++
++    p.enter(m, mut mp, mut w)
++    q.enter(m, mut mq, mut w)
++    mont_load_be(mut d, rsa_secret_slot(secret, 3)[128..256])
++    let ok: u64 = p.sign(mp, d, noise[0..152], mut sp, mut w)
++    mont_load_be(mut d, rsa_secret_slot(secret, 4)[128..256])
++    ok = ok & q.sign(mq, d, noise[152..304], mut sq, mut w)
++
++    // s = sq + q * ((sp - sq) / q mod p), where sq < q < 2p.
++    p.leave(mut sp, mut w)
++    q.leave(mut sq, mut w)
++    let below: u64 = mont_sub_into(mut t, sq, p.m, 16)
++    mont_copy_if(below, mut t, sq, 16)
++    let wrapped: u64 = mont_sub_into(mut h, sp, t, 16)
++    let _ = mont_add_into(mut t, h, p.m, 16)
++    mont_copy_if(wrapped, mut h, t, 16)
++    mont_load_be(mut t, rsa_secret_slot(secret, 5)[128..256])
++    p.mul(mut t, p.rr, mut w)
++    p.mul(mut h, t, mut w)
++    for i in 0u64..16u64 { s[i] = sq[i] }
++    for i in 0u64..16u64 { s[i + 16] = mont_addmul_row(mut s[i..i + 16], q.m, h[i], 16) }
++
++    ok = (ok & small & p.checks(s, mp, mut w) & q.checks(s, mq, mut w)).black_box()
++    if ok == 0 { fail BadSignature {} }
++    let sig = std.bytes.Bytes.with_capacity(256)
++    mont_store_be(s, 256, mut sig)
++    sig.into_vec()
++}
+--- a/vendor/tls/rsa_sign.blood	2026-12-26 23:14:07
++++ b/vendor/tls/rsa_sign.blood	2026-12-26 23:12:42
+@@ -1000,6 +1000,7 @@
+     let padded: [u8; 512] = [0; 512]
+     defer zeroize_bytes(mut padded)
+     rsa_pss_em_into(hash, digest, salt, em_len, em_bits, mut padded[k - em_len..k])
++    if rsa2048_fits(secret) { return rsa2048_sign(secret, padded[0..k], blind_seed)? }
+     let signature: Vec<u8> = rsa_crt_sign(secret, padded[0..k], blind_seed)?
+     let check: [u8; 512] = [0; 512]
+     defer zeroize_bytes(mut check[0..k])

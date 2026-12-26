@@ -31,7 +31,6 @@ pub struct App {
     priv date: http.DateCache,
     priv date_line: [u8; 37],
     priv body: std.bytes.Bytes,
-    priv json: std.bytes.Bytes,
     priv turner: Turner,
     priv packed: Vec<u8>,
     priv scratch: std.compress.deflate.CompressScratch,
@@ -43,7 +42,6 @@ pub fn App.new(move items: Vec<Item>) -> App {
         date: http.DateCache.new(),
         date_line: [0; 37],
         body: std.bytes.Bytes.new(),
-        json: std.bytes.Bytes.new(),
         turner: Turner.new(),
         packed: [],
         scratch: std.compress.deflate.CompressScratch.new(),
@@ -61,6 +59,8 @@ pub enum Step {
     Done { used: u64, keep: bool },
     /// The answer is due `ms` from now.
     Wait { used: u64, keep: bool, ms: u64 },
+    /// Everything but the body is answered: the body is the request's own bytes `from..to`.
+    Echo { used: u64, keep: bool, from: u64, to: u64 },
 }
 
 priv fn reason(status: u16) -> str {
@@ -160,85 +160,120 @@ priv fn trimmed(b: [u8]) -> [u8] from { b } {
     b[from..to]
 }
 
-/// Whether the request accepts gzip: a `gzip` or `*` member whose weight is not zero.
+/// Whether the request accepts gzip: the weight of `gzip`, or else of `*`, is there and not zero.
 priv fn accepts_gzip(rx: [u8], head: http.RequestHead) -> bool {
+    if head.header_mask & http.HDR_ACCEPT_ENCODING == 0 { return false }
     let span: std.bytes.Span = try { http.header(rx, head, "accept-encoding")? } catch {
         std.NotFound {} => return false,
     }
     let value: [u8] = rx[span.off.to_u64()..span.off.to_u64() + span.len.to_u64()]
+    let any: bool = false
     let at: u64 = 0
     while at < value.len {
         let end: u64 = std.bytes.find_byte(value, at, value.len, ',')
         let semi: u64 = std.bytes.find_byte(value, at, end, ';')
         let name: [u8] = trimmed(value[at..semi])
-        if std.bytes.eq_ignore_ascii_case(name, 0, name.len, "gzip") || name.eq(b"*") {
+        let named: bool = std.bytes.eq_ignore_ascii_case(name, 0, name.len, "gzip")
+        if named || name.eq(b"*") {
             let weight: [u8] = value[semi..end]
             let zero: bool = weight.len > 0
             for c in weight { if c >= '1' && c <= '9' { zero = false } }
-            return !zero
+            if named { return !zero }
+            any = !zero
         }
         at = end + 1
     }
-    false
+    any
 }
 
+/// A short text that is copied as one 32-byte block, which costs less than copying its exact length.
+@derive(Copy)
+priv struct Piece { block: [u8; 32], len: u64 }
+
+priv fn piece(text: str) -> Piece {
+    let from: [u8] = text
+    let block: [u8; 32] = [0; 32]
+    for i in 0..from.len { block[i] = from[i] }
+    Piece { block, len: from.len }
+}
+
+const ITEMS: Piece = piece("{\"items\":[")
+const ID: Piece = piece("{\"id\":")
+const NEXT_ID: Piece = piece(",{\"id\":")
+const NAME: Piece = piece(",\"name\":")
+const CATEGORY: Piece = piece(",\"category\":")
+const PRICE: Piece = piece(",\"price\":")
+const QUANTITY: Piece = piece(",\"quantity\":")
+const ACTIVE: Piece = piece(",\"active\":true,\"tags\":[")
+const INACTIVE: Piece = piece(",\"active\":false,\"tags\":[")
+const SCORE: Piece = piece("],\"rating\":{\"score\":")
+const COUNT: Piece = piece(",\"count\":")
+const TOTAL: Piece = piece("},\"total\":")
+const ITEM_COUNT: Piece = piece("],\"count\":")
+
+/// Writes the first `count` items, with totals for `m`, into `turner.out`.
 priv fn App.write_items(mut a: App, count: u64, m: i64) {
-    let out: std.bytes.Bytes = std.mem.replace(mut a.json, std.bytes.Bytes.new())
-    out.clear()
-    out.push_str("{\"items\":[")
+    a.turner.at = 0
+    a.turner.room(0)
+    a.turner.piece(ITEMS)
     for i in 0..count {
         let it: view Item = a.items[i]
-        if i > 0 { out.push_byte(',') }
-        out.push_str("{\"id\":")
-        out.push_i64(it.id)
-        out.push_str(",\"name\":")
-        std.json.push_str(mut out, it.name)
-        out.push_str(",\"category\":")
-        std.json.push_str(mut out, it.category)
-        out.push_str(",\"price\":")
-        out.push_i64(it.price)
-        out.push_str(",\"quantity\":")
-        out.push_i64(it.quantity)
-        out.push_str(if it.active { ",\"active\":true,\"tags\":[" } else { ",\"active\":false,\"tags\":[" })
+        a.turner.room(0)
+        a.turner.piece(if i > 0 { NEXT_ID } else { ID })
+        a.turner.int(it.id)
+        a.turner.piece(NAME)
+        a.turner.quoted(it.name)
+        a.turner.piece(CATEGORY)
+        a.turner.quoted(it.category)
+        a.turner.piece(PRICE)
+        a.turner.int(it.price)
+        a.turner.room(0)
+        a.turner.piece(QUANTITY)
+        a.turner.int(it.quantity)
+        a.turner.piece(if it.active { ACTIVE } else { INACTIVE })
         for t in 0..it.tags.len() {
-            if t > 0 { out.push_byte(',') }
-            std.json.push_str(mut out, it.tags[t])
+            a.turner.quoted(it.tags[t])
+            a.turner.byte(',')
         }
-        out.push_str("],\"rating\":{\"score\":")
-        out.push_i64(it.rating.score)
-        out.push_str(",\"count\":")
-        out.push_i64(it.rating.count)
-        out.push_str("},\"total\":")
-        out.push_i64(std.i64.wrapping_mul(std.i64.wrapping_mul(it.price, it.quantity), m))
-        out.push_byte('}')
+        // The last tag's comma gives way to the bracket.
+        if it.tags.len() > 0 { a.turner.at -= 1 }
+        a.turner.room(0)
+        a.turner.piece(SCORE)
+        a.turner.int(it.rating.score)
+        a.turner.piece(COUNT)
+        a.turner.room(0)
+        a.turner.int(it.rating.count)
+        a.turner.piece(TOTAL)
+        a.turner.int(std.i64.wrapping_mul(std.i64.wrapping_mul(it.price, it.quantity), m))
+        a.turner.byte('}')
     }
-    out.push_str("],\"count\":")
-    out.push_u64(count)
-    out.push_byte('}')
-    a.json = move out
+    a.turner.room(0)
+    a.turner.piece(ITEM_COUNT)
+    a.turner.at = std.text.write_decimal(mut a.turner.out, a.turner.at, count)
+    a.turner.byte('}')
 }
 
 priv fn App.items_reply(mut a: App, rx: [u8], head: http.RequestHead, count: u64, mut tx: std.bytes.Bytes) {
     a.write_items(count, param(query_of(rx, head), b"m") ?? 1)
     if accepts_gzip(rx, head) {
         a.packed.clear()
-        let n: u64 = std.compress.gzip.compress_level_with_scratch_into(a.json, GZIP_LEVEL, mut a.scratch, mut a.packed)
+        let n: u64 = std.compress.gzip.compress_level_with_scratch_into(a.turner.out[0..a.turner.at], GZIP_LEVEL, mut a.scratch, mut a.packed)
         a.head(mut tx, 200, JSON, n, head.keep_alive, true)
         tx.push_bytes(a.packed)
     } else {
-        a.head(mut tx, 200, JSON, a.json.len(), head.keep_alive, false)
-        tx.push_bytes(a.json)
+        a.head(mut tx, 200, JSON, a.turner.at, head.keep_alive, false)
+        tx.push_bytes(a.turner.out[0..a.turner.at])
     }
 }
 
-/// Spare room every write leaves behind it, for a number, a literal, or a 32-byte block copy.
-const SPARE: u64 = 72
+/// Spare room every write leaves behind it: for two pieces and two numbers, or a 32-byte block copy.
+const SPARE: u64 = 96
 /// Buffers grown past this by one large document are released after it.
 const MAX_KEPT: u64 = 1024 * 1024
 
-/// Rewrites one JSON document with its arrays reordered, in a single pass. Every key and value is
-/// read into its value and written again from it. An array's elements are written in the order they
-/// arrive, and moved into the asked order when the array ends.
+/// Writes JSON text. For `POST /json` it rewrites a document with its arrays reordered, in a single
+/// pass: every key and value is read into its value and written again from it. An array's elements
+/// are written in the order they arrive, and moved into the asked order when the array ends.
 priv struct Turner {
     /// All writable; the text is its first `at` bytes.
     out: Vec<u8>,
@@ -269,6 +304,29 @@ priv fn Turner.grow(mut t: Turner, more: u64) {
 priv fn Turner.byte(mut t: Turner, b: u8) {
     t.out[t.at] = b
     t.at += 1
+}
+
+/// Writes a piece into room already made: it takes the whole block, but only the text counts.
+@inline(always) @overflow(wrap)
+priv fn Turner.piece(mut t: Turner, p: Piece) {
+    std.simd.u8x32.store_slice(std.simd.u8x32.load(p.block, 0), mut t.out, t.at)
+    t.at += p.len
+}
+
+/// Writes an integer into room already made.
+@inline(always) @overflow(wrap)
+priv fn Turner.int(mut t: Turner, v: i64) {
+    if v < 0 { t.byte('-') }
+    t.at = std.text.write_decimal(mut t.out, t.at, v.unsigned_abs())
+}
+
+/// Writes `s` as a JSON string, and leaves the spare behind it.
+@inline(always) @overflow(wrap)
+priv fn Turner.quoted(mut t: Turner, s: str) {
+    t.room(s.len * 6)
+    let end: u64 = t.at
+    std.json.put_str(mut t.out, mut end, s)
+    t.at = end
 }
 
 /// The first byte from `at` on that is not whitespace, or 0 at the end. Moves `at` to it.
@@ -478,14 +536,19 @@ pub fn App.answer(mut a: App, rx: [u8], mut tx: std.bytes.Bytes) -> Step {
                 let body: std.bytes.Bytes = std.mem.replace(mut a.body, std.bytes.Bytes.new())
                 body.clear()
                 let dec: http.ChunkedDecoder = http.ChunkedDecoder.new()
+                let status: u16 = 400
                 let used: Option<u64> = try { .Some(dec.feed_bounded(rx[end..rx.len], mut body, MAX_BODY)?) } catch {
                     http.BadReply { .. } => .None,
-                    http.BodyTooLarge { .. } => .None,
+                    http.BodyTooLarge { .. } => { status = 413; .None },
                 }
                 let step: Step = if used is .Some(n) {
-                    if dec.is_done() { a.route(rx, head, body, end + n, mut tx) } else { .More }
+                    if !dec.is_done() { .More } else if is_echo(rx, head) {
+                        a.echo_head(mut tx, body.len(), head.keep_alive)
+                        tx.push_bytes(body)
+                        .Done { used: end + n, keep: head.keep_alive }
+                    } else { a.route(rx, head, body, end + n, mut tx) }
                 } else {
-                    a.refuse(mut tx, 400, false)
+                    a.refuse(mut tx, status, false)
                     .Done { used: rx.len, keep: false }
                 }
                 a.body = move body
@@ -497,10 +560,20 @@ pub fn App.answer(mut a: App, rx: [u8], mut tx: std.bytes.Bytes) -> Step {
                 .More
             } else {
                 let stop: u64 = end + head.content_length
+                if is_echo(rx, head) {
+                    a.echo_head(mut tx, stop - end, head.keep_alive)
+                    return .Echo { used: stop, keep: head.keep_alive, from: end, to: stop }
+                }
                 a.route(rx, head, rx[end..stop], stop, mut tx)
             }
         },
     }
+}
+
+priv fn is_echo(rx: [u8], head: http.RequestHead) -> bool { head.method is .Post && http.path_bytes(rx, head).eq(b"/echo") }
+
+priv fn App.echo_head(mut a: App, mut tx: std.bytes.Bytes, len: u64, keep: bool) {
+    a.head(mut tx, 200, "application/octet-stream", len, keep, false)
 }
 
 priv fn App.route(mut a: App, rx: [u8], head: http.RequestHead, body: [u8], used: u64, mut tx: std.bytes.Bytes) -> Step {
@@ -543,11 +616,6 @@ priv fn App.route(mut a: App, rx: [u8], head: http.RequestHead, body: [u8], used
     }
     if post && path.eq(b"/json") {
         a.turn_reply(rx, head, body, mut tx)
-        return .Done { used, keep }
-    }
-    if post && path.eq(b"/echo") {
-        a.head(mut tx, 200, "application/octet-stream", body.len, keep, false)
-        tx.push_bytes(body)
         return .Done { used, keep }
     }
     a.refuse(mut tx, 404, keep)

@@ -19,7 +19,7 @@ COPY vendor.sh workspace.blood ./
 COPY patches patches
 RUN sh vendor.sh
 COPY app app
-RUN blood build arena.main --release -o /arena
+RUN blood build arena.main -o /arena --lto full --opt 3
 
 FROM ubuntu:24.04
 COPY --from=build /arena /arena
