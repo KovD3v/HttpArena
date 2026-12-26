@@ -330,7 +330,7 @@
   },
   "blood": {
     "dir": "blood",
-    "description": "HTTP/1.1 and TLS 1.3 server written in Blood: one epoll loop per CPU with its own SO_REUSEPORT listeners, on Blood's http and tls packages and its standard library's JSON and gzip. The tls package carries one declared patch, described in the README.",
+    "description": "HTTP/1.1 and TLS 1.3 server written in Blood: one epoll loop per CPU with its own SO_REUSEPORT listeners, on Blood's http and tls packages and its standard library's gzip, with a JSON parser written for the entry. The tls package carries one declared patch, described in the README.",
     "repo": "https://github.com/anomalyco/blood",
     "type": "engine",
     "engine": "epoll"
