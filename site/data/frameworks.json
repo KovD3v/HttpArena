@@ -2736,6 +2736,21 @@
       "response": true
     }
   },
+  "shoostr": {
+    "dir": "shoostr",
+    "description": "Shoostr on Jetty 12.1 and Java 25, with fluent routes and no annotations. Default options and platform threads, virtual threads for the delay endpoint only, JSON through a Jackson codec, built-in gzip, pre-compressed static files, HTTP/2 and managed WebSockets.",
+    "repo": "https://github.com/SuppieRK/Shoostr",
+    "type": "experimental",
+    "engine": "jetty",
+    "mode": "standard",
+    "website": "https://suppierk.github.io/Shoostr/",
+    "completeness": {
+      "routing": true,
+      "middleware": true,
+      "request": true,
+      "response": true
+    }
+  },
   "simplew-tuned": {
     "dir": "simplew-tuned",
     "description": "SimpleW is Modern Web Server for .NET. Designed for Simplicity. Built for Speed.",
