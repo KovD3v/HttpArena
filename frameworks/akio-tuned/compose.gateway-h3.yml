@@ -1,0 +1,5 @@
+services:
+  proxy:
+    extends: {file: compose.gateway.yml, service: proxy}
+  server:
+    extends: {file: compose.gateway.yml, service: server}

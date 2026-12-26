@@ -1,0 +1,21 @@
+{
+  "display_name": "limen",
+  "language": "Limen",
+  "engine": "limen",
+  "type": "engine",
+  "description": "WebSocket echo (`websocket.answer_messages`) of Limen's standard library, written in Limen.",
+  "repo": "https://github.com/alfonsocampodonico/limen-lang",
+  "website": "https://limen-lang.org",
+  "enabled": true,
+  "tests": [
+    "echo-ws",
+    "echo-ws-pipeline",
+    "echo-ws-limited"
+  ],
+  "spec": [
+    "ws"
+  ],
+  "maintainers": [
+    "AlfonsoCampodonico"
+  ]
+}

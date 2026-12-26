@@ -1,0 +1,16 @@
+[main] INFO org.eclipse.jetty.server.Server - jetty-12.1.16; built: 2026-12-02T05:03:45.067Z; git: dce2fbc10abcc2da9f2bbbe3cebbc319102b21a8; jvm 25.0.5.1+2-LTS
+[main] INFO org.eclipse.jetty.server.AbstractConnector - Started oejs.ServerConnector@4d6025c5{HTTP/1.1, (http/1.1)}{0.0.0.0:8080}
+[main] INFO org.eclipse.jetty.server.Server - Started oejs.Server@4ea5b703{STARTING}[12.1.16,sto=5000] @28ms
+[main] INFO org.eclipse.jetty.server.Server - jetty-12.1.16; built: 2026-12-02T05:03:45.067Z; git: dce2fbc10abcc2da9f2bbbe3cebbc319102b21a8; jvm 25.0.5.1+2-LTS
+[main] INFO org.eclipse.jetty.server.AbstractConnector - Started oejs.ServerConnector@44a59da3{HTTP/1.1, (http/1.1, h2c)}{0.0.0.0:8082}
+[main] INFO org.eclipse.jetty.server.Server - Started oejs.Server@27e47833{STARTING}[12.1.16,sto=5000] @32ms
+[main] INFO org.eclipse.jetty.server.Server - jetty-12.1.16; built: 2026-12-02T05:03:45.067Z; git: dce2fbc10abcc2da9f2bbbe3cebbc319102b21a8; jvm 25.0.5.1+2-LTS
+[main] INFO org.eclipse.jetty.server.handler.ContextHandler - Started oejsh.ContextHandler@7f0d96f2{ROOT,/,b=null,a=AVAILABLE,h=igss.Shoostr$ApplicationHandler@545b995e{STARTED}}
+[main] INFO org.eclipse.jetty.util.ssl.SslContextFactory - x509=oejus.X509@1608bcbd(server,h=[localhost],a=[/127.0.0.1, /0.0.0.0, /0:0:0:0:0:0:0:1],w=[localhost]) for oejus.SslContextFactory$Server@5bf8fa12[provider=null,keyStore=null,trustStore=null]
+[main] INFO org.eclipse.jetty.server.AbstractConnector - Started oejs.ServerConnector@4af0df05{SSL, (ssl, http/1.1)}{0.0.0.0:8081}
+[main] INFO org.eclipse.jetty.server.Server - Started oejs.Server@57ea113a{STARTING}[12.1.16,sto=5000] @90ms
+[main] INFO org.eclipse.jetty.server.Server - jetty-12.1.16; built: 2026-12-02T05:03:45.067Z; git: dce2fbc10abcc2da9f2bbbe3cebbc319102b21a8; jvm 25.0.5.1+2-LTS
+[main] INFO org.eclipse.jetty.server.handler.ContextHandler - Started oejsh.ContextHandler@616fe72b{ROOT,/,b=null,a=AVAILABLE,h=igss.Shoostr$ApplicationHandler@37efd131{STARTED}}
+[main] INFO org.eclipse.jetty.util.ssl.SslContextFactory - x509=oejus.X509@7e5d9a50(server,h=[localhost],a=[/127.0.0.1, /0.0.0.0, /0:0:0:0:0:0:0:1],w=[localhost]) for oejus.SslContextFactory$Server@60957c0f[provider=null,keyStore=null,trustStore=null]
+[main] INFO org.eclipse.jetty.server.AbstractConnector - Started oejs.ServerConnector@784c3487{SSL, (ssl, alpn, h2, http/1.1)}{0.0.0.0:8443}
+[main] INFO org.eclipse.jetty.server.Server - Started oejs.Server@53142455{STARTING}[12.1.16,sto=5000] @28ms

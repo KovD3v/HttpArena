@@ -1,0 +1,31 @@
+// HTTP Arena's unary gRPC profiles on Limen's `grpc`: h2c on 8080, TLS on 8443.
+use grpc
+use http2
+use protobuf
+
+struct SumRequest {
+    a: Int32 @field(1),
+    b: Int32 @field(2),
+}
+
+struct SumReply {
+    result: Int32 @field(1),
+}
+
+fn sum(req: Bytes) -> Result[Bytes, grpc.Status] {
+    let r: SumRequest = grpc.decode_request(protobuf.decode(req))?
+    Ok(protobuf.encode(SumReply { result: r.a +% r.b }))
+}
+
+fn main(root: Root) -> Result[(), dyn Error] {
+    let methods = [grpc.raw("/benchmark.BenchmarkService/GetSum", |req, _| sum(req))]
+    let certs = root.folder("certs")
+    let tls = (root.listen.offering(["h2"])?).on_tls("0.0.0.0:8443", certs.read("server.crt")?, certs.read("server.key")?)?
+    let plain = root.listen.on("0.0.0.0:8080")?
+    let server = http2.server(root.clock)
+    group g {
+        g.go(|| grpc.serve_raw(server, tls, methods))
+        g.go(|| grpc.serve_raw(server, plain, methods))
+    }
+    Ok(())
+}

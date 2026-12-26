@@ -1,0 +1,19 @@
+Package {
+    name: "arena"
+    src: "src"
+    toolchain: "0.0.22"
+    deps: [
+        Dep {
+            name: "bh"
+            source: .Git { url: "https://github.com/Vivalldi/blood-http.git", rev: "6079a62fd4413ba6802e1e3a003a66e4df4d3d7b" }
+            caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
+            allow_ffi: true
+        }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+}

@@ -1,12 +1,13 @@
 /* arena.c: the HttpArena endpoint handler for the muro-http entry.
    Routes every benchmark endpoint: /baseline11, /baseline2, /pipeline,
-   /echo, /spec, /spec/headers, /json/{count} (json_arena.c) and the
-   /static files (static_serve.c). It also starts the four listeners and
-   their worker processes.
-   Copied unchanged from examples/arena/arena.c in murolang/muro-http at
+   /echo, /spec, /spec/headers, /json/{count} (json_arena.c),
+   POST /json?k= (json_post.c) and the /static files (static_serve.c).
+   It also starts the four listeners and their worker processes.
+   Based on examples/arena/arena.c in murolang/muro-http at
    commit e67f6cdd0fda3e36ec3369f33e1994d2a66c89d1 (MIT License,
    Copyright (c) 2026 Murolang; see LICENSE in this folder). It targets
-   the C host API of muro-http at that commit. */
+   the C host API of muro-http at that commit. json_post.c is its own
+   translation unit. The library makefile compiles it when that file is present. */
 #line 1
 /* One process for every HttpArena profile muro-http can serve.
    Four listeners, each its own muro_http_serve process group.
@@ -23,6 +24,7 @@
    which the host honours on HTTP/1.1 only. */
 
 #include "json_arena.h"
+#include "json_post.h"
 #include "static_serve.h"
 #include "host_tls.h"
 #include "muro_http.h"
@@ -153,9 +155,9 @@ static void usage(FILE *out) {
         "\n"
         "Routes on every port: GET, HEAD, and POST /baseline11 and\n"
         "/baseline2 (lenient decimal a+b, plus a POST body integer),\n"
-        "GET /pipeline, POST /echo, GET /json/{count}?m=, GET and HEAD\n"
-        "/static/<name>, /spec, and /spec/headers. This is the binary an\n"
-        "HttpArena entry runs.\n"
+        "GET /pipeline, POST /echo, GET /json/{count}?m=,\n"
+        "POST /json?k=, GET and HEAD /static/<name>, /spec, and\n"
+        "/spec/headers. This is the binary an HttpArena entry runs.\n"
         "\n"
         "GET /delay/{ms} answers 200 with ms as text/plain after ms\n"
         "milliseconds. ms is decimal digits, at most 600000; /delay/0\n"
@@ -504,6 +506,11 @@ static int h_spec_hdr(const MuroHttpRequest *req, MuroHttpResponse *resp, void *
   return spec_headers(req, resp);
 }
 
+static int h_json_post(const MuroHttpRequest *req, MuroHttpResponse *resp, void *user) {
+  (void)user;
+  return json_post_handle(req, resp);
+}
+
 static int h_json(const MuroHttpRequest *req, MuroHttpResponse *resp, void *user) {
   MuroHttpSlice sp;
   uint8_t dst[256];
@@ -565,6 +572,7 @@ static int build_router(void) {
     return -1;
   if (add_route(MURO_HTTP_GET, "/json/:count", h_json, 405, TEXT, "method\n") < 0) return -1;
   if (add_route(MURO_HTTP_GET, "/json", h_bad, 405, TEXT, "method\n") < 0) return -1;
+  if (add_route(MURO_HTTP_POST, "/json", h_json_post, 405, TEXT, "method\n") < 0) return -1;
   if (add_route(MURO_HTTP_GET, "/json/", h_bad, 405, TEXT, "method\n") < 0) return -1;
   if (add_route(MURO_HTTP_GET, "/json/*", h_bad, 405, TEXT, "method\n") < 0) return -1;
   if (add_route(MURO_HTTP_GET, "/delay/:ms", h_delay, 405, ALLOW_DELAY, "method\n") < 0) return -1;
@@ -576,6 +584,15 @@ static int build_router(void) {
     return -1;
   muro_http_router_not_found(g_router, 404, "Not Found", TEXT, "not found\n");
   return 0;
+}
+
+/* WebSocket echo: each complete text or binary message goes back as
+   one frame with the opcode and payload it arrived with. The host
+   answers Ping, Pong and Close itself. */
+static void ws_echo(int op, const uint8_t *data, size_t n, MuroHttpWsSend send, void *ws,
+                    void *user) {
+  (void)user;
+  if (send) (void)send(ws, op, data, n);
 }
 
 static int on_req(const MuroHttpRequest *req, MuroHttpResponse *resp, void *user) {
@@ -744,6 +761,13 @@ static int run_listener(MuroHttpConfig cfg, int index) {
   cfg.name = NAME;
   cfg.transport = NULL;
   cfg.h2_prior_only = index == 2 ? 1 : 0;
+  /* Port 8080 (cleartext HTTP/1.1) serves the WebSocket echo at /ws
+     for the echo-ws profiles. The other listeners leave it off; a TLS
+     listener would ignore it anyway. */
+  if (index == 0) {
+    if (!cfg.ws_path) cfg.ws_path = "/ws";
+    cfg.ws_on_message = ws_echo;
+  }
   if (build_router() < 0) {
     muro_http_router_free(g_router);
     g_router = NULL;
@@ -841,7 +865,12 @@ int main(int argc, char **argv) {
   muro_http_config_init(&cfg);
   cfg.name = NAME;
   cfg.workers = 0;
-  cfg.max_conn = 1024;
+  /* Defaults for the held-connection profile (connections-1m): up to
+     65536 connections per worker, and an idle keep-alive connection is
+     kept for 120 s. MURO_HTTP_MAX_CONNECTIONS and MURO_HTTP_IDLE_MS,
+     read next, and the matching flags still override them. */
+  cfg.max_conn = 65536;
+  cfg.idle_ms = 120000;
   if (muro_http_config_env(&cfg) < 0) return 2;
   if (cfg.workers != 0) {
     for (i = 0; i < 4; i++) g_workers[i] = cfg.workers;

@@ -1,0 +1,1 @@
+akio: slow callback: on_open on connection 1099511628036 blocked its I/O thread for 104.178449ms (limit 100ms); move blocking work to Conn::spawn_blocking

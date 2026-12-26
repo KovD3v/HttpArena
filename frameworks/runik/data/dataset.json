@@ -1,0 +1,5 @@
+[
+  {"id": 1, "name": "Kettle", "category": "kitchen", "price": 12, "quantity": 3, "active": true, "tags": ["steel", "1 litre"], "rating": {"score": 4, "count": 10}},
+  {"id": 2, "name": "Lamp", "category": "home", "price": 30, "quantity": 2, "active": false, "tags": [], "rating": {"score": 5, "count": 1}},
+  {"id": 3, "name": "Crayons “été”", "category": "office", "price": 1, "quantity": 100, "active": true, "tags": ["blue"], "rating": {"score": 3, "count": 7}}
+]

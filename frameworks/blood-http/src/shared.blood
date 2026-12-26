@@ -1,0 +1,129 @@
+/// What both entries share: settings, and the JSON the two endpoints answer with.
+namespace arena
+
+/// The engine's settings, which both entries share: the defaults, HTTPS on 8081 with the mounted
+/// certificate, and room for the largest echo and JSON bodies HttpArena sends.
+pub fn settings() -> bh.Settings {
+    bh.Settings { tls_port: 8081, cert: "/certs/server.crt", key: "/certs/server.key", max_body: 2_097_152 }
+}
+
+/// What a worker keeps: the dataset, a document to parse into, and room to write one.
+pub struct State {
+    priv data: bh.Json
+    priv items: Vec<Item>
+    priv bound: u64
+    priv doc: bh.Json
+    priv out: std.bytes.Bytes
+}
+
+@derive(Copy)
+priv struct Item { node: u64, price: i64, quantity: i64 }
+
+/// Reads the dataset. Its values stay values: each request computes and serializes what it returns.
+pub fn State.load() -> State needs { std.sys.Fs } {
+    let text = std.sys.Fs.read("/data/dataset.json") catch { _ => [] }
+    let s = State { data: bh.Json.new(), items: [], bound: 0, doc: bh.Json.new(), out: std.bytes.Bytes.new() }
+    if !s.data.read(text) { return s }
+    let .Some(count) = s.data.entries(0) else { return s }
+    for i in 0..count {
+        let x = s.data.entry(0, i)
+        if !s.data.is_object(x) { return s }
+        s.items.push(Item { node: x, price: s.data.whole(x, "price").to_i64(), quantity: s.data.whole(x, "quantity").to_i64() })
+    }
+    s.bound = s.data.bound(text.len()) + count * 32 + 128
+    s
+}
+
+/// The first `wanted` items, each with `total = price * quantity * m`.
+@overflow(wrap)
+pub fn State.list(mut s: State, wanted: u64, m: i64) -> [u8] from { s } {
+    let count = std.num.min(wanted, s.items.len())
+    if s.out.len() < s.bound + 64 { s.out.resize(s.bound + 64, 0) }
+    let o = write_items(s.data, s.items, count, m, mut s.out.slice_mut(0, s.bound + 64))
+    s.out.view_range(0, o)
+}
+
+@overflow(wrap)
+priv fn write_items(data: bh.Json, items: Vec<Item>, count: u64, m: i64, mut out: [u8]) -> u64 {
+    let o = bh.put_text(mut out, 0, "{\"items\":[")
+    for i in 0..count {
+        if i > 0 { out[o] = ','; o += 1 }
+        let item = items[i]
+        o = data.write_members(item.node, mut out, o)
+        o = bh.put_text(mut out, o, ",\"total\":")
+        o = bh.put_i64(mut out, o, item.price * item.quantity * m)
+        out[o] = '}'
+        o += 1
+    }
+    o = bh.put_text(mut out, o, "],\"count\":")
+    o = bh.put_u64(mut out, o, count)
+    out[o] = '}'
+    o + 1
+}
+
+/// The document `text` with every array reversed and then rotated right by `k`, or `None` if it isn't
+/// JSON.
+@overflow(wrap)
+pub fn State.reorder(mut s: State, text: [u8], k: u64) -> Option<[u8]> from { s } {
+    if !s.doc.read(text) { return .None }
+    for x in 0..s.doc.size() {
+        let .Some(n) = s.doc.entries(x) else { continue }
+        if n < 2 { continue }
+        // The narrow division takes half the time.
+        let turn = if k < 0x1_0000_0000 { (k.to_u32() % n.to_u32()).to_u64() } else { k % n }
+        // Reversing the two parts where they are comes to the same as reversing all and rotating.
+        s.doc.reverse(x, 0, turn)
+        s.doc.reverse(x, turn, n)
+    }
+    let room = s.doc.bound(text.len())
+    if s.out.len() < room { s.out.resize(room, 0) }
+    let end = s.doc.write(0, mut s.out.slice_mut(0, room), 0)
+    .Some(s.out.view_range(0, end))
+}
+
+/// A whole number, or `None`.
+@inline @overflow(wrap)
+pub fn whole(text: [u8]) -> Option<i64> {
+    let neg = text.len() > 0 && text[0] == '-'
+    let i: u64 = if neg { 1 } else { 0 }
+    if i == text.len() || text.len() - i > 19 { return .None }
+    let x: u64 = 0
+    while i < text.len() {
+        let c = text[i]
+        if c < '0' || c > '9' { return .None }
+        x = x * 10 + (c - '0').to_u64()
+        i += 1
+    }
+    .Some(if neg { (0u64 - x).to_i64() } else { x.to_i64() })
+}
+
+/// The sum of the query's whole-number parameters.
+@overflow(wrap)
+pub fn sum(query: [u8]) -> i64 {
+    let total: i64 = 0
+    let i: u64 = 0
+    while i < query.len() {
+        while i < query.len() && query[i] != '=' && query[i] != '&' { i += 1 }
+        if i < query.len() && query[i] == '=' {
+            let v = i + 1
+            i = v
+            while i < query.len() && query[i] != '&' { i += 1 }
+            if whole(query[v..i]) is .Some(x) { total += x }
+        }
+        i += 1
+    }
+    total
+}
+
+/// The whole number the query gives for a one-letter key.
+@overflow(wrap)
+pub fn query(text: [u8], key: u8) -> Option<i64> {
+    let i: u64 = 0
+    while i < text.len() {
+        let s = i
+        while i < text.len() && text[i] != '&' { i += 1 }
+        if i - s > 2 && text[s] == key && text[s + 1] == '=' { return whole(text[s + 2..i]) }
+        i += 1
+    }
+    .None
+}

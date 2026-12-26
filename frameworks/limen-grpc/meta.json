@@ -1,0 +1,17 @@
+{
+  "display_name": "limen",
+  "language": "Limen",
+  "engine": "limen",
+  "type": "engine",
+  "description": "Unary gRPC (`grpc.serve_raw`) of Limen's standard library on its own HTTP/2, with its compile-time protobuf codec; TLS is OpenSSL's.",
+  "repo": "https://github.com/alfonsocampodonico/limen-lang",
+  "website": "https://limen-lang.org",
+  "enabled": true,
+  "tests": [
+    "unary-grpc",
+    "unary-grpc-tls"
+  ],
+  "maintainers": [
+    "AlfonsoCampodonico"
+  ]
+}

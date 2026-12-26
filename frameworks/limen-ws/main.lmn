@@ -1,0 +1,19 @@
+// HTTP Arena's WebSocket echo profiles on Limen's `websocket`, on 8080.
+use http
+use websocket
+
+fn echo(m: websocket.Message, mut out: websocket.Replies) {
+    match m {
+        websocket.Text(s) => out.send(s),
+        websocket.Binary(b) => out.send_bytes(b),
+        websocket.Close(_, _) => {},
+    }
+}
+
+fn main(root: Root) -> Result[(), IoError] {
+    let l = root.listen.on("0.0.0.0:8080")?
+    Err(http.accept_forever(l, |c| http.serve_stream(c, |r, conn| {
+        let ws = websocket.accept(r, conn)?
+        websocket.answer_messages(ws, echo)
+    })))
+}

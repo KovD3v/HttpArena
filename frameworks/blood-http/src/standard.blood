@@ -1,0 +1,67 @@
+/// The standard entry: an ordinary `http.App`.
+namespace arena.standard
+
+layer Arena: http.App needs { std.sys.Fs } {
+    let state: std.sync.Shared<std.sync.Mutex<arena.State>> = keep()
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/baseline11", 0)?
+        b.add(.Post, "/baseline11", 1)?
+        b.add(.Get, "/delay/{ms}", 2)?
+        b.add(.Post, "/json", 3)?
+        b.add(.Get, "/json/{count}", 4)?
+        b.add(.Post, "/echo", 5)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        match req.route_id {
+            0 => number(arena.sum(req.query()))
+            1 => match arena.whole(std.bytes.trim_ascii(req.body_bytes())) {
+                .Some(x) => number(arena.sum(req.query()) + x)
+                .None => bad()
+            }
+            2 => match arena.whole(param(req)) {
+                .Some(ms) if ms >= 0 && ms <= 86_400_000 => {
+                    if ms > 0 { bh.delay(mut req, ms.to_u32()) }
+                    number(ms)
+                }
+                _ => bad()
+            }
+            3 => match arena.query(req.query(), 'k') {
+                .Some(k) if k >= 0 => std.sync.Shared.with_mutex(state, { mut s =>
+                    match s.reorder(req.body_bytes(), k.to_u64()) { .Some(text) => json(text), .None => bad() }
+                })
+                _ => bad()
+            }
+            4 => match arena.whole(param(req)) {
+                .Some(count) if count >= 0 => {
+                    let m = arena.query(req.query(), 'm') ?? 1
+                    std.sync.Shared.with_mutex(state, { mut s => json(s.list(count.to_u64(), m)) })
+                }
+                _ => bad()
+            }
+            _ => http.Response.bytes(200, req.body_bytes().to_vec())
+        }
+    }
+}
+
+fn keep() -> std.sync.Shared<std.sync.Mutex<arena.State>> needs { std.sys.Fs } {
+    std.sync.Shared.new_mutex<arena.State>(arena.State.load())
+}
+
+fn bad() -> http.Response { http.Response.status(400) }
+
+fn number(x: i64) -> http.Response { http.Response.text(200, "${x}").with_content_type("text/plain") }
+
+fn json(text: [u8]) -> http.Response {
+    http.Response.bytes(200, text.to_vec()).with_content_type("application/json")
+}
+
+/// The bytes the route's parameter matched.
+fn param(req: http.Request) -> [u8] from { req } {
+    let at = req.params[0].off.to_u64()
+    req.rx.view_range(at, at + req.params[0].len.to_u64())
+}
+
+pub fn main() -> u8 { provide { std.sys.Host, bh.Sys, Arena } { bh.run(arena.settings()) } }

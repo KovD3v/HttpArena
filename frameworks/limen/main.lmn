@@ -1,0 +1,239 @@
+// HTTP Arena's HTTP/1.1 profiles on Limen's `http.serve_raw`.
+// Plain HTTP on 8080, TLS on 8081.
+use arena
+use http
+use json
+
+struct Rating {
+    score: Int,
+    count: Int,
+}
+
+struct Item {
+    id: Int,
+    name: Str,
+    category: Str,
+    price: Int,
+    quantity: Int,
+    active: Bool,
+    tags: List[Str],
+    rating: Rating,
+}
+
+struct Priced {
+    id: Int,
+    name: Str,
+    category: Str,
+    price: Int,
+    quantity: Int,
+    active: Bool,
+    tags: List[Str],
+    rating: Rating,
+    total: Int,
+}
+
+struct Page {
+    items: List[Priced],
+    count: Int,
+}
+
+// The value of `name`, one letter, in the query of `path`, if it is a whole
+// number.
+fn number(path: Str, name: Int) -> Option[Int] {
+    let bs = path.to_bytes()
+    let n = bs.len()
+    let mut at = path.index_of("?")? + 1
+    while at + 2 < n {
+        let mut end = at
+        while end < n && bs[end] != 38 {
+            end = end + 1
+        }
+        if bs[at] == name && bs[at + 1] == 61 {
+            return whole(bs, at + 2, end)
+        }
+        at = end + 1
+    }
+    None
+}
+
+// The number whose digits are `bs` from `at` to `end`.
+fn whole(bs: Bytes, at: Int, end: Int) -> Option[Int] {
+    let minus = at < end && bs[at] == 45
+    let mut i = if minus { at + 1 } else { at }
+    if i == end || end - i > 18 {
+        return None
+    }
+    let mut v = 0
+    while i < end {
+        let d = bs[i] - 48
+        if d < 0 || d > 9 {
+            return None
+        }
+        v = v * 10 + d
+        i = i + 1
+    }
+    Some(if minus { -v } else { v })
+}
+
+fn page(data: List[Item], count: Int, m: Int) -> Page {
+    let items = data.take(count).map(|i| Priced {
+        id: i.id,
+        name: i.name,
+        category: i.category,
+        price: i.price,
+        quantity: i.quantity,
+        active: i.active,
+        tags: i.tags,
+        rating: i.rating,
+        total: i.price * i.quantity * m,
+    })
+    Page { items, count: items.len() }
+}
+
+// Every array of `v`, at every depth, reversed and then rotated right by `k`.
+fn reorder(v: json.Value, k: Int) -> json.Value {
+    match v {
+        json.Arr(items) => {
+            let mut xs = items
+            let n = xs.len()
+            for i in 0..<n {
+                if holds_more(xs[i]) {
+                    // taken out, so that it is changed in place
+                    let x = xs[i]
+                    xs[i] = json.Null
+                    xs[i] = reorder(x, k)
+                }
+            }
+            if n > 1 {
+                // that is each side of the cut at `k % n` reversed
+                reverse(mut xs, 0, k % n)
+                reverse(mut xs, k % n, n)
+            }
+            json.Arr(xs)
+        },
+        json.Obj(members) => {
+            let mut fields = members
+            for i in 0..<fields.len() {
+                if holds_more(fields[i].value) {
+                    let x = fields[i].value
+                    fields[i].value = json.Null
+                    fields[i].value = reorder(x, k)
+                }
+            }
+            json.Obj(fields)
+        },
+        _ => v,
+    }
+}
+
+fn holds_more(v: json.Value) -> Bool {
+    match v {
+        json.Arr(_) | json.Obj(_) => true,
+        _ => false,
+    }
+}
+
+// The items of `xs` from `from` up to `to`, reversed.
+fn reverse(mut xs: List[json.Value], from: Int, to: Int) {
+    let mut i = from
+    let mut j = to - 1
+    while i < j {
+        let x = xs[i]
+        xs[i] = xs[j]
+        xs[j] = x
+        i = i + 1
+        j = j - 1
+    }
+}
+
+fn before_query(path: Str) -> Str {
+    match path.index_of("?") {
+        Some(q) => path.slice(0, q),
+        None => path,
+    }
+}
+
+struct App {
+    clock: Clock,
+    data: List[Item],
+}
+
+fn plain(mut out: http.Reply, status: Int, body: Str) {
+    out.send(status, "text/plain", body)
+}
+
+// The route the compliance suites ask.
+fn spec(r: http.Raw, mut out: http.Reply) {
+    match r.method() {
+        "GET" | "HEAD" => plain(mut out, 200, "Hello, spec!"),
+        "POST" => out.send(200, "application/octet-stream", r.body),
+        "OPTIONS" => out.send_with(200, [allow()], ""),
+        _ => out.send_with(405, [allow()], ""),
+    }
+}
+
+fn allow() -> http.Header {
+    http.Header { name: "Allow", value: "GET, HEAD, POST, OPTIONS" }
+}
+
+fn answer(app: App, r: http.Raw, mut out: http.Reply) {
+    let path = r.path()
+    let get = r.method_is("GET")
+    let post = r.method_is("POST")
+    if path.starts_with("/baseline11") && (get || post) {
+        let a = number(path, 97)
+        let b = number(path, 98)
+        let more = if post { r.body.trim().parse_int() } else { Some(0) }
+        match (a, b, more) {
+            (Some(x), Some(y), Some(z)) => plain(mut out, 200, "{x + y + z}"),
+            _ => plain(mut out, 400, "a and b are whole numbers"),
+        }
+    } else if path.starts_with("/delay/") && get {
+        match before_query(path).slice(7, path.len()).parse_int() {
+            Some(ms) if ms >= 0 => {
+                if ms > 0 {
+                    app.clock.sleep(ms * 1ms)
+                }
+                plain(mut out, 200, "{ms}")
+            },
+            _ => plain(mut out, 400, "a delay is a whole number of milliseconds"),
+        }
+    } else if path.starts_with("/json/") && get {
+        match (before_query(path).slice(6, path.len()).parse_int(), number(path, 109)) {
+            (Some(count), m) if count >= 0 => out.send(200, "application/json", json.encode(page(app.data, count, m ?? 1))),
+            _ => plain(mut out, 400, "a count is a whole number"),
+        }
+    } else if before_query(path) == "/json" && post {
+        let made = arena.run(|| match (json.parse(r.body), number(path, 107)) {
+            (Ok(v), Some(k)) => Some(json.stringify(reorder(v, k))),
+            _ => None,
+        })
+        match made {
+            Some(text) => out.send(200, "application/json", text),
+            None => plain(mut out, 400, "not JSON, or no k"),
+        }
+    } else if path == "/echo" && post {
+        out.send(200, "application/octet-stream", r.body)
+    } else if path == "/spec" {
+        spec(r, mut out)
+    } else if path == "/spec/headers" {
+        plain(mut out, 200, r.headers().map(|h| "{h.name}: {h.value}\n").join(""))
+    } else {
+        plain(mut out, 404, "not found")
+    }
+}
+
+fn main(root: Root) -> Result[(), dyn Error] {
+    let data: List[Item] = arena.forever(json.decode(root.fs.read("dataset.json")?)?)
+    let app = App { clock: root.clock, data }
+    let handler = |r: http.Raw, mut out: http.Reply| answer(app, r, mut out)
+    let certs = root.folder("certs")
+    let tls = root.listen.on_tls("0.0.0.0:8081", certs.read("server.crt")?, certs.read("server.key")?)?
+    let plain = root.listen.on("0.0.0.0:8080")?
+    let server = http.server(root.clock)
+    group g {
+        g.go(|| server.serve_raw(tls, handler))
+        g.go(|| server.serve_raw(plain, handler))
+    }
+    Ok(())
+}

@@ -1,0 +1,27 @@
+{
+  "display_name": "limen",
+  "language": "Limen",
+  "engine": "limen",
+  "type": "engine",
+  "description": "Limen's own HTTP/1.1 server (`http.serve_raw` of its standard library, written in Limen) with OpenSSL for TLS. One epoll poller and one queue of tasks per CPU, a task per connection, pipelined answers in one write. Limen is a statically typed, capability-safe language that compiles to native code through C.",
+  "repo": "https://github.com/alfonsocampodonico/limen-lang",
+  "website": "https://limen-lang.org",
+  "enabled": true,
+  "tests": [
+    "baseline",
+    "limited-conn",
+    "json",
+    "latency-1m",
+    "latency-10k",
+    "async",
+    "connections-1m",
+    "json-tls",
+    "8gbit"
+  ],
+  "spec": [
+    "h1"
+  ],
+  "maintainers": [
+    "AlfonsoCampodonico"
+  ]
+}
