@@ -2884,6 +2884,20 @@
     "type": "engine",
     "engine": "System.Net.Sockets"
   },
+  "soli": {
+    "dir": "soli",
+    "description": "Soli, a Ruby-like language with an MVC web framework: bytecode VM and HTTP server in Rust, hyper underneath.",
+    "repo": "https://github.com/solisoft/soli_lang",
+    "type": "experimental",
+    "engine": "hyper",
+    "mode": "standard",
+    "completeness": {
+      "routing": true,
+      "middleware": true,
+      "request": true,
+      "response": true
+    }
+  },
   "spliffy": {
     "dir": "spliffy",
     "description": "spliffy: directory based routing on uWebSockets.js. A route is a file, a handler returns the response, static files and WebSockets come from the same tree.",
