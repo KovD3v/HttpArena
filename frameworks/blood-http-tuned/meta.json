@@ -1,0 +1,23 @@
+{
+  "display_name": "blood-http-tuned",
+  "language": "Blood",
+  "type": "engine",
+  "engine": "io_uring",
+  "description": "The blood-http library with the same settings as the blood-http entry, but handlers on the engine's own interface: they read the request's text where the parser left it and append to the connection's output, without the router and the request and response values between.",
+  "repo": "https://github.com/Vivalldi/blood-http",
+  "enabled": true,
+  "tests": [
+    "baseline",
+    "limited-conn",
+    "async",
+    "connections-1m",
+    "latency-10k",
+    "latency-1m",
+    "json",
+    "json-tls",
+    "8gbit"
+  ],
+  "maintainers": [
+    "Vivalldi"
+  ]
+}

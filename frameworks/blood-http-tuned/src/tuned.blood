@@ -1,0 +1,89 @@
+/// The tuned entry: the same server, settings and JSON, with handlers on the engine's own interface.
+/// They find what they need in the request's text and append to the connection's output, without the
+/// router, `http.Request` and `http.Response` between.
+namespace arena.tuned
+
+layer Arena: bh.Raw needs { std.sys.Fs } {
+    let state: std.sync.Shared<std.sync.Mutex<arena.State>> = keep()
+
+    fn route(mut w: bh.Worker, slot: u64) { std.sync.Shared.with_mutex(state, { mut s => answer(mut s, mut w, slot) }) }
+    fn due(mut w: bh.Worker, value: u64) { number(mut w, value.to_i64()) }
+}
+
+fn keep() -> std.sync.Shared<std.sync.Mutex<arena.State>> needs { std.sys.Fs } {
+    std.sync.Shared.new_mutex<arena.State>(arena.State.load())
+}
+
+const JSON: str = "application/json"
+
+@overflow(wrap)
+fn answer(mut s: arena.State, mut w: bh.Worker, slot: u64) {
+    let q = w.req
+    let get = q.method == 1
+    let post = q.method == 2
+    let path = w.request.rx.view_range(q.path, q.path + q.path_len)
+    let query = w.request.rx.view_range(q.query, q.query_end)
+    let body = w.request.rx.view_range(q.body, q.body + q.body_len)
+    if std.bytes.eq(path, "/baseline11") {
+        if !get && !post { w.refuse(405); return }
+        let sum = arena.sum(query)
+        if q.body_len > 0 {
+            match arena.whole(std.bytes.trim_ascii(body)) {
+                .Some(x) => { sum += x }
+                .None => { w.refuse(400); return }
+            }
+        }
+        number(mut w, sum)
+        return
+    }
+    if std.bytes.starts_with(path, "/delay/") {
+        if !get { w.refuse(405); return }
+        match arena.whole(path[7..path.len()]) {
+            .Some(ms) if ms >= 0 && ms <= 86_400_000 => {
+                if ms == 0 { number(mut w, 0) } else { w.defer_reply(slot, ms.to_u64(), ms.to_u64()) }
+            }
+            _ => w.refuse(400)
+        }
+        return
+    }
+    if std.bytes.eq(path, "/json") {
+        if !post { w.refuse(405); return }
+        match arena.query(query, 'k') {
+            .Some(k) if k >= 0 => match s.reorder(body, k.to_u64()) {
+                .Some(text) => { w.begin(JSON, text.len()); w.wire.push_bytes(text) }
+                .None => w.refuse(400)
+            }
+            _ => w.refuse(400)
+        }
+        return
+    }
+    if std.bytes.eq(path, "/echo") {
+        if !post { w.refuse(405); return }
+        w.begin("application/octet-stream", body.len())
+        w.wire.push_bytes(body)
+        return
+    }
+    if std.bytes.starts_with(path, "/json/") {
+        if !get { w.refuse(405); return }
+        match arena.whole(path[6..path.len()]) {
+            .Some(count) if count >= 0 => {
+                let text = s.list(count.to_u64(), arena.query(query, 'm') ?? 1)
+                w.begin(JSON, text.len())
+                w.wire.push_bytes(text)
+            }
+            _ => w.refuse(400)
+        }
+        return
+    }
+    w.refuse(404)
+}
+
+/// 200 with a whole number as text.
+fn number(mut w: bh.Worker, x: i64) {
+    let digits: [u8; 32] = [0; 32]
+    let n = bh.put_i64(mut digits, 0, x)
+    w.begin("text/plain", n)
+    w.wire.push_bytes(digits[0..n])
+}
+
+pub fn main() -> u8 { provide { std.sys.Host, bh.Sys, Arena } { bh.run_raw(arena.settings()) } }

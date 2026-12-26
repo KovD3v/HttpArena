@@ -328,6 +328,20 @@
       "response": true
     }
   },
+  "blood-http-tuned": {
+    "dir": "blood-http-tuned",
+    "description": "The blood-http library with the same settings as the blood-http entry, but handlers on the engine's own interface: they read the request's text where the parser left it and append to the connection's output, without the router and the request and response values between.",
+    "repo": "https://github.com/Vivalldi/blood-http",
+    "type": "engine",
+    "engine": "io_uring"
+  },
+  "blood-http": {
+    "dir": "blood-http",
+    "description": "blood-http is an HTTP/1.1 and TLS 1.3 server library written in Blood on raw io_uring system calls: one process per CPU, multishot accept and receive into provided buffers, and one system call per round, or a direct send when a round has a single event. This entry is an ordinary application on it: a router, request and response values.",
+    "repo": "https://github.com/Vivalldi/blood-http",
+    "type": "engine",
+    "engine": "io_uring"
+  },
   "bootgly": {
     "dir": "bootgly",
     "description": "Bootgly is a dependency-free PHP 8.5+ framework with its own non-blocking HTTP server, router, middlewares and async PostgreSQL driver, all in pure PHP.",
