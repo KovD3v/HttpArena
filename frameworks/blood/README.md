@@ -5,6 +5,8 @@ An HTTP/1.1 server for HttpArena written in [Blood](https://github.com/anomalyco
 - **Type:** engine. The event loop is this entry's own code, not a framework used by others.
 - **Loop:** one worker per CPU. Each has its own `SO_REUSEPORT` listeners on 8080 (cleartext) and
   8081 (TLS 1.3), an io_uring, and a timer wheel for `/delay/{ms}`. Workers share nothing.
+- **Delays:** a turn answers at most 16 delays that have ended. The delay of a request that arrives
+  meanwhile starts only when the turn is over, so a long turn would make it late.
 - **System calls:** accepting and receiving are asked for once per listener and connection. A turn
   of the loop answers everything that has arrived and sends all of it with the one call that waits
   for more. A turn with a single response sends it directly, which is cheaper.

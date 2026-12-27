@@ -25,6 +25,8 @@ const WATCH_NS: u64 = 100_000
 const MOST_VAIN: u32 = 4
 /// How far behind the date may be.
 const TICK_NS: u64 = 4_000_000
+/// Waits answered in one turn. The delays of requests that arrive meanwhile start only after it.
+const MOST_WAKES: u64 = 16
 const CLEAR_TOKEN: u32 = 0
 const TLS_TOKEN: u32 = 1
 
@@ -721,7 +723,7 @@ pub fn run(clear: i32, sealed: i32, server: view tls.TlsServer, move items: Vec<
     let turns: u32 = 0
     while fault == 0 {
         w.send_parts(mut turn)
-        fault = if at < done.len() || !w.after.is_empty() || !w.knocking.is_empty() { w.ring.submit(.Some(0)) } else { w.rest() }
+        fault = if at < done.len() || !w.after.is_empty() || !w.knocking.is_empty() || fired.len() == MOST_WAKES { w.ring.submit(.Some(0)) } else { w.rest() }
         if at == done.len() { done.clear(); at = 0 }
         else if at >= 1024 && at * 2 >= done.len() {
             // Under a load that never lets up, the list would only grow.
@@ -752,9 +754,9 @@ pub fn run(clear: i32, sealed: i32, server: view tls.TlsServer, move items: Vec<
         w.feed()
         w.greet(mut turn)
         w.release_greeting()
+        fired.clear()
         if !w.wheel.is_empty() {
-            fired.clear()
-            w.wheel.expire(std.sys.Clock.now(), mut fired)
+            w.wheel.expire(std.sys.Clock.now(), mut fired, MOST_WAKES)
             for id in fired { w.wake(id, mut turn) }
         }
     }

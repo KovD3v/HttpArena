@@ -52,8 +52,8 @@ pub fn Wheel.cancel(mut w: Wheel, id: u32) {
     w.count -= 1
 }
 
-/// Moves every timer due by `now` into `fired`.
-pub fn Wheel.expire(mut w: Wheel, now: u64, mut fired: Vec<u32>) {
+/// Moves timers due by `now` into `fired`, `most` of them at the most. The rest stay due.
+pub fn Wheel.expire(mut w: Wheel, now: u64, mut fired: Vec<u32>, most: u64) {
     let to: u64 = now >> TICK_SHIFT
     if w.count == 0 || to <= w.tick { return }
     let steps: u64 = std.num.min(to - w.tick, WHEEL_SLOTS)
@@ -63,6 +63,7 @@ pub fn Wheel.expire(mut w: Wheel, now: u64, mut fired: Vec<u32>) {
         while id != NIL {
             let l: Link = w.links[id.to_u64()]
             if l.due <= to {
+                if fired.len() >= most { w.tick = t - 1; return }
                 w.cancel(id)
                 fired.push(id)
             }
@@ -90,11 +91,11 @@ test "a timer never fires early and fires once" {
     let w: Wheel = Wheel.new(1_000_000)
     let fired: Vec<u32> = []
     w.add(3, 1_000_000, 10_000_000)
-    w.expire(10_999_999, mut fired)
+    w.expire(10_999_999, mut fired, 64)
     assert fired.len() == 0
-    w.expire(11_000_000 + (2 << TICK_SHIFT), mut fired)
+    w.expire(11_000_000 + (2 << TICK_SHIFT), mut fired, 64)
     assert fired.len() == 1 && fired[0] == 3
-    w.expire(90_000_000, mut fired)
+    w.expire(90_000_000, mut fired, 64)
     assert fired.len() == 1 && w.is_empty()
 }
 
@@ -104,7 +105,7 @@ test "cancel unlinks from the middle of a slot" {
     for id in 0u32..3u32 { w.add(id, 0, 5_000_000) }
     w.cancel(1)
     w.cancel(1)
-    w.expire(6_000_000, mut fired)
+    w.expire(6_000_000, mut fired, 64)
     assert fired.len() == 2 && !fired.contains(1)
 }
 
@@ -112,9 +113,29 @@ test "a wait longer than one turn stays armed" {
     let w: Wheel = Wheel.new(0)
     let fired: Vec<u32> = []
     w.add(0, 0, 1_000_000_000)
-    w.expire(500_000_000, mut fired)
-    w.expire(999_999_999, mut fired)
+    w.expire(500_000_000, mut fired, 64)
+    w.expire(999_999_999, mut fired, 64)
     assert fired.len() == 0
-    w.expire(1_001_000_000, mut fired)
+    w.expire(1_001_000_000, mut fired, 64)
     assert fired.len() == 1
+}
+
+test "timers left over stay due and none is lost" {
+    let w: Wheel = Wheel.new(0)
+    let all: Vec<u32> = []
+    for id in 0u32..7u32 { w.add(id, 0, 1_000_000 + id.to_u64() / 3 * 100_000) }
+    let turns: u64 = 0
+    while !w.is_empty() {
+        assert w.wait_ns(2_000_000) == .Some(0)
+        let fired: Vec<u32> = []
+        w.expire(2_000_000, mut fired, 2)
+        assert fired.len() == (if turns < 3 { 2 } else { 1 })
+        for id in fired { assert !all.contains(id); all.push(id) }
+        if turns == 0 { w.cancel(6); w.add(6, 2_000_000, 0) }
+        turns += 1
+        if turns == 3 { let late: Vec<u32> = []; w.expire(2_000_000, mut late, 2); assert late.len() == 0; break }
+    }
+    let last: Vec<u32> = []
+    w.expire(2_100_000, mut last, 2)
+    assert last.len() == 1 && last[0] == 6 && all.len() == 6 && w.is_empty()
 }
